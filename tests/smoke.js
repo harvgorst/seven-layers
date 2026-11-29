@@ -578,7 +578,29 @@ test('presentation picture cards show the cultivar', async open => {
   // the key, schedule and calendar lead with the common name too, the Latin after it in faint italics
   const sched = await app.page.$$eval('.btable td', l => l.map(x => x.textContent).find(t => t.includes('Lavender')) || '');
   ok(/^Lavender ‘Hidcote’ Lavandula angustifolia$/.test(sched.trim()), 'schedule: ' + sched);
-  ok((await app.page.$$eval('.bsheet .kr .kt', l => l.map(x => x.textContent))).includes('Lavender ‘Hidcote’ Lavandula angustifolia'), 'on the plan key');
+  eq(await app.page.$$eval('.bsheet .kr', l => l.length), 0, 'the plan sheet names every plant on the plan itself, so it has no key');
+});
+
+test('presentation plan is named; only unlabelled species get a key', async open => {
+  const seed = sample(); seed['gardens/g1'] = { ...seed['gardens/g1'], labelHide: { p1: true } };
+  let app = await open(seed, { hash: '#presentation' });
+  await app.page.waitForSelector('.bsheet img[data-plan="named"]');
+  const src = await app.page.$$eval('img[data-plan]', l => l.map(i => i.dataset.plan + ':' + i.src.length + ':' + i.src.slice(-40)));
+  eq(src.map(x => x.split(':')[0]), ['clean', 'named'], 'a clean cover plan and a named plan sheet');
+  ok(src[0] !== src[1], 'the two pictures differ');
+  eq(await app.page.$$eval('.bsheet .unl .kt', l => l.map(x => x.textContent)), ['Salvia ‘Caradonna’ Salvia nemorosa'], 'the key lists only the hidden one');
+  ok(await app.page.isVisible('.bsheet .t:text("Not labelled on the plan")'), 'under its heading');
+  ok(!(await app.page.textContent('.bsheet')).includes('more in the plant schedule'), 'nothing is held over to the schedule');
+  const tb = await app.page.textContent('.bsheet .tblock'); ok(/\d+ new plants, 6 species/.test(tb), 'the totals sit in the title block, got ' + tb.replace(/\s+/g, ' '));
+  ok(!(await app.page.$('[data-bk="numberPlan"]')), 'no numbering option for the presentation plan');
+  await app.close();
+  app = await open(sample(), { hash: '#presentation' });
+  await app.page.waitForSelector('.bsheet img[data-plan="named"]');
+  eq(await app.page.$$eval('.bsheet .unl', l => l.length), 0, 'with every species named there is no key');
+  // the working map keeps its own label settings: codes, as it had
+  await app.go('plan'); await app.page.waitForTimeout(200);
+  const txt = await app.page.$$eval('#map text', l => l.map(t => t.textContent).join('|'));
+  ok(!txt.includes('Salvia ‘Caradonna’') && txt.length, 'the working map is back to its own labels, got ' + txt.slice(0, 120));
 });
 
 test('plan keys only work on the plan; Space still presses a focused button', async open => {
