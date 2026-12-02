@@ -2111,6 +2111,33 @@ test('batch size and layer: select all of a species, give them their own spread 
   eq(app.errors, [], 'no errors');
 });
 
+test('phases: set a phase on many plants, view one phase, select it, one undo; a plan page per phase', async open => {
+  const app = await open(sample()), p = app.page;
+  await app.clickPlan(4, 1.4); await p.keyboard.down('Shift'); await app.clickPlan(6, 1.4); await p.keyboard.up('Shift');
+  await p.selectOption('#inspector select[data-phase]', '2'); await p.waitForTimeout(900);
+  eq((await app.store('gardens/g1')).plantings.filter(x => x.phase === 2).map(x => x.id).sort(), ['a', 'b'], 'both saved in phase 2');
+  const op = id => p.$eval(`#map [data-kind=planting][data-id=${id}]`, g => g.getAttribute('opacity')).catch(() => 'none');
+  await p.click('#layerBtn'); await p.selectOption('#phaseSel', '1');
+  eq([await op('a'), await op('c')], ['none', null], 'phase 1 hides phase 2 and shows its own');
+  ok((await p.textContent('#layerBtn')).includes('phase 1'), 'the Layers button says which phase');
+  await p.selectOption('#phaseSel', '2');
+  eq([await op('a'), await op('c')], [null, '0.3'], 'phase 2 shows earlier plants faint');
+  await p.click('#phaseSelAll');
+  ok((await p.textContent('#inspector')).includes('2 selected'), 'Select picks everything in the phase');
+  await p.selectOption('#phaseSel', '0'); await p.keyboard.press('Escape');
+  await p.keyboard.press('Control+z'); await p.waitForTimeout(900);
+  eq((await app.store('gardens/g1')).plantings.filter(x => x.phase).length, 0, 'one undo takes the phase off both');
+  eq(app.errors, [], 'no errors');
+  const seed = sample(); seed['gardens/g1'].plantings.forEach((x, i) => { if (i % 2) x.phase = 2; }); seed['gardens/g1'].phaseNames = ['', 'Year 2 planting', ''];
+  const app2 = await open(seed, { hash: '#presentation' }), p2 = app2.page;
+  await p2.waitForSelector('.bsheet img[data-phase="2"]');
+  eq(await p2.locator('.bsheet').count(), 2, 'one plan page for each phase');
+  ok((await p2.textContent('.bpage:has(img[data-phase="2"])')).includes('Phase 2: Year 2 planting'), 'the second page is titled with its name');
+  ok(await p2.$('tfoot tr.phs'), 'the schedule has phase subtotals');
+  ok(await p2.$('input[data-phname="2"]'), 'phase names in the settings');
+  eq(app2.errors, [], 'no errors in the presentation');
+});
+
 test('existing plants tool: drag out a tree’s spread, name a new one, a trunk dot, one undo', async open => {
   const app = await open(sample()), p = app.page;
   await p.keyboard.press('e'); await p.waitForTimeout(100);

@@ -807,6 +807,7 @@ html[data-skin=root] ::selection { background: var(--accent); color: var(--accen
         <div class="row" style="justify-content:space-between;padding:4px 6px 6px"><span class="lbl">Show on the plan</span><span class="row" style="gap:4px"><button class="btn sm" type="button" data-layers="all">All</button><button class="btn sm" type="button" data-layers="none">None</button></span></div>
         <div id="layerList" style="display:flex;flex-direction:column;gap:1px"></div>
         <label class="lrow" style="border-top:1px solid var(--line);margin-top:4px;padding-top:6px"><input type="checkbox" id="keyToggle"><span>Plant key on the plan</span></label>
+        <div class="row" style="border-top:1px solid var(--line);margin-top:4px;padding:6px 6px 2px;gap:6px;flex-wrap:nowrap"><span class="lbl">Phase</span><select id="phaseSel" aria-label="Phase to show on the plan" style="flex:1;min-width:0"></select><button class="btn sm" type="button" id="phaseSelAll" title="Select every plant in this phase">Select</button></div>
         <div id="lblActs" hidden style="border-top:1px solid var(--line);margin-top:6px;padding:6px 6px 2px"><div class="lbl" style="margin-bottom:4px">Labels</div><div class="row" id="lblActBtns" style="gap:4px;flex-wrap:wrap"></div></div>
       </div>
     </div>
@@ -10556,6 +10557,28 @@ function driftDotsCalc(a) {
   for (let y = y0 + sp / 2; y < y1; y += sp * 0.866, row++) for (let x = x0 + (row % 2 ? sp : sp / 2); x < x1; x += sp) if (pointInPoly(x, y, P)) { out.push([x, y]); if (out.length > 900) return null; }
   return out;
 }
+/* phases: each planting and drift is planted in phase 1, 2 or 3 (1 when unset). Viewing one phase hides later ones and
+   shows earlier ones faint, as context; the presentation and plan sheet draw a phase the same way through S.print.phase */
+function phaseOf(x) { return clamp(Math.round(num(x?.phase, 1)), 1, 3); }
+function phased(g = S.g) { return !!g && (g.plantings.some(x => phaseOf(x) > 1) || g.areas.some(a => a.plantId && phaseOf(a) > 1)); }
+function phaseName(k, g = S.g) { return String(g?.phaseNames?.[k - 1] || '').trim(); }
+function phaseTitle(k, g = S.g) { const n = phaseName(k, g); return 'Phase ' + k + (n ? ': ' + n : ''); }
+function planPhases(g = S.g) { return phased(g) ? [...new Set([...g.plantings, ...g.areas.filter(a => a.plantId)].map(phaseOf))].sort() : [0]; }
+function phaseView() { return S.print ? (S.print.phase || 0) : (S.phaseView || 0); }
+function phaseState(x, v = phaseView()) { if (!v) return ''; const k = phaseOf(x); return k > v ? 'hide' : k < v ? 'faint' : ''; }
+function stampPhase(o, from) { const k = from ? phaseOf(from) : (S.phaseView || 1); if (k > 1) o.phase = k; return o; }
+function phaseField(list) {
+  const ks = new Set(list.map(phaseOf)), v = ks.size === 1 ? [...ks][0] : 0;
+  return `<label class="pf"><span>Phase</span><select data-phase style="min-width:9.5em;max-width:16em" title="When these are planted: viewing one phase in Layers hides later ones">${v ? '' : '<option value="" selected>Mixed</option>'}${[1, 2, 3].map(k => `<option value="${k}"${k === v ? ' selected' : ''}>${esc(phaseTitle(k))}</option>`).join('')}</select></label>`;
+}
+/* new plants in each phase: count, cost and species, for the plan pages and the schedule's subtotals */
+function phaseTotals() {
+  const m = new Map();
+  const add = (p, k, q) => { if (!p || p.existing) return; if (!m.has(k)) m.set(k, { qty: 0, cost: 0, sp: new Set() }); const r = m.get(k); r.qty += q; r.cost += num(p.cost) * q; r.sp.add(p.id); };
+  for (const pl of S.g?.plantings || []) add(plantById(pl.plantId), phaseOf(pl), Math.max(1, pl.qty || 1));
+  for (const a of S.g?.areas || []) if (a.kind === 'drift') add(plantById(a.plantId), phaseOf(a), driftQty(a));
+  return m;
+}
 function isVisible(p) { if (!p) return true; if (p.existing && !S.showExisting) return false; return S.layers.has(layerOf(p.role)); }
 function driftQty(a) { return Math.max(1, Math.round(areaOf(a) * num(a.density, defaultDensity(plantById(a.plantId))))); }
 
@@ -11209,7 +11232,7 @@ function renderMap() {
   const W = g.width, D = g.depth, M = Math.max(W, D);
   const pr = S.print, pad = pr?.pad ?? M * 0.07, fs = pr?.fs ?? M / 55 / S.zoom, showScale = S.prefs.showScale || !!pr?.sheet;
   /* a label with a halo in the sheet colour; the print version draws the halo as its own layer, which PDFs need */
-  const PT = planType();
+  const PT = planType(), PV = phaseView(), phS = x => phaseState(x, PV);
   const halo = (x, y, size, txt, o = {}) => {
     const base = `x="${x}" y="${y}" font-size="${size}" text-anchor="${o.anchor || 'middle'}"`, fw = `font-weight:${o.bold ? PT.bold : PT.name}`;
     const body = PT.sans ? String(txt).replace(/^(\d+) /, `<tspan style="font-weight:${PT.num}">$1</tspan> `) : txt;
@@ -11283,7 +11306,7 @@ function renderMap() {
     const LJ = g.labelJoin || {}, LT = new Set(Object.values(LJ)), hold = q => q.lx != null ? 3 : LJ['p' + q.id] ? 2 : LT.has('p' + q.id) ? 1 : 0;
     const holdRep = (mem, r) => { for (const q of mem) if (hold(q) > hold(r)) r = q; for (const q of mem) BM.set(q.id, mem); return r; };
     /* a row of one plant is labelled once, at its middle plant, with the count for the whole row */
-    for (const pl of g.plantings) { if (!pl.row) continue; const p = plantById(pl.plantId); if (!p || !isVisible(p)) continue; const k = pl.row + '|' + p.id; if (!rows.has(k)) rows.set(k, []); rows.get(k).push(pl); }
+    for (const pl of g.plantings) { if (!pl.row) continue; const p = plantById(pl.plantId); if (!p || !isVisible(p) || phS(pl)) continue; const k = pl.row + '|' + p.id; if (!rows.has(k)) rows.set(k, []); rows.get(k).push(pl); }
     for (const mem of rows.values()) {
       if (mem.length < 2) continue;
       mem.sort((a, b) => (a.rowI ?? 0) - (b.rowI ?? 0));
@@ -11291,7 +11314,7 @@ function renderMap() {
       if (!onGrid(plantById(mem[0].plantId))) driftSets.push(mem);
       for (const q of mem) blockLab.set(q.id, q === rp ? n : 0);
     }
-    for (const pl of g.plantings) { const p = plantById(pl.plantId); if (!p || (pl.qty || 1) > 1 || !isVisible(p) || blockLab.has(pl.id)) continue; if (!by.has(p.id)) by.set(p.id, []); by.get(p.id).push(pl); }
+    for (const pl of g.plantings) { const p = plantById(pl.plantId); if (!p || (pl.qty || 1) > 1 || !isVisible(p) || phS(pl) || blockLab.has(pl.id)) continue; if (!by.has(p.id)) by.set(p.id, []); by.get(p.id).push(pl); }
     for (const [pid, list] of by) {
       if (list.length < 2) continue;
       const P0 = plantById(pid), lim = onGrid(P0) ? spacingOf(P0) * 1.2 : num(P0.spread, 0.5) * 1.3 + 0.6,   /* grid plants a spacing apart; shrubs and trees whose canopies touch */ up = list.map((_, i) => i), find = i => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; }, H = new Map(), key = (a, b) => a + ',' + b;
@@ -11312,12 +11335,12 @@ function renderMap() {
   const areas = g.areas;
   const planted = S.view === 'planted';
   for (const a of areas) {
-    const p = plantById(a.plantId);
-    if (!isVisible(p)) continue;
+    const p = plantById(a.plantId), ph = phS(a);
+    if (!isVisible(p) || ph === 'hide') continue;
     const d = pathD(a.pts, a.smooth), isSel = isSelected('area', a.id), c = centreOf(a);
     const ex = !!p?.existing && !onGrid(p), sea = S.season && !pr ? seasonOf(p, S.season) : null, col = sea ? (sea.col || 'var(--muted)') : p ? speciesStyle(p).col : 'var(--muted)';
     const dots = planted && !ex ? driftDots(a) : null, potr = potR(p);
-    parts.push(`<g data-kind="area" data-id="${a.id}" style="cursor:move"><path d="${d}" style="fill:${col};stroke:${isSel ? 'var(--accent)' : col}" fill-opacity="${sea ? sea.op : ex ? 0.13 : planted ? 0.07 : 0.32}" stroke-width="${isSel ? 2.5 : planted ? 1 : 1.5}" ${ex || planted ? 'stroke-dasharray="5 3"' : ''} vector-effect="non-scaling-stroke"/>${dots ? dots.map(([x, y]) => `<circle cx="${+x.toFixed(3)}" cy="${+y.toFixed(3)}" r="${potr}" style="fill:${col}" fill-opacity="0.75"/>`).join('') : ''}${showL && !(a.lhide && !edgeLabels()) ? (amv => tag(c.x + (amv ? a.lx : 0), c.y + (amv ? a.ly : ls * 0.25), NAME, (S.prefs.labelQty ? driftQty(a) + ' ' : '') + esc(plantLabel(p)), { bold: S.prefs.labelMode === 'number', italic: ex, live: true, key: 'a' + a.id, ax: c.x, ay: c.y }, { ax: c.x, ay: c.y, fixed: amv, pri: 60, pid: p?.id, n: driftQty(a), name: esc(plantLabel(p)) }))(a.lx != null && a.ly != null) : ''}</g>`);
+    parts.push(`<g data-kind="area" data-id="${a.id}" ${ph ? 'opacity="0.3" pointer-events="none"' : 'style="cursor:move"'}><path d="${d}" style="fill:${col};stroke:${isSel ? 'var(--accent)' : col}" fill-opacity="${sea ? sea.op : ex ? 0.13 : planted ? 0.07 : 0.32}" stroke-width="${isSel ? 2.5 : planted ? 1 : 1.5}" ${ex || planted ? 'stroke-dasharray="5 3"' : ''} vector-effect="non-scaling-stroke"/>${dots ? dots.map(([x, y]) => `<circle cx="${+x.toFixed(3)}" cy="${+y.toFixed(3)}" r="${potr}" style="fill:${col}" fill-opacity="0.75"/>`).join('') : ''}${showL && !ph && !(a.lhide && !edgeLabels()) ? (amv => tag(c.x + (amv ? a.lx : 0), c.y + (amv ? a.ly : ls * 0.25), NAME, (S.prefs.labelQty ? driftQty(a) + ' ' : '') + esc(plantLabel(p)), { bold: S.prefs.labelMode === 'number', italic: ex, live: true, key: 'a' + a.id, ax: c.x, ay: c.y }, { ax: c.x, ay: c.y, fixed: amv, pri: 60, pid: p?.id, n: driftQty(a), name: esc(plantLabel(p)) }))(a.lx != null && a.ly != null) : ''}</g>`);
   }
   /* single plants and groups, in three layers: structure under the planting (with its outline and label drawn again on top),
      then the planting, then bulbs; largest first within each. While placing bulbs the rest fades back, and the other way round */
@@ -11355,8 +11378,9 @@ function renderMap() {
     }
   }
   for (const pl of pls) {
-    const p = plantAt(pl);
-    if (!isVisible(p)) continue;
+    const p = plantAt(pl), ph = phS(pl);
+    if (!isVisible(p) || ph === 'hide') continue;
+    const mv = ph ? 'opacity="0.3" pointer-events="none"' : 'style="cursor:move"';
     const kind = kindOf(p), grid = kind === 'field' || kind === 'bulb';
     if (od && od.inc.has(pl.id)) continue;   // drawn as part of an Oudolf area
     const ex = !!p?.existing, st = pl.status || 'retain', qty = Math.max(1, pl.qty || 1);
@@ -11399,7 +11423,7 @@ function renderMap() {
     /* the label: above or inside the plant by default, or wherever it has been dragged, with a leader line back to the plant */
     let lab = '';
     const blk = blockLab?.get(pl.id);
-    if (showL && blk !== 0 && !(pl.lhide && !edgeLabels())) {
+    if (showL && !ph && blk !== 0 && !(pl.lhide && !edgeLabels())) {
       const isNum = S.prefs.labelMode === 'number', moved = pl.lx != null && pl.ly != null, inside = isNum || grid;
       if (blk > 1) lbl = (S.prefs.labelQty ? blk + ' ' : '') + plantLabel(p);
       /* inside the plant, a label is sized to fit it; a block's one label may spread across its neighbours */
@@ -11420,12 +11444,12 @@ function renderMap() {
         lab += `<circle data-kind="lblh" data-id="${pl.id}" data-lx="${+(bx - pl.x).toFixed(3)}" data-ly="${+(by - pl.y).toFixed(3)}" cx="${bx + tw / 2 + px * 10}" cy="${cy}" r="${px * 5}" style="fill:var(--panel);stroke:var(--accent);cursor:grab" stroke-width="2" vector-effect="non-scaling-stroke"><title>Drag to move this label</title></circle>`;
     }
     const selRing = isSel ? `<circle cx="${pl.x}" cy="${pl.y}" r="${ringR + fs * 0.6}" fill="none" style="stroke:var(--accent)" stroke-width="2.5" vector-effect="non-scaling-stroke"/>` : '';
-    if (kind === 'bulb') L.bulb.push(`<g data-kind="planting" data-id="${pl.id}" style="cursor:move">${body}${selRing}${lab}</g>`);
-    else if (grid) { L.field.push(`<g data-kind="planting" data-id="${pl.id}" style="cursor:move">${body}${selRing}</g>`); if (lab) L.over.push(`<g data-kind="over" data-id="${pl.id}" style="cursor:move">${lab}</g>`); }
+    if (kind === 'bulb') L.bulb.push(`<g data-kind="planting" data-id="${pl.id}" ${mv}>${body}${selRing}${lab}</g>`);
+    else if (grid) { L.field.push(`<g data-kind="planting" data-id="${pl.id}" ${mv}>${body}${selRing}</g>`); if (lab) L.over.push(`<g data-kind="over" data-id="${pl.id}" ${mv}>${lab}</g>`); }
     else {
-      L.under.push(`<g data-kind="planting" data-id="${pl.id}" style="cursor:move">${body}</g>`);
+      L.under.push(`<g data-kind="planting" data-id="${pl.id}" ${mv}>${body}</g>`);
       const r = radiusOf(pl);
-      L.over.push(`<g data-kind="over" data-id="${pl.id}" style="cursor:move"><circle cx="${pl.x}" cy="${pl.y}" r="${r}" fill="none" style="stroke:${se ? sc : 'var(--ink)'}" stroke-opacity="${se ? 1 : 0.75}" stroke-width="1" ${ex ? 'stroke-dasharray="5 3"' : ''} vector-effect="non-scaling-stroke" pointer-events="none"/>${selRing}${lab}</g>`);
+      L.over.push(`<g data-kind="over" data-id="${pl.id}" ${mv}><circle cx="${pl.x}" cy="${pl.y}" r="${r}" fill="none" style="stroke:${se ? sc : 'var(--ink)'}" stroke-opacity="${se ? 1 : 0.75}" stroke-width="1" ${ex ? 'stroke-dasharray="5 3"' : ''} vector-effect="non-scaling-stroke" pointer-events="none"/>${selRing}${lab}</g>`);
     }
   }
   const fade = on => on ? ' opacity="0.4"' : '';
@@ -11808,7 +11832,7 @@ function renderInspector() {
       const bits = [plants && plural(plants, 'plant'), drifts && plural(drifts, 'drift'), beds && plural(beds, 'bed outline')].filter(Boolean).join(', ');
       const pls = items.every(m => m.kind === 'planting') ? items.map(m => m.it).filter(x => plantById(x.plantId)) : [];
       const one = pls.length && pls.every(x => x.plantId === pls[0].plantId) ? plantById(pls[0].plantId) : null;
-      el.innerHTML = `<span class="pk">${one ? plantSwatch(one, 14) + esc(one.common || 'Plant') + ' · ' : ''}${items.length} selected</span>${pls.length === items.length ? ownSize(pls, 'Size') : ''}<span class="pv">${esc(bits)} · drag any of them to move them together, Shift-click to add or remove</span><span class="acts">${one && pls.length < S.g.plantings.filter(x => x.plantId === one.id).length ? `<button class="btn sm" type="button" data-act="selSpecies">Select all ${esc(one.common || 'of this species')}</button>` : ''}${pls.length ? `<button class="btn sm" type="button" data-act="editSpeciesBatch" title="Change the layer, size, interest or supply of the species themselves, wherever they’re used">${one ? 'Edit this species…' : 'Edit these species…'}</button>` : ''}<button class="btn sm" type="button" data-act="duplicate" title="Duplicate (Ctrl+D)">Duplicate</button><button class="btn sm" type="button" data-act="deselect">Deselect</button><button class="btn sm danger" type="button" data-act="delete">Remove all</button></span>`;
+      el.innerHTML = `<span class="pk">${one ? plantSwatch(one, 14) + esc(one.common || 'Plant') + ' · ' : ''}${items.length} selected</span>${pls.length === items.length ? ownSize(pls, 'Size') : ''}${items.every(m => m.it.plantId) ? phaseField(items.map(m => m.it)) : ''}<span class="pv">${esc(bits)} · drag any of them to move them together, Shift-click to add or remove</span><span class="acts">${one && pls.length < S.g.plantings.filter(x => x.plantId === one.id).length ? `<button class="btn sm" type="button" data-act="selSpecies">Select all ${esc(one.common || 'of this species')}</button>` : ''}${pls.length ? `<button class="btn sm" type="button" data-act="editSpeciesBatch" title="Change the layer, size, interest or supply of the species themselves, wherever they’re used">${one ? 'Edit this species…' : 'Edit these species…'}</button>` : ''}<button class="btn sm" type="button" data-act="duplicate" title="Duplicate (Ctrl+D)">Duplicate</button><button class="btn sm" type="button" data-act="deselect">Deselect</button><button class="btn sm danger" type="button" data-act="delete">Remove all</button></span>`;
       return;
     }
   }
@@ -11824,6 +11848,7 @@ function renderInspector() {
       <label class="pf"><span>Species</span><select id="pl-species" data-f="plantId">${speciesOpts(it.plantId)}</select></label>
       ${p && !p.existing ? speciesBar(p) : ''}
       <label class="pf"><span>Qty</span><input id="pl-qty" class="n" type="number" min="1" max="500" step="1" data-f="qty" value="${it.qty || 1}"></label>
+      ${p ? phaseField([it]) : ''}
       ${p?.existing ? `<label class="pf"><span>Status</span><select id="pl-status" data-f="status">${opt(STATUS, it.status || 'retain')}</select></label>` : ''}
       ${p ? ownSize([it], p.existing ? 'Measured' : 'This plant') : ''}
       ${p?.existing ? `<label class="pf"><span>Note</span><input id="pl-note" type="text" data-f="note" value="${esc(it.note)}" placeholder="e.g. crown lift, reduce by a third"></label>` : ''}
@@ -11838,6 +11863,7 @@ function renderInspector() {
     el.innerHTML = `<span class="pk">${toolSwatch({ sw: `var(--r-${p?.role || 'herbaceous'})`, blob: true })} Drift</span>
       <label class="pf"><span>Species</span><select id="a-species" data-f="plantId">${speciesOpts(it.plantId)}</select></label>
       <label class="pf"><span>Plants per m²</span><input id="a-density" class="n" type="number" min="0.1" max="100" step="0.1" data-f="density" value="${num(it.density, defaultDensity(p))}"></label>
+      ${phaseField([it])}
       ${area}<span class="pv"><b style="color:var(--ink)">${driftQty(it)}</b> plants${p && !p.existing ? ' · ' + priceOr(p, num(p.cost) * driftQty(it)) : p?.existing ? ' · existing' : ''}</span>
       ${smooth}${acts(p ? '<button class="btn sm" type="button" data-act="editSpecies">Edit species</button>' : '')}`;
 }
@@ -12404,7 +12430,7 @@ async function placeExisting(c, r) {
   } else if (spread && Math.abs(spread - num(p.spread)) >= 0.05) {
     pl.spread = spread; if (num(p.height) > 0 && num(p.spread) > 0) pl.height = Math.round(clamp(num(p.height) * spread / num(p.spread), 0.1, 120) * 10) / 10;
   }
-  pl.plantId = p.id; g.plantings.push(pl);
+  pl.plantId = p.id; g.plantings.push(stampPhase(pl));
   pushHistory(made ? { plants: [{ id: made.id, before: null, after: { ...plantById(made.id) } }], garden: { id: g.id, before: gBefore, after: JSON.stringify(g) } } : gBefore);
   S.exPick = p.id; S.exName = ''; S.sel = { kind: 'planting', id: pl.id }; S.multi = [];
   saveGarden(); renderLibrary(); renderInspector(); refreshDerived();
@@ -12474,7 +12500,7 @@ function rowCurvePoints(r) {
 function relayRow(r) {
   const g = S.g, mine = g.plantings.filter(p => p.row === r.id).sort((x, y) => (x.rowI ?? 0) - (y.rowI ?? 0)), pts = rowCurvePoints(r), pid = mine[0]?.plantId;
   if (!pid) return;
-  pts.forEach(([x, y], i) => { const pl = mine[i]; if (pl) { pl.x = r2(x); pl.y = r2(y); pl.rowI = i; } else g.plantings.push({ id: uid(), plantId: pid, x: r2(x), y: r2(y), qty: 1, row: r.id, rowI: i }); });
+  pts.forEach(([x, y], i) => { const pl = mine[i]; if (pl) { pl.x = r2(x); pl.y = r2(y); pl.rowI = i; } else g.plantings.push(stampPhase({ id: uid(), plantId: pid, x: r2(x), y: r2(y), qty: 1, row: r.id, rowI: i }, mine[0])); });
   if (mine.length > pts.length) { const drop = new Set(mine.slice(pts.length).map(p => p.id)); g.plantings = g.plantings.filter(p => !drop.has(p.id)); }
 }
 /* placements stay on the plot: a point is pulled to its edge */
@@ -12560,7 +12586,7 @@ function paintAt(d, p) {
     if (here.some(x => x.plantId === S.activePlant)) return;
     if (!d.changed) { pushHistory(d.before); d.changed = true; }
     if (here.length) S.g.plantings = S.g.plantings.filter(x => !here.includes(x));
-    S.g.plantings.push({ id: uid(), plantId: S.activePlant, x: q.x, y: q.y, qty: 1 }); renderMapSoon(); return;
+    S.g.plantings.push(stampPhase({ id: uid(), plantId: S.activePlant, x: q.x, y: q.y, qty: 1 })); renderMapSoon(); return;
   }
   const sp = spacingOf(np);
   for (const x of S.g.plantings) {
@@ -12569,7 +12595,7 @@ function paintAt(d, p) {
     if (Math.hypot(x.x - q.x, x.y - q.y) < reach * 0.9) return;
   }
   if (!d.changed) { pushHistory(d.before); d.changed = true; }
-  S.g.plantings.push({ id: uid(), plantId: S.activePlant, x: q.x, y: q.y, qty: 1 }); renderMapSoon();
+  S.g.plantings.push(stampPhase({ id: uid(), plantId: S.activePlant, x: q.x, y: q.y, qty: 1 })); renderMapSoon();
 }
 function toolClick(tool, p, shift) {
   const sp = { x: snap(p.x), y: snap(p.y) };
@@ -12594,7 +12620,7 @@ function toolClick(tool, p, shift) {
     if (!S.row?.a) { if (!inPlot(p.x, p.y)) { setStatus('Start the row inside the plot'); return; } S.row = { a: toPlot(sp) }; S.hover = null; S.rowMade = 0; renderTools(); renderInspector(); renderMap(); return; }
     const b = toPlot(rowEnd(S.row.a, p, shift)), rid = uid();
     const made = rowPoints(S.row.a, b).map(([x, y], i) => ({ id: uid(), plantId: S.activePlant, x: r2(x), y: r2(y), qty: 1, row: rid, rowI: i }));
-    checkpoint(); S.g.plantings.push(...made);
+    checkpoint(); S.g.plantings.push(...made.map(o => stampPhase(o)));
     S.g.rows = [...(S.g.rows || []), { id: rid, a: [S.row.a.x, S.row.a.y], b: [b.x, b.y], c: [r2((S.row.a.x + b.x) / 2), r2((S.row.a.y + b.y) / 2)], gap: rowGap() }];
     S.row = null; S.hover = null; S.rowMade = made.length; S.sel = null; S.multi = made.map(m => ({ kind: 'planting', id: m.id }));
     saveGarden(); renderTools(); renderInspector(); refreshDerived(); return;
@@ -12609,7 +12635,7 @@ function toolClick(tool, p, shift) {
     if (!inPlot(p.x, p.y)) { setStatus('Plants go inside the plot: click within its edge'); return; }
     checkpoint();
     const q = toPlot(sp), pl = { id: uid(), plantId: S.activePlant, x: q.x, y: q.y, qty: 1 };
-    S.g.plantings.push(pl);
+    S.g.plantings.push(stampPhase(pl));
     S.sel = { kind: 'planting', id: pl.id }; S.multi = [];
     saveGarden(); renderInspector(); refreshDerived();
   }
@@ -12832,8 +12858,8 @@ function endDrag() {
     if (d.marquee && d.moved) {
       const r = normRect(d.start, d.cur), inR = (x, y) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
       const found = [
-        ...S.g.plantings.filter(pl => isVisible(plantById(pl.plantId)) && inR(pl.x, pl.y)).map(pl => ({ kind: 'planting', id: pl.id })),
-        ...S.g.areas.filter(a => isVisible(plantById(a.plantId)) && a.pts.every(([x, y]) => inR(x, y))).map(a => ({ kind: 'area', id: a.id })),
+        ...S.g.plantings.filter(pl => isVisible(plantById(pl.plantId)) && !phaseState(pl) && inR(pl.x, pl.y)).map(pl => ({ kind: 'planting', id: pl.id })),
+        ...S.g.areas.filter(a => isVisible(plantById(a.plantId)) && !phaseState(a) && a.pts.every(([x, y]) => inR(x, y))).map(a => ({ kind: 'area', id: a.id })),
       ];
       if (d.add) { const cur = S.multi.length ? S.multi.slice() : S.sel ? [S.sel] : []; for (const f of found) if (!cur.some(c => c.kind === f.kind && c.id === f.id)) cur.push(f); selectMany(cur); }
       else selectMany(found);
@@ -13115,19 +13141,20 @@ function bookletInput(t) {
   if (t.dataset.bk !== undefined) { const k = t.dataset.bk; b[k] = t.type === 'checkbox' ? t.checked : t.type === 'number' ? num(t.value, 0) : t.value; }
   if (t.dataset.bkpage !== undefined) b.pages = { ...b.pages, [t.dataset.bkpage]: t.checked };
   if (t.dataset.bkline !== undefined) { const i = +t.dataset.bkline; b.lines = b.lines.map((l, j) => j === i ? { ...l, [t.dataset.bkfield]: t.dataset.bkfield === 'amount' ? num(t.value, 0) : t.value } : l); }
+  if (t.dataset.phname !== undefined) { const n = [0, 1, 2].map(i => S.g.phaseNames?.[i] || ''); n[+t.dataset.phname - 1] = t.value.slice(0, 80); S.g.phaseNames = n; BK.plans = null; }
   S.g.booklet = b; saveGarden();
   clearTimeout(BK.timer); BK.timer = setTimeout(() => renderPages(), 350);
 }
 /* the presentation's plan pictures: 'clean' for the cover, with no lettering, and 'named' for the plan sheet, every label
    the common name with its cultivar. Each is drawn once and kept until the design changes */
-async function planImage(mode = 'named') {
+async function planImage(mode = 'named', phase = 0) {
   if (aerialOn()) await aerialReady(S.g.aerial).p;
   const font = await printFont();
-  const key = JSON.stringify([font, S.g.id, S.g.updatedAt, mode, bk().planLabels, S.prefs.labelQty, S.prefs.labelSize, S.prefs.labelPlace, S.view, aerialOn(), [...S.layers], S.showExisting, S.plants.length, S.prefs.roleColors, S.prefs.pgridSpace, S.prefs.oudolf, S.g.oudolf, S.plants.map(p => [p.planColor, p.planPattern, p.spacing, p.density].join()).join()]);
+  const ck = mode + (phase || ''), key = JSON.stringify([phase, font, S.g.id, S.g.updatedAt, mode, bk().planLabels, S.prefs.labelQty, S.prefs.labelSize, S.prefs.labelPlace, S.view, aerialOn(), [...S.layers], S.showExisting, S.plants.length, S.prefs.roleColors, S.prefs.pgridSpace, S.prefs.oudolf, S.g.oudolf, S.plants.map(p => [p.planColor, p.planPattern, p.spacing, p.density].join()).join()]);
   const C = (BK.plans ||= {});
-  if (C[mode]?.img && C[mode].key === key) return C[mode].img;
+  if (C[ck]?.img && C[ck].key === key) return C[ck].img;
   const save = { zoom: S.zoom, cx: S.cx, cy: S.cy, sel: S.sel, multi: S.multi, mode: S.prefs.labelMode, qty: S.prefs.labelQty, size: S.prefs.labelSize, cv: S.prefs.labelCultivar, show: S.prefs.showLabels, drag: S.drag, cal: S.cal };
-  S.zoom = 1; S.cx = null; S.cy = null; S.sel = null; S.multi = []; S.drag = null; S.cal = null; S.print = { font, img: true };
+  S.zoom = 1; S.cx = null; S.cy = null; S.sel = null; S.multi = []; S.drag = null; S.cal = null; S.print = { font, img: true, phase };
   if (mode === 'clean') S.prefs.showLabels = false;
   else if (bk().planLabels === 'numbers') { S.prefs.showLabels = true; S.prefs.labelMode = 'number'; S.prefs.labelQty = false; S.prefs.labelSize = Math.max(num(save.size, 1), 1.6); }
   else { S.prefs.showLabels = true; S.prefs.labelMode = 'common'; S.prefs.labelCultivar = true; }
@@ -13167,15 +13194,16 @@ async function planImage(mode = 'named') {
     const img = new Image(); await new Promise((res, rej) => { img.onload = res; img.onerror = rej; img.src = url; });
     const c = document.createElement('canvas'); c.width = W; c.height = H; const ctx = c.getContext('2d');
     ctx.fillStyle = '#F8F9F5'; ctx.fillRect(0, 0, W, H); ctx.drawImage(img, 0, 0, W, H);
-    C[mode] = { img: c.toDataURL('image/jpeg', 0.92), key, vb: [vw, vh], named, coded };
-  } catch { C[mode] = null; }
+    C[ck] = { img: c.toDataURL('image/jpeg', 0.92), key, vb: [vw, vh], named, coded };
+  } catch { C[ck] = null; }
   finally { URL.revokeObjectURL(url); }
-  return C[mode]?.img || null;
+  return C[ck]?.img || null;
 }
 /* the pictures the booklet's pages need: the cover's clean plan and the sheet's named one */
 async function planImages() {
   const p = bk().pages;
-  return { clean: p.cover ? await planImage('clean') : null, named: p.plan ? await planImage('named') : null };
+  const phases = {}; if (p.plan && phased()) for (const k of planPhases()) phases[k] = await planImage('named', k);
+  return { clean: p.cover ? await planImage('clean') : null, named: p.plan && !phased() ? await planImage('named') : null, phases };
 }
 const chunk = (a, n) => { const out = []; for (let i = 0; i < a.length; i += n) out.push(a.slice(i, i + n)); return out; };
 function bookletPages(planImg, forExport) {
@@ -13187,25 +13215,27 @@ function bookletPages(planImg, forExport) {
       <div style="display:flex;flex-direction:column;gap:22px">${b.intro ? `<div class="intro">${esc(b.intro)}</div>` : ''}
       <div class="meta">${g.client ? `<span>Client</span><span>${esc(g.client)}</span>` : ''}${b.site ? `<span>Site</span><span>${esc(b.site)}</span>` : ''}${b.designer ? `<span>Designer</span><span>${esc(b.designer)}</span>` : ''}${b.date ? `<span>Date</span><span>${esc(b.date)}</span>` : ''}</div></div></div>
       <div class="cr">${planImg.clean ? `<img data-plan="clean" src="${planImg.clean}" alt="">` : ''}</div>`, foot: false });
-  if (b.pages.plan) {
+  const PHT = phaseTotals();
+  if (b.pages.plan) for (const ph of planPhases()) {
+    const pimg = ph ? planImg.phases?.[ph] : planImg.named, palP = ph ? pal.filter(r => PHT.get(ph)?.sp.has(r.id)) : pal;
     /* the plan's scale on the A4 page: the picture fills the plan cell of the sheet (796 × 736 px, less 22 px padding) */
-    const P = planImg.named && BK.plans?.named, vb = P?.vb, ppm = vb ? Math.min(752 / vb[0], 692 / vb[1]) : 0, mmPx = 297 / 1123;
+    const P = pimg && BK.plans?.[ph ? 'named' + ph : 'named'], vb = P?.vb, ppm = vb ? Math.min(752 / vb[0], 692 / vb[1]) : 0, mmPx = 297 / 1123;
     const ratio = ppm ? 1000 / (ppm * mmPx) : 0, nice = ratio ? (ratio < 100 ? Math.round(ratio / 5) * 5 : Math.round(ratio / 10) * 10) : 0;
     const barM = ppm ? [100, 50, 20, 10, 5, 2, 1, 0.5].find(m => m * ppm <= 150) || 0.5 : 0, barW = barM * ppm;
     const scaleBar = ppm ? `<div class="sb"><svg width="${barW.toFixed(1)}" height="6" viewBox="0 0 ${barW.toFixed(1)} 6"><rect x="0.5" y="0.5" width="${(barW - 1).toFixed(1)}" height="5" fill="none" stroke="#1F2B26" stroke-width="1"/>${[0, 2].map(q => `<rect x="${(q * barW / 4).toFixed(1)}" y="0" width="${(barW / 4).toFixed(1)}" height="6" fill="#1F2B26"/>`).join('')}</svg><div class="sbl" style="width:${barW.toFixed(1)}px"><span>0</span><span>${barM} m</span></div></div>` : '';
     const north = `<div class="na"><svg width="26" height="26" viewBox="-13 -13 26 26"><circle r="12" fill="none" stroke="#1F2B26" stroke-width="1"/><g transform="rotate(${num(g.north, 0)})"><path d="M0,-10 L4.5,6 L0,3 L-4.5,6 Z" fill="#1F2B26"/></g></svg><span>N</span></div>`;
     /* the plan names every plant itself, so the key lists only those without their name on it: a label hidden by hand,
        or a plant with no common name, shown by its code. Past 14 they go in two narrower columns, one line each */
-    const numd = b.planLabels === 'numbers', unl = numd ? pal : P ? pal.filter(r => !P.named.has(r.id)) : [], two = unl.length > 14, tiny = numd && unl.length > 44, fit = tiny ? 60 : two ? 44 : 14;
+    const numd = b.planLabels === 'numbers', unl = numd ? palP : P ? palP.filter(r => !P.named.has(r.id)) : [], two = unl.length > 14, tiny = numd && unl.length > 44, fit = tiny ? 60 : two ? 44 : 14;
     const unlShown = unl.length > fit ? unl.slice(0, fit - 1) : unl;
     const meta = [['Client', g.client], ['Site', b.site]].filter(([, v]) => v);
-    pages.push({ cls: 'bsheet', foot: false, html: `<div class="frame"><div class="bplan">${planImg.named ? `<img data-plan="named" src="${planImg.named}" alt="Planting plan">` : ''}</div>
+    pages.push({ cls: 'bsheet', foot: false, html: `<div class="frame"><div class="bplan">${pimg ? `<img data-plan="named" data-phase="${ph}" src="${pimg}" alt="${ph ? esc(phaseTitle(ph)) : 'Planting plan'}">` : ''}</div>
       <div class="tb"><div class="key">${unl.length ? `<div class="t">${numd ? 'Plant key' : 'Not labelled on the plan'}</div>
       <div class="unl${two ? ' two' : ''}${tiny ? ' tiny' : ''}">${unlShown.map(r => `<div class="kr">${plantSwatch(r.p, 11)}${numd ? `<span class="kn">${r.n}</span>` : P?.coded.has(r.id) ? `<span class="kn">${esc(code(r.p))}</span>` : '<span></span>'}<span class="kt">${presName(r.p)}</span></div>`).join('')}</div>
       ${unl.length > unlShown.length ? `<div class="t">and ${unl.length - unlShown.length} more ${numd ? 'on the next page' : 'in the plant schedule'}</div>` : ''}` : ''}${exRows.length ? `<div class="kex"><span class="d"></span>Dashed: existing trees and shrubs</div>` : ''}</div>
       <div class="tblock"><div class="brand">${logoUrl() ? `<img class="blogo" src="${esc(logoUrl())}" alt="">` : `<div class="mark">${LAYER_ORDER.map(k => `<div style="background:var(--r-${k})"></div>`).join('')}</div><span>${esc(b.designer || '')}</span>`}</div>
       <div class="proj"><span class="k">Project</span><b>${esc(title)}</b>${meta.map(([k, v]) => `<span>${esc(v)}</span>`).join('')}</div>
-      <div><span class="k">Drawing</span><span>Planting plan</span><span>${pal.reduce((t, r) => t + r.qty, 0)} new plants, ${pal.length} species</span><span>Plot ${+num(g.width).toFixed(1)} × ${+num(g.depth).toFixed(1)} m</span></div>
+      <div><span class="k">Drawing</span><span>${ph ? esc(phaseTitle(ph)) : 'Planting plan'}</span><span>${ph ? `${PHT.get(ph)?.qty || 0} new plants, ${palP.length} species${ph > 1 ? '; earlier phases faint' : ''}` : `${pal.reduce((t, r) => t + r.qty, 0)} new plants, ${pal.length} species`}</span><span>Plot ${+num(g.width).toFixed(1)} × ${+num(g.depth).toFixed(1)} m</span></div>
       <div class="cells"><div><span class="k">Scale</span><span>${nice ? `About 1:${nice} at A4` : 'See scale bar'}</span></div><div><span class="k">Date</span><span>${esc(b.date || '–')}</span></div><div><span class="k">Sheet</span><span>{{sheet}}</span></div></div>
       <div class="nb">${north}${scaleBar}</div></div></div></div>` });
     /* a numbered list too long for the sheet carries on over a page of its own, in three columns */
@@ -13229,7 +13259,7 @@ function bookletPages(planImg, forExport) {
     const exFits = exN && parts[parts.length - 1].length + exN + 4 <= 16;
     parts.forEach((part, i) => pages.push({ html: `${head('Plant schedule')}<h3>Plant schedule${parts.length > 1 ? ` <span class="pg">${i + 1} / ${parts.length}</span>` : ''}</h3><p class="bsub">New planting</p>
       <table class="btable"><thead><tr><th class="no">No.</th><th>Code</th><th>Plant</th><th>Layer</th><th>Supply</th><th class="n">Qty</th><th class="n">Each</th><th class="n">Total</th></tr></thead><tbody>${part.join('')}</tbody>
-      ${i === parts.length - 1 && pal.length ? `<tfoot><tr><td></td><td colspan="4">Plant supply${esc(unpricedNote(pal))}</td><td class="n">${count}</td><td></td><td class="n">${money(total)}</td></tr></tfoot>` : ''}</table>
+      ${i === parts.length - 1 && pal.length ? `<tfoot>${phased() ? [...PHT].sort((x, y) => x[0] - y[0]).map(([k, r]) => `<tr class="phs"><td></td><td colspan="4">${esc(phaseTitle(k))}</td><td class="n">${r.qty}</td><td></td><td class="n">${money(r.cost)}</td></tr>`).join('') : ''}<tr><td></td><td colspan="4">Plant supply${esc(unpricedNote(pal))}</td><td class="n">${count}</td><td></td><td class="n">${money(total)}</td></tr></tfoot>` : ''}</table>
       ${i === parts.length - 1 && exFits ? exTable : ''}` }));
     // the existing plants go under the last part of the schedule when they fit there, or on a page of their own
     if (exTable && !exFits) pages.push({ html: `${head('Plant schedule')}<h3>Plant schedule</h3>${exTable.replace('margin:22px 0 8px', 'margin:0 0 22px')}` });
@@ -13285,11 +13315,14 @@ function renderPresSettings() {
       <label class="field"><span>VAT %</span><input type="number" min="0" max="50" step="0.5" data-bk="vat" value="${num(b.vat) || ''}" placeholder="None"></label>
       <label style="display:flex;flex-direction:column;gap:4px"><span class="lbl">Notes</span><textarea rows="3" data-bk="notes">${esc(b.notes)}</textarea></label></fieldset>
     <button class="btn primary" type="button" id="presPdf">Download booklet PDF</button>
+    ${phased() ? `<fieldset><legend>Phases</legend><p class="note" style="margin:0">Each phase gets its own plan page, with earlier phases faint, and a subtotal in the schedule.</p>
+      ${[1, 2, 3].map(k => `<label class="field"><span>Phase ${k}</span><input type="text" data-phname="${k}" value="${esc(phaseName(k))}" placeholder="e.g. ${['Structure and hedging', 'Year 2 planting', 'Underplanting'][k - 1]}"></label>`).join('')}</fieldset>` : ''}
     <fieldset><legend>Scaled plan sheet</legend>
       <p class="note" style="margin:0">The plan on its own at a true scale, with a title block and plant key, for setting out on site.</p>
       <label class="field"><span>Paper</span><select data-sheet="paper">${Object.keys(PAPER).map(k => `<option${sheetOpts().paper === k ? ' selected' : ''}>${k}</option>`).join('')}</select></label>
       <label class="field"><span>Orientation</span><select data-sheet="orient">${[['auto', 'Whichever fits best'], ['landscape', 'Landscape'], ['portrait', 'Portrait']].map(([v, l]) => `<option value="${v}"${sheetOpts().orient === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
       <label class="field"><span>Scale</span><select data-sheet="scale"><option value="0">Largest that fits</option>${[20, 25, 50, 100, 200, 250, 500].map(n => `<option value="${n}"${sheetOpts().scale === n ? ' selected' : ''}>1:${n}</option>`).join('')}</select></label>
+      ${phased() || sheetOpts().phase ? `<label class="field"><span>Phase</span><select data-sheet="phase"><option value="0">All phases</option>${[1, 2, 3].map(k => `<option value="${k}"${sheetOpts().phase === k ? ' selected' : ''}>${esc(phaseTitle(k))}</option>`).join('')}</select></label>` : ''}
       <label class="checks"><input type="checkbox" data-sheet="numbered"${sheetOpts().numbered ? ' checked' : ''}> Number plants to match the schedule</label>
       <p class="note" id="sheetNote" style="margin:0">${esc(sheetNote())}</p>
       <button class="btn" type="button" id="sheetPdf" style="align-self:flex-start">Download plan sheet</button></fieldset>
@@ -13357,7 +13390,7 @@ async function planVectorMarkup(o) {
   if (aerialOn()) await aerialReady(S.g.aerial).p;
   const font = await printFont();
   const save = { zoom: S.zoom, cx: S.cx, cy: S.cy, sel: S.sel, multi: S.multi, mode: S.prefs.labelMode, qty: S.prefs.labelQty, size: S.prefs.labelSize, cv: S.prefs.labelCultivar, show: S.prefs.showLabels, drag: S.drag, cal: S.cal };
-  S.zoom = 1; S.cx = null; S.cy = null; S.sel = null; S.multi = []; S.drag = null; S.cal = null; S.print = { vector: true, fs: o.fs, pad: o.pad, sheet: o.sheet, noEdge: o.noEdge, font };
+  S.zoom = 1; S.cx = null; S.cy = null; S.sel = null; S.multi = []; S.drag = null; S.cal = null; S.print = { vector: true, fs: o.fs, pad: o.pad, sheet: o.sheet, noEdge: o.noEdge, font, phase: o.phase || 0 };
   if (o.numbered) { S.prefs.labelMode = 'number'; S.prefs.labelQty = false; S.prefs.labelSize = Math.max(num(save.size, 1), 1.5); }
   if (o.mode === 'clean') S.prefs.showLabels = false;   // the presentation's two plans, as planImage draws them
   if (o.mode === 'named') { S.prefs.showLabels = true; if (bk().planLabels === 'numbers') { S.prefs.labelMode = 'number'; S.prefs.labelQty = false; } else { S.prefs.labelMode = 'common'; S.prefs.labelCultivar = true; } }
@@ -13380,7 +13413,7 @@ async function drawPlanVector(pdf, v, x, y, w, h) {
   await pdf.svg(doc.documentElement, { x, y, width: w, height: h });
 }
 /* ----- scaled plan sheet ----- */
-function sheetOpts() { const s = S.g?.sheet || {}; return { paper: PAPER[s.paper] ? s.paper : 'A3', scale: SCALES.includes(+s.scale) ? +s.scale : 0, numbered: !!s.numbered, orient: ['landscape', 'portrait'].includes(s.orient) ? s.orient : 'auto' }; }
+function sheetOpts() { const s = S.g?.sheet || {}; return { paper: PAPER[s.paper] ? s.paper : 'A3', scale: SCALES.includes(+s.scale) ? +s.scale : 0, numbered: !!s.numbered, phase: [1, 2, 3].includes(+s.phase) ? +s.phase : 0, orient: ['landscape', 'portrait'].includes(s.orient) ? s.orient : 'auto' }; }
 function sheetLayout(o = sheetOpts()) {
   const g = S.g, [long, short] = PAPER[o.paper], tb = clamp(long * 0.2, 60, 100), m = 10, gap = 4;
   const tryFit = (pw, ph, scale, ne) => { const band = ph > pw, tbH = band ? clamp(ph * 0.17, 52, 110) : 0, fs = 3.4 * scale / 1000, pad = fs * 5.5, needW = (g.width + 2 * pad + 2 * (ne ? 0 : edgeEx(fs, pad, o.numbered))) * 1000 / scale, needH = (g.depth + 2 * pad) * 1000 / scale, availW = pw - 2 * m - (band ? 0 : tb + gap), availH = ph - 2 * m - (band ? tbH + gap : 0); return { ok: needW <= availW && needH <= availH, pw, ph, scale, fs, pad, availW, availH, band, tbH, noEdge: !!ne }; };
@@ -13397,7 +13430,7 @@ function sheetNote() {
 }
 function sheetInput(t) {
   if (!S.g) return; const k = t.dataset.sheet;
-  S.g.sheet = { ...sheetOpts(), [k]: k === 'numbered' ? t.checked : k === 'scale' ? +t.value : t.value }; saveGarden();
+  S.g.sheet = { ...sheetOpts(), [k]: k === 'numbered' ? t.checked : k === 'scale' || k === 'phase' ? +t.value : t.value }; saveGarden();
   const n = $('sheetNote'); if (n) n.textContent = sheetNote();
 }
 async function imageData(url) {
@@ -13414,7 +13447,7 @@ async function exportSheet() {
     const lay = sheetLayout(), f = lay.fit; if (!f) throw new Error(`this garden is too large to draw on ${lay.o.paper}.`);
     const pdf = new window.jspdf.jsPDF({ orientation: f.pw > f.ph ? 'landscape' : 'portrait', unit: 'mm', format: lay.o.paper.toLowerCase(), compress: true });
     const mmPerM = 1000 / f.scale, m = lay.m;
-    const v = await planVectorMarkup({ numbered: lay.o.numbered, fs: f.fs, pad: f.pad, sheet: true, lw: 0.18 / mmPerM, noEdge: f.noEdge });
+    const v = await planVectorMarkup({ numbered: lay.o.numbered, phase: lay.o.phase, fs: f.fs, pad: f.pad, sheet: true, lw: 0.18 / mmPerM, noEdge: f.noEdge });
     const F = pdfPlex(pdf) ? 'plexcond' : 'helvetica';   // the house face, if its files loaded
     const w = v.vb[2] * mmPerM, h = v.vb[3] * mmPerM;
     await drawPlanVector(pdf, v, m + (f.availW - w) / 2, m + (f.availH - h) / 2, w, h);
@@ -13431,7 +13464,7 @@ async function exportSheet() {
     if (logoUrl()) { try { const im = await imageData(logoUrl()), k = Math.min(tw / im.w, 18 / im.h); pdf.addImage(im.data, 'PNG', x0, y - 2, im.w * k, im.h * k); y += im.h * k + 5; } catch {} }
     { const cs0 = getComputedStyle(document.querySelector('.sheetref')); LAYER_ORDER.forEach((k, i) => { pdf.setFillColor(cs0.getPropertyValue('--r-' + k).trim() || '#999999'); pdf.rect(x0, y - 2.5 + i * 0.85, 6, 0.5, 'F'); }); y += 8; }
     para(g.name || 'Planting plan', 13, 'bold'); if (g.client) para(g.client, 9);
-    para(lay.o.numbered ? 'Planting plan, numbered' : 'Planting plan', 9.5, 'bold'); y += 1; rule();
+    para((lay.o.phase ? phaseTitle(lay.o.phase) : 'Planting plan') + (lay.o.numbered ? ', numbered' : ''), 9.5, 'bold'); y += 1; rule();
     const meta = [['Scale', `1:${f.scale} at ${lay.o.paper}`], ['Date', b.date], ['Drawn by', b.designer], ['Site', b.site], ['Plants shown', S.view === 'planted' ? 'Trees and shrubs as planted (pot size)' : 'Trees and shrubs at mature spread']].filter(([, v]) => v);
     if (band) { for (const [k, val] of meta) { pdf.setFont(F, 'normal'); pdf.setFontSize(6.8); pdf.setTextColor(95, 105, 100); pdf.text(pdfText(k), x0, y); pdf.setFontSize(8); pdf.setTextColor(31, 43, 38); pdf.text(pdfText(val), x0 + 24, y); y += 4; } }
     else { for (const [k, val] of meta) { small(k); para(val, 8.5); y += 0.6; } rule(); }
@@ -13575,8 +13608,8 @@ async function exportPdf() {
       if (pim) {
         try {
           const pb = els[i].getBoundingClientRect(), r = pim.getBoundingClientRect(), bw = r.width * k;
-          const mode = pim.dataset.plan || 'named'; let vec = vecs[mode];
-          if (!vec || Math.abs(vec.forW - bw) > 20) { const M = Math.max(S.g.width, S.g.depth); vec = vecs[mode] = await planVectorMarkup({ mode, lw: 0.13 / (bw / (M * 1.14)) }); vec.forW = bw; }
+          const mode = pim.dataset.plan || 'named', ph = +pim.dataset.phase || 0; let vec = vecs[mode + ph];
+          if (!vec || Math.abs(vec.forW - bw) > 20) { const M = Math.max(S.g.width, S.g.depth); vec = vecs[mode + ph] = await planVectorMarkup({ mode, phase: ph, lw: 0.13 / (bw / (M * 1.14)) }); vec.forW = bw; }
           const asp = vec.vb[2] / vec.vb[3], w = Math.min(r.width, r.height * asp) * k, h = w / asp;
           spot = { vec, x: (r.left - pb.left) * k + (r.width * k - w) / 2, y: (r.top - pb.top) * k + (r.height * k - h) / 2, w, h }; pim.style.visibility = 'hidden';
         } catch { spot = null; pim.style.visibility = ''; }
@@ -13715,7 +13748,7 @@ app.addEventListener('input', e => {
     setPref(k, v); return;
   }
   if (t.dataset.sheet) { sheetInput(t); return; }
-  if (t.dataset.bk !== undefined || t.dataset.bkline !== undefined || t.dataset.bkpage !== undefined) { bookletInput(t); return; }
+  if (t.dataset.bk !== undefined || t.dataset.bkline !== undefined || t.dataset.bkpage !== undefined || t.dataset.phname !== undefined) { bookletInput(t); return; }
   if (t.id === 'sp-kind' && S.editPlant) {
     const p = S.editPlant, k = t.value; setInterest(p, k);
     const r = p.pfaf && !p._touched?.months ? pfafFind(p.botanical) : null;
@@ -13749,6 +13782,12 @@ app.addEventListener('input', e => {
   if (t.dataset.p && S.editPlant) (S.editPlant._touched ||= {})[t.dataset.p] = true;
   if (t.dataset.p) { const k = t.dataset.p; S.editPlant[k] = t.type === 'number' ? (t.value === '' ? null : num(t.value)) : (k === 'flowerFrom' || k === 'flowerTo') ? (t.value ? +t.value : null) : t.value; if (t.id === 'sp-bot') paintPfafSug(); return; }
   if (t.dataset.arr) { const k = t.dataset.arr; S.editPlant[k] = [...app.querySelectorAll(`[data-arr="${k}"]:checked`)].map(x => x.value); return; }
+  if (t.dataset.phase !== undefined) {
+    const k = +t.value, its = selectedItems().map(m => m.it).filter(x => x.plantId);
+    if (!(k >= 1 && k <= 3) || !its.length) return;
+    checkpoint(); for (const x of its) { if (k > 1) x.phase = k; else delete x.phase; }
+    saveGarden(); refreshDerived(); renderInspector(); renderLayers(); return;
+  }
   if (t.dataset.mf) {
     const its = selectedItems().filter(m => m.kind === 'planting').map(m => m.it), k = t.dataset.mf;
     if (!its.length || t.value === '__mixed') return;
@@ -13906,10 +13945,12 @@ function layerCounts() {
 }
 function renderLayers() {
   const n = Object.keys(ROLES).filter(k => S.layers.has(k)).length, all = n === 7 && S.showExisting;
-  $('layerBtn').textContent = `Layers: ${all ? 'all' : n === 0 ? 'none' : n === 7 ? 'all, no existing' : n + ' of 7'} ▾`;
-  $('layerBtn').classList.toggle('on', !all);
+  $('layerBtn').textContent = `Layers: ${all ? 'all' : n === 0 ? 'none' : n === 7 ? 'all, no existing' : n + ' of 7'}${S.phaseView ? ', phase ' + S.phaseView : ''} ▾`;
+  $('layerBtn').classList.toggle('on', !all || !!S.phaseView);
   if ($('layerMenu').hidden) return;
   $('keyToggle').checked = !!S.g?.planKey;
+  $('phaseSel').innerHTML = `<option value="0">All phases</option>${[1, 2, 3].map(k => `<option value="${k}"${S.phaseView === k ? ' selected' : ''}>${esc(phaseTitle(k))}</option>`).join('')}`;
+  $('phaseSelAll').disabled = !S.phaseView;
   const cnt = layerCounts();
   const row = (k, l, sw, on) => `<label class="lrow"><input type="checkbox" data-layer="${k}"${on ? ' checked' : ''}><span class="sw round" style="${sw}"></span><span>${l}</span><span class="n">${cnt[k] || ''}</span></label>`;
   $('layerList').innerHTML = Object.entries(ROLES).map(([k, l]) => row(k, l, `background:var(--r-${k});border-color:var(--r-${k})`, S.layers.has(k))).join('')
@@ -13926,11 +13967,18 @@ function saveLayers() { store.set('gpm.layers', JSON.stringify({ on: [...S.layer
 $('layerBtn').addEventListener('click', e => { e.stopPropagation(); const open = $('layerMenu').hidden; $('layerMenu').hidden = !open; $('layerBtn').setAttribute('aria-expanded', String(open)); renderLayers(); });
 $('layerMenu').addEventListener('change', e => {
   if (e.target.id === 'keyToggle') { if (S.g) togglePlanKey(e.target.checked); return; }
+  if (e.target.id === 'phaseSel') { S.phaseView = clamp(+e.target.value || 0, 0, 3); BK.plans = null; select(null); renderLayers(); return; }
   const k = e.target.dataset.layer; if (!k) return;
   if (k === 'existing') S.showExisting = e.target.checked; else if (e.target.checked) S.layers.add(k); else S.layers.delete(k);
   afterLayerChange();
 });
 $('layerMenu').addEventListener('click', e => {
+  if (e.target.id === 'phaseSelAll') {
+    const k = S.phaseView; if (!k || !S.g) return;
+    selectMany([...S.g.plantings.filter(x => phaseOf(x) === k && isVisible(plantById(x.plantId))).map(x => ({ kind: 'planting', id: x.id })),
+      ...S.g.areas.filter(a => a.plantId && phaseOf(a) === k && isVisible(plantById(a.plantId))).map(a => ({ kind: 'area', id: a.id }))]);
+    return;
+  }
   const b = e.target.closest('[data-layers]'); if (!b) return;
   if (b.dataset.layers === 'all') { S.layers = new Set(Object.keys(ROLES)); S.showExisting = true; } else { S.layers = new Set(); S.showExisting = false; }
   afterLayerChange();
@@ -14076,7 +14124,7 @@ function normGarden(id, d) {
     areas: Array.isArray(d.areas) ? d.areas.filter(a => a && a.kind === 'drift' && Array.isArray(a.pts) && a.pts.length >= 3 && a.pts.every(okPt)) : [],
     plantings: Array.isArray(d.plantings) ? d.plantings.filter(x => x && typeof x.plantId === 'string' && Number.isFinite(x.x) && Number.isFinite(x.y)) : [], updatedAt: d.updatedAt || 0, example: !!d.example,
     booklet: d.booklet && typeof d.booklet === 'object' ? d.booklet : undefined, colors: d.colors && typeof d.colors === 'object' ? d.colors : undefined, sheet: d.sheet && typeof d.sheet === 'object' ? d.sheet : undefined, planKey: d.planKey && Number.isFinite(d.planKey.x) && Number.isFinite(d.planKey.y) ? { x: d.planKey.x, y: d.planKey.y } : undefined,
-    lat: Number.isFinite(d.lat) ? d.lat : undefined, lon: Number.isFinite(d.lon) ? d.lon : undefined,
+    lat: Number.isFinite(d.lat) ? d.lat : undefined, phaseNames: Array.isArray(d.phaseNames) ? d.phaseNames : undefined, lon: Number.isFinite(d.lon) ? d.lon : undefined,
     blocks: Array.isArray(d.blocks) ? d.blocks.filter(b => b && Array.isArray(b.pts) && b.pts.length >= 2) : undefined,
     beds: Array.isArray(d.beds) ? d.beds.filter(b => b && Array.isArray(b.pts) && b.pts.length >= 3) : undefined,
     aerial: d.aerial && Number.isFinite(d.aerial.lat) && Number.isFinite(d.aerial.lon) ? d.aerial : undefined,
@@ -14087,7 +14135,7 @@ function normGarden(id, d) {
 function openGarden(id) {
   if (saveTimer) { clearTimeout(saveTimer); flushSave(); }
   const g = S.gardens.find(x => x.id === id); if (!g) return;
-  S.g = JSON.parse(JSON.stringify(g)); clearHistory(); S.sel = null; S.multi = []; S.cal = null; S.confirm = null;
+  S.g = JSON.parse(JSON.stringify(g)); clearHistory(); S.sel = null; S.multi = []; S.cal = null; S.confirm = null; S.phaseView = 0;
   if (S.tool === 'scale') S.tool = 'select';
   store.set('gpm.last', id); resetView(); renderAll();
 }
@@ -14981,6 +15029,7 @@ function cleanGarden(d) {
     if (x.note) pl.note = str(x.note, 300);
     for (const k of ['height', 'spread', 'lx', 'ly', 'kx', 'ky']) { const n = numOrNull(x[k]); if (n != null) pl[k] = clamp(n, -500, 500); }
     if (x.lhide === true) pl.lhide = true;
+    if (phaseOf(x) > 1) pl.phase = phaseOf(x);
     if (typeof x.role === 'string' && ROLES[x.role]) pl.role = x.role;
     g.plantings.push(pl);
   }
@@ -14989,6 +15038,7 @@ function cleanGarden(d) {
     const ar = { id: safeId(a.id) || uid(), kind: 'drift', plantId: pid, pts: a.pts.slice(0, 200).map(q => [xy(q?.[0]), xy(q?.[1])]), smooth: !!a.smooth, density: clamp(numOrNull(a.density) ?? 1, 0.1, 100) };
     for (const k of ['lx', 'ly']) { const n = numOrNull(a[k]); if (n != null) ar[k] = clamp(n, -500, 500); }
     if (a.lhide === true) ar.lhide = true;
+    if (phaseOf(a) > 1) ar.phase = phaseOf(a);
     if (areaOf(ar) >= 0.01) g.areas.push(ar);   /* an area with no size would still count a plant */
   }
   const u = d.underlay;
@@ -15005,8 +15055,9 @@ function cleanGarden(d) {
     .map(b => ({ id: safeId(b.id) || uid(), pts: b.pts.slice(0, 100).map(q => [xy(q?.[0]), xy(q?.[1])]), closed: !!b.closed && b.pts.length >= 3, h: clamp(numOrNull(b.h) ?? 1.8, 0.1, 100) }));
   if (blocks.length) g.blocks = blocks;
   if (d.colors && typeof d.colors === 'object') { const c = {}; for (const [k, v] of Object.entries(d.colors)) if (safeId(k) && Number.isInteger(v) && v >= 0 && v < 1000) c[k] = v; g.colors = c; }
-  if (d.sheet && typeof d.sheet === 'object') g.sheet = { paper: PAPER[d.sheet.paper] ? d.sheet.paper : 'A3', scale: SCALES.includes(+d.sheet.scale) ? +d.sheet.scale : 0, numbered: !!d.sheet.numbered, orient: ['landscape', 'portrait'].includes(d.sheet.orient) ? d.sheet.orient : 'auto' };
+  if (d.sheet && typeof d.sheet === 'object') g.sheet = { paper: PAPER[d.sheet.paper] ? d.sheet.paper : 'A3', scale: SCALES.includes(+d.sheet.scale) ? +d.sheet.scale : 0, numbered: !!d.sheet.numbered, phase: [1, 2, 3].includes(+d.sheet.phase) ? +d.sheet.phase : 0, orient: ['landscape', 'portrait'].includes(d.sheet.orient) ? d.sheet.orient : 'auto' };
   if (d.example) g.example = true;
+  if (Array.isArray(d.phaseNames) && d.phaseNames.some(v => typeof v === 'string' && v.trim())) g.phaseNames = [0, 1, 2].map(i => str(d.phaseNames[i], 80));
   if (Array.isArray(d.beds)) { const beds = d.beds.map(b => Object.assign({ id: safeId(b?.id) || uid(), pts: (Array.isArray(b?.pts) ? b.pts : []).filter(q => Array.isArray(q)).slice(0, 400).map(([x, y]) => [r2(clamp(numOrNull(x) ?? 0, -1000, 2000)), r2(clamp(numOrNull(y) ?? 0, -1000, 2000))]) }, Number.isFinite(b?.ox) && Number.isFinite(b?.oy) ? { ox: r2(clamp(b.ox, -1000, 2000)), oy: r2(clamp(b.oy, -1000, 2000)) } : {}, b?.name ? { name: str(b.name, 60) } : {}, hexOrNull(b?.color) ? { color: b.color } : {}, ['guild', 'hedge', 'building', 'path', 'water'].includes(b?.kind) ? { kind: b.kind } : {}, typeof b?.oudolf === 'boolean' ? { oudolf: b.oudolf } : {}, b?.leaf === 'deciduous' || b?.leaf === 'evergreen' ? { leaf: b.leaf } : {}, b?.straight === true || b?.straight === false ? { straight: b.straight } : {}, Number.isFinite(b?.bh) ? { bh: clamp(b.bh, 0.3, 100) } : {}, SURFACES[b?.surf] ? { surf: b.surf } : {}, WATERS[b?.water] ? { water: b.water } : {}, b?.wood && typeof b.wood === 'object' ? { wood: { h: clamp(numOrNull(b.wood.h) ?? 12, 1, 60), dens: WOOD_DENS[b.wood.dens] ? b.wood.dens : 'light', leaf: b.wood.leaf === 'evergreen' ? 'evergreen' : 'deciduous' } } : {})).filter(b => b.pts.length >= 3); if (beds.length) g.beds = beds; }
   if (d.aerial && Number.isFinite(+d.aerial.lat) && Number.isFinite(+d.aerial.lon) && Math.abs(d.aerial.lat) < 85 && Math.abs(d.aerial.lon) <= 180) g.aerial = { lat: +d.aerial.lat, lon: +d.aerial.lon, opacity: clamp(numOrNull(d.aerial.opacity) ?? 0.9, 0.1, 1) };
   if (Array.isArray(d.rows)) { const pt = v => Array.isArray(v) ? [r2(clamp(numOrNull(v[0]) ?? 0, -1000, 2000)), r2(clamp(numOrNull(v[1]) ?? 0, -1000, 2000))] : null;
