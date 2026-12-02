@@ -1964,4 +1964,30 @@ test('damaged records in storage are skipped, not fatal', async open => {
   eq(app.errors, [], 'no errors');
 });
 
+test('batch size and layer: select all of a species, give them their own spread and layer, then reset', async open => {
+  const seed = sample();
+  seed['gardens/g1'].plantings.push({ id: 'h', plantId: 'p2', x: 10, y: 7, qty: 1 });
+  const app = await open(seed), p = app.page;
+  const w = id => p.$eval(`#map [data-kind=planting][data-id=${id}]`, g => g.getBBox().width);
+  const before = await w('h');
+  await app.clickPlan(8, 1.4);
+  await p.click('[data-act=selSpecies]');
+  ok((await p.textContent('#inspector')).includes('Rose · 2 selected'), 'both roses selected');
+  await p.fill('#ms-s', '2.7');
+  ok(await w('h') > before * 2.5, 'the other rose is drawn three times as wide');
+  ok(Math.abs(await w('c') - await w('h')) < 0.01, 'both roses changed together');
+  await p.selectOption('#ms-layer', 'understory');
+  await p.waitForTimeout(900);
+  const pl = (await app.store('gardens/g1')).plantings.filter(x => x.plantId === 'p2');
+  eq(pl.map(x => [x.spread, x.role]), [[2.7, 'understory'], [2.7, 'understory']], 'saved on each planting');
+  eq((await app.store('plants/p2')).spread, 0.9, 'the species keeps its own spread');
+  await p.click('[data-act=ownReset]');
+  await p.waitForTimeout(900);
+  eq((await app.store('gardens/g1')).plantings.filter(x => x.plantId === 'p2').map(x => [x.spread ?? null, x.role ?? null]), [[null, null], [null, null]], 'reset clears both');
+  ok(Math.abs(await w('h') - before) < 0.01, 'back to the species size');
+  await p.keyboard.press('Control+z'); await p.waitForTimeout(50);
+  ok(await w('h') > before * 2.5, 'undo brings the own size back');
+  eq(app.errors, [], 'no errors');
+});
+
 run();

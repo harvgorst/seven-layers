@@ -10018,7 +10018,15 @@ function spacingOf(p) { return p && num(p.spacing) > 0 ? num(p.spacing) : spacin
 const HEX = (() => { const out = []; for (let j = -14; j <= 14; j++) for (let i = -14; i <= 14; i++) { const x = i + ((j & 1) ? 0.5 : 0), y = j * Math.sqrt(3) / 2; out.push([x, y, Math.hypot(x, y), Math.atan2(y, x)]); } return out.sort((a, b) => a[2] - b[2] || a[3] - b[3]).slice(0, 500); })();
 const hexR = n => HEX[clamp(n, 1, 500) - 1][2];
 function spreadOf(p) { if (!p) return 0.5; if (p.existing) return num(p.spread, 0.5); return S.view !== 'planted' ? num(p.spread, 0.5) : num(p.potSpread, 0.2); }
-function radiusOf(pl) { const p = plantById(pl.plantId); if (onGrid(p)) { const s = spacingOf(p); return hexR(Math.max(1, pl.qty || 1)) * s + s / 2; } const s = p?.existing && num(pl.spread) > 0 ? num(pl.spread) : spreadOf(p); return (s / 2) * Math.sqrt(Math.max(1, pl.qty || 1)); }
+/* the layers a planting may be moved to on its own: within its kind, so a tree never turns into a grid of perennials */
+const OWN_LAYERS = { structure: ['canopy', 'understory', 'shrub', 'climber'], existing: ['canopy', 'understory', 'shrub', 'climber'], field: ['herbaceous', 'ground'] };
+/* a planting's species with this planting's own height, spread and layer over it, where they are set
+   (an existing plant's measured size is kept the same way) */
+function plantAt(pl) {
+  const p = plantById(pl?.plantId); if (!p || (!(num(pl.height) > 0) && !(num(pl.spread) > 0) && !pl.role)) return p;
+  return { ...p, role: pl.role && (OWN_LAYERS[kindOf(p)] || []).includes(pl.role) ? pl.role : p.role, height: num(pl.height) > 0 ? num(pl.height) : p.height, spread: num(pl.spread) > 0 ? num(pl.spread) : p.spread };
+}
+function radiusOf(pl) { const p = plantAt(pl); if (onGrid(p)) { const s = spacingOf(p); return hexR(Math.max(1, pl.qty || 1)) * s + s / 2; } return (spreadOf(p) / 2) * Math.sqrt(Math.max(1, pl.qty || 1)); }
 function defaultDensity(p) { const s = num(p?.spread, 0.5); return Math.round((1 / (s * s)) * 10) / 10; }
 
 /* ---------- Plants For A Future: a built-in list of about 8,800 useful plants, from pfaf.org (CC BY 4.0) ----------
@@ -11220,7 +11228,7 @@ function renderMap() {
     }
   }
   for (const pl of pls) {
-    const p = plantById(pl.plantId);
+    const p = plantAt(pl);
     if (!isVisible(p)) continue;
     const kind = kindOf(p), grid = kind === 'field' || kind === 'bulb';
     if (od && od.inc.has(pl.id)) continue;   // drawn as part of an Oudolf area
@@ -11510,6 +11518,21 @@ function drawLibrary() {
   $('lib').innerHTML = list.map((p, i) => (groups && (i === 0 || layerOf(list[i - 1].role) !== layerOf(p.role)) ? `<li class="lh" aria-hidden="true" style="--lc:var(--r-${layerOf(p.role)})">${esc(ROLES[layerOf(p.role)])}</li>` : '') + `<li data-pid="${p.id}" aria-selected="${S.activePlant === p.id}" title="Click to plant · double-click to select all of these on the plan">${plantSwatch(p)}<span class="nm"><b>${esc(p.common ? withCultivar(p.common, p) : 'Unnamed')}${p.existing ? '<span class="ex exist">Existing</span>' : ''}${p.example ? '<span class="ex">Example</span>' : ''}${onPlan.has(p.id) && !p.existing ? '<span class="ex onplan" title="Already placed on this plan">On plan</span>' : ''}</b><i>${showCol(p) ? `<span class="fdot" style="background:${esc(showCol(p))}" title="${esc(showColName(p) || (p.crop ? 'Harvest colour' : 'Flower colour'))}"></span>` : ''}${esc(p.botanical)}</i></span><span class="meta">${num(p.spread).toFixed(1)} m<br>${p.existing ? 'on site' : money(num(p.cost))}</span><button type="button" class="btn sm" data-edit="${p.id}" aria-label="Edit ${esc(p.common)}">Edit</button></li>`).join('');
 }
 function opt(map, v, blank) { return (blank ? `<option value="">${blank}</option>` : '') + Object.entries(map).map(([k, l]) => `<option value="${k}"${k === v ? ' selected' : ''}>${l}</option>`).join(''); }
+/* height, spread and layer for one planting or many at once, over their species' own: a blank field follows the species */
+function ownSize(pls, label) {
+  const sp = pls.map(x => plantById(x.plantId)), multi = pls.length > 1;
+  const same = f => pls.every(x => (x[f] ?? '') === (pls[0][f] ?? '')) ? (pls[0][f] ?? '') : null;
+  const oneSp = sp.every(p => p.id === sp[0].id) ? sp[0] : null;
+  const ph = f => oneSp ? num(oneSp[f]).toFixed(1) : 'species';
+  const h = same('height'), s = same('spread'), r = same('role');
+  const grid = sp.some(p => onGrid(p)), lays = OWN_LAYERS[kindOf(sp[0])], sameLays = lays && sp.every(p => (OWN_LAYERS[kindOf(p)] || []).join() === lays.join());
+  const id = k => multi ? 'ms-' + k : 'pl-' + k, of = multi ? 'these plants' : 'this plant';
+  const num1 = (f, v, aria) => `<input id="${id(f[0])}" class="n" aria-label="${aria} of ${of} in metres" type="number" min="0" step="0.1" data-mf="${f}" value="${v ?? ''}" placeholder="${v === null ? 'mixed' : ph(f)}">`;
+  const own = pls.some(x => num(x.height) > 0 || num(x.spread) > 0 || x.role);
+  return `<span class="pf" title="Leave blank to follow the species"><span>${label}</span>${num1('height', h, 'Height')}${grid ? '<span class="pv">m tall</span>' : `<span class="pv">×</span>${num1('spread', s, 'Spread')}<span class="pv">m</span>`}</span>`
+    + (sameLays ? `<label class="pf"><span>Layer</span><select id="${id('layer')}" data-mf="role">${r === null ? '<option value="__mixed" selected disabled>Mixed</option>' : ''}<option value=""${r === '' ? ' selected' : ''}>As species${oneSp ? ' (' + esc(ROLES[oneSp.role] || oneSp.role) + ')' : ''}</option>${lays.map(k => `<option value="${k}"${r === k ? ' selected' : ''}>${ROLES[k]}</option>`).join('')}</select></label>` : '')
+    + (own ? `<button class="btn sm" type="button" data-act="ownReset" title="Clear ${of}' own height, spread and layer">Use species size</button>` : '');
+}
 function speciesOpts(sel) { return S.plants.slice().sort((a, b) => (a.common || '').localeCompare(b.common || '')).map(x => `<option value="${x.id}"${x.id === sel ? ' selected' : ''}>${esc(x.common)}</option>`).join(''); }
 /* the species' own plan settings, in the bar beside its name: colour, pattern and size, kept with the species and undoable */
 function speciesBar(p) {
@@ -11627,7 +11650,9 @@ function renderInspector() {
       hint.hidden = true; el.hidden = false;
       const plants = items.filter(m => m.kind === 'planting').reduce((t, m) => t + (m.it.qty || 1), 0), drifts = items.filter(m => m.it.kind === 'drift').length, beds = items.filter(m => m.it.kind === 'bed').length;
       const bits = [plants && plural(plants, 'plant'), drifts && plural(drifts, 'drift'), beds && plural(beds, 'bed outline')].filter(Boolean).join(', ');
-      el.innerHTML = `<span class="pk">${items.length} selected</span><span class="pv">${esc(bits)} · drag any of them to move them together, Shift-click to add or remove</span><span class="acts"><button class="btn sm" type="button" data-act="duplicate" title="Duplicate (Ctrl+D)">Duplicate</button><button class="btn sm" type="button" data-act="deselect">Deselect</button><button class="btn sm danger" type="button" data-act="delete">Remove all</button></span>`;
+      const pls = items.every(m => m.kind === 'planting') ? items.map(m => m.it).filter(x => plantById(x.plantId)) : [];
+      const one = pls.length && pls.every(x => x.plantId === pls[0].plantId) ? plantById(pls[0].plantId) : null;
+      el.innerHTML = `<span class="pk">${one ? plantSwatch(one, 14) + esc(one.common || 'Plant') + ' · ' : ''}${items.length} selected</span>${pls.length === items.length ? ownSize(pls, 'Size') : ''}<span class="pv">${esc(bits)} · drag any of them to move them together, Shift-click to add or remove</span><span class="acts">${one && pls.length < S.g.plantings.filter(x => x.plantId === one.id).length ? `<button class="btn sm" type="button" data-act="selSpecies">Select all ${esc(one.common || 'of this species')}</button>` : ''}<button class="btn sm" type="button" data-act="duplicate" title="Duplicate (Ctrl+D)">Duplicate</button><button class="btn sm" type="button" data-act="deselect">Deselect</button><button class="btn sm danger" type="button" data-act="delete">Remove all</button></span>`;
       return;
     }
   }
@@ -11643,11 +11668,11 @@ function renderInspector() {
       <label class="pf"><span>Species</span><select id="pl-species" data-f="plantId">${speciesOpts(it.plantId)}</select></label>
       ${p && !p.existing ? speciesBar(p) : ''}
       <label class="pf"><span>Qty</span><input id="pl-qty" class="n" type="number" min="1" max="500" step="1" data-f="qty" value="${it.qty || 1}"></label>
-      ${p?.existing ? `<label class="pf"><span>Status</span><select id="pl-status" data-f="status">${opt(STATUS, it.status || 'retain')}</select></label>
-      <span class="pf"><span>Measured</span><input id="pl-h" class="n" aria-label="Height of this plant in metres" type="number" min="0" step="0.1" data-f="height" value="${it.height ?? ''}" placeholder="${num(p.height).toFixed(1)}"><span class="pv">×</span><input id="pl-s" class="n" aria-label="Spread of this plant in metres" type="number" min="0.05" step="0.1" data-f="spread" value="${it.spread ?? ''}" placeholder="${num(p.spread).toFixed(1)}"><span class="pv">m</span></span>
-      <label class="pf"><span>Note</span><input id="pl-note" type="text" data-f="note" value="${esc(it.note)}" placeholder="e.g. crown lift, reduce by a third"></label>` : ''}
+      ${p?.existing ? `<label class="pf"><span>Status</span><select id="pl-status" data-f="status">${opt(STATUS, it.status || 'retain')}</select></label>` : ''}
+      ${p ? ownSize([it], p.existing ? 'Measured' : 'This plant') : ''}
+      ${p?.existing ? `<label class="pf"><span>Note</span><input id="pl-note" type="text" data-f="note" value="${esc(it.note)}" placeholder="e.g. crown lift, reduce by a third"></label>` : ''}
       ${p && !p.existing ? `<span class="pv"><i>${esc(p.botanical)}</i> · ${num(p.height).toFixed(1)} × ${num(p.spread).toFixed(1)} m · ${fl}${p.cost == null || p.cost === '' ? '' : ' · ' + money(num(p.cost)) + ' each'}</span>` : p ? `<span class="pv"><i>${esc(p.botanical)}</i></span>` : ''}
-      ${acts(p ? '<button class="btn sm" type="button" data-act="editSpecies">Edit species</button>' : '')}`;
+      ${acts(p ? `<button class="btn sm" type="button" data-act="selSpecies" title="Select every ${esc(p.common || 'plant')} on this plan, to change them together">Select all ${esc(p.common || 'of this species')}</button><button class="btn sm" type="button" data-act="editSpecies">Edit species</button>` : '')}`;
     return;
   }
   const smooth = `<label class="pf"><input type="checkbox" id="a-smooth" data-f="smooth"${it.smooth ? ' checked' : ''}><span>Curved</span></label>`;
@@ -13491,6 +13516,19 @@ app.addEventListener('input', e => {
   if (t.dataset.p && S.editPlant) (S.editPlant._touched ||= {})[t.dataset.p] = true;
   if (t.dataset.p) { const k = t.dataset.p; S.editPlant[k] = t.type === 'number' ? (t.value === '' ? null : num(t.value)) : (k === 'flowerFrom' || k === 'flowerTo') ? (t.value ? +t.value : null) : t.value; if (t.id === 'sp-bot') paintPfafSug(); return; }
   if (t.dataset.arr) { const k = t.dataset.arr; S.editPlant[k] = [...app.querySelectorAll(`[data-arr="${k}"]:checked`)].map(x => x.value); return; }
+  if (t.dataset.mf) {
+    const its = selectedItems().filter(m => m.kind === 'planting').map(m => m.it), k = t.dataset.mf;
+    if (!its.length || t.value === '__mixed') return;
+    if (!fieldCheckpointed) { checkpoint(); fieldCheckpointed = true; }
+    for (const it of its) {
+      if (k === 'role') { if (t.value) it.role = t.value; else delete it.role; }
+      else if (t.value === '' || !(num(t.value) > 0)) delete it[k];
+      else it[k] = num(t.value);
+    }
+    saveGarden(); refreshDerived();
+    if (k === 'role') renderInspector();
+    return;
+  }
   if (t.dataset.f) {
     const it = findSel(); if (!it) return;
     if (!fieldCheckpointed) { checkpoint(); fieldCheckpointed = true; }
@@ -13533,6 +13571,8 @@ app.addEventListener('click', async e => {
   if (act === 'clearPhoto' && S.editPlant) { S.editPlant.photoId = null; S.editPlant.photoCredit = null; renderLibrary(); }
   if (act === 'findPhotoEdit' && S.editPlant) openPhotoPicker([S.editPlant.id]);
   if (act === 'deselect') select(null);
+  if (act === 'selSpecies') { const pid = selectedItems().find(m => m.kind === 'planting')?.it.plantId; if (pid) selectMany(S.g.plantings.filter(x => x.plantId === pid).map(x => ({ kind: 'planting', id: x.id }))); }
+  if (act === 'ownReset') { const its = selectedItems().filter(m => m.kind === 'planting').map(m => m.it); if (its.length) { checkpoint(); for (const it of its) { delete it.height; delete it.spread; delete it.role; } saveGarden(); refreshDerived(); renderInspector(); } }
   if (act === 'duplicate') duplicateSel();
   if (act === 'blkDone') finishBlock(false);
   if (act === 'bedDone') finishBed();
@@ -14337,8 +14377,8 @@ const compass = az => ['north', 'north-north-east', 'north-east', 'east-north-ea
 function sunCasters() {
   const g = S.g, out = [];
   for (const pl of g.plantings) {
-    const p = plantById(pl.plantId); if (!p || !isVisible(p) || (p.existing && pl.status === 'remove')) continue;
-    let h = p.existing && num(pl.height) > 0 ? num(pl.height) : num(p.height, 0.5);
+    const p = plantAt(pl); if (!p || !isVisible(p) || (p.existing && pl.status === 'remove')) continue;
+    let h = num(p.height, 0.5);
     if (!p.existing && S.view === 'planted') h *= clamp(num(p.potSpread, 0.2) / Math.max(0.05, num(p.spread, 0.5)), 0.1, 1);
     if (!(h > 0.02)) continue;
     const role = layerOf(p.role), lift = role === 'canopy' ? 0.4 : role === 'understory' ? 0.3 : 0;
@@ -14586,6 +14626,7 @@ function cleanGarden(d) {
     if (x.note) pl.note = str(x.note, 300);
     for (const k of ['height', 'spread', 'lx', 'ly', 'kx', 'ky']) { const n = numOrNull(x[k]); if (n != null) pl[k] = clamp(n, -500, 500); }
     if (x.lhide === true) pl.lhide = true;
+    if (typeof x.role === 'string' && ROLES[x.role]) pl.role = x.role;
     g.plantings.push(pl);
   }
   for (const a of Array.isArray(d.areas) ? d.areas : []) {
