@@ -270,6 +270,10 @@ fieldset.pref { border: 1px solid var(--line); border-radius: 12px; padding: 14p
 .avbar { position: sticky; bottom: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: 10px 14px; background: var(--accent-soft); border: 1px solid var(--accent); border-radius: 10px; }
 .dbt td.ck, .dbt th.ck { width: 28px; }
 .dbt .cn { color: var(--muted); }
+.pf-filters { gap: 8px 14px; align-items: center; }
+.pft td.pfact { white-space: nowrap; text-align: right; }
+.pft td:nth-child(4), .pft td:nth-child(5), .pft td:nth-child(6) { white-space: nowrap; }
+.pfafsug .ph .linkish, .linkish { background: none; border: 0; padding: 0; font: inherit; color: var(--accent); text-decoration: underline; cursor: pointer; }
 .avsum { border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 8px; padding: 10px 12px; margin: 0 0 10px; font-size: 13px; background: var(--panel); }
 .avsum p { margin: 8px 0 2px; color: var(--muted); }
 .avsum ul { margin: 0 0 6px; padding-left: 18px; }
@@ -845,7 +849,7 @@ html[data-skin=root] ::selection { background: var(--accent); color: var(--accen
     <div id="dbMine" style="display:flex;flex-direction:column;gap:14px">
       <div class="row"><input type="text" id="dbSearch" placeholder="Search common or botanical name, supplier…" aria-label="Search the plant database" style="flex:1;min-width:200px;max-width:420px">
         <select id="dbLayer" aria-label="Filter by layer"></select>
-        <span class="spacer"></span><span class="note" id="dbCount"></span><button class="btn sm quiet" type="button" id="dbUndo" title="Undo the last change (Ctrl+Z)" disabled>Undo</button><button class="btn sm quiet" type="button" id="dbRedo" title="Redo (Ctrl+Shift+Z or Ctrl+Y)" disabled>Redo</button><button class="btn sm quiet" type="button" id="dbCopy">Copy all for spreadsheet</button><button class="btn sm quiet" type="button" id="dbListBtn">Add a list</button><button class="btn sm primary" type="button" id="dbAdd">Add species</button></div>
+        <span class="spacer"></span><span class="note" id="dbCount"></span><button class="btn sm quiet" type="button" id="dbUndo" title="Undo the last change (Ctrl+Z)" disabled>Undo</button><button class="btn sm quiet" type="button" id="dbRedo" title="Redo (Ctrl+Shift+Z or Ctrl+Y)" disabled>Redo</button><button class="btn sm quiet" type="button" id="dbCopy">Copy all for spreadsheet</button><button class="btn sm quiet" type="button" id="dbListBtn">Add a list</button><button class="btn sm quiet" type="button" id="dbPfafBtn" title="Search the whole Plants For A Future list and add from it">Search PFAF…</button><button class="btn sm primary" type="button" id="dbAdd">Add species</button></div>
       <div class="dblist" id="dbList" hidden><label class="note" for="dbListText">Paste botanical names, one per line. Each new species is filled in from <a href="https://pfaf.org" target="_blank" rel="noopener">Plants For A Future</a> (CC BY 4.0) where it’s listed, a cultivar from its parent species; names already in your database are skipped. Check each one, and choose its colour.</label>
         <textarea id="dbListText" rows="8" placeholder="Malus domestica 'Sunset'&#10;Ribes nigrum&#10;Symphytum officinale"></textarea>
         <div class="row"><button class="btn sm primary" type="button" id="dbListGo">Add these</button><button class="btn sm" type="button" id="dbListCancel">Close</button><span class="note" id="dbListMsg" aria-live="polite"></span></div></div>
@@ -909,6 +913,7 @@ html[data-skin=root] ::selection { background: var(--accent); color: var(--accen
 
 <div class="sheetref" hidden aria-hidden="true"></div>
 <div class="modal" id="plantModal" hidden role="dialog" aria-modal="true" aria-label="Edit species"><div class="card" id="plantModalBody" style="max-width:560px;max-height:min(90vh, 860px);overflow:auto"></div></div>
+<div class="modal" id="pfafModal" hidden role="dialog" aria-modal="true" aria-labelledby="pfH"><div class="card" id="pfafBody" style="max-width:940px;width:100%;max-height:min(92vh, 900px);overflow:auto"></div></div>
 <div class="modal" id="batchModal" hidden role="dialog" aria-modal="true" aria-labelledby="batchH"><div class="card" id="batchBody" style="max-width:640px;max-height:min(92vh, 900px);overflow:auto"></div></div>
 <div class="modal" id="detailsModal" hidden role="dialog" aria-modal="true" aria-labelledby="detailsH">
   <div class="card">
@@ -10136,6 +10141,9 @@ function pfafList() {
   return PFAF;
 }
 const pfafFind = name => pfafList().by.get(pfafKey(name)) || null;
+/* other common names people search by, beside the one PFAF gives */
+const PFAF_ALSO = { 'sorbus aucuparia': 'rowan', 'allium ursinum': 'ramsons', 'sambucus nigra': 'elder', 'corylus avellana': 'hazel cobnut', 'quercus robur': 'english oak', 'prunus spinosa': 'sloe',
+  'crataegus monogyna': 'may quickthorn', 'malus domestica': 'eating apple', 'symphytum x uplandicum': 'russian comfrey', 'viburnum opulus': 'snowball tree', 'ilex aquifolium': 'english holly', 'cornus sanguinea': 'common dogwood' };
 /* a genus PFAF knows, for a species it doesn't: the layer most of its species take (Malus, Morus, Vitis…) */
 let PFAF_GENUS = null;
 function pfafGenusLayer(name) {
@@ -10145,7 +10153,7 @@ function pfafGenusLayer(name) {
 function pfafSearch(q, max = 6) {
   const k = q.trim().toLowerCase(); if (k.length < 3) return [];
   const sp = pfafKey(q), exact = pfafList().by.get(sp), out = exact ? [exact] : [];
-  for (const r of pfafList().list) { if (out.length >= max) break; if (r !== exact && (r.k.startsWith(sp) || r.lc.split(/[\s-]+/).some(w => w.startsWith(k)) || r.lc.startsWith(k))) out.push(r); }
+  for (const r of pfafList().list) { if (out.length >= max) break; if (r !== exact && (r.k.startsWith(sp) || r.lc.split(/[\s-]+/).some(w => w.startsWith(k)) || r.lc.startsWith(k) || (PFAF_ALSO[r.k] || '').split(' ').some(w => w.startsWith(k)))) out.push(r); }
   return out;
 }
 /* fill a species from its PFAF record: only what isn't set (for a new species, anything you haven't typed yourself) */
@@ -10169,8 +10177,110 @@ function paintPfafSug() {
   const box = $('pfafSug'), row = $('pfafRow'); if (!box || !row) return;
   const q = $('sp-bot')?.value || '', m = S.editPlant ? pfafSearch(q) : [];
   S.pfafSug = m; row.hidden = !m.length;
-  box.innerHTML = m.length ? m.map((r, i) => `<button type="button" data-pfaf="${i}"><i>${esc(r.b)}</i> <span class="pc">${esc(r.c)}</span>${r.ed >= 3 ? '<span class="ex edb">Edible</span>' : ''}</button>`).join('') + '<div class="ph">From Plants For A Future: pick one to fill in its details</div>' : '';
+  box.innerHTML = m.length ? m.map((r, i) => `<button type="button" data-pfaf="${i}"><i>${esc(r.b)}</i> <span class="pc">${esc(r.c)}</span>${r.ed >= 3 ? '<span class="ex edb">Edible</span>' : ''}</button>`).join('') + '<div class="ph">From Plants For A Future: pick one to fill in its details. <button type="button" class="linkish" data-pfafall>Search all of PFAF…</button></div>' : '';
 }
+
+/* ---------- the whole Plants For A Future list, to search, filter and add from ----------
+   From the species form it fills in that species; from the Existing tool it names the plant on site; elsewhere it adds species to My plants
+   (and to the open garden), or adds one and picks it to place. */
+const PF = { q: '', layer: '', ed: false, hmin: '', hmax: '', n: 50, mode: '', shown: [] };
+const foldText = v => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/['‘’"“”×()]/g, ' ').replace(/\s+/g, ' ').trim();
+function pfafMatches() {
+  const qk = foldText(PF.q), words = qk.split(' ').filter(Boolean), lo = numOrNull(PF.hmin), hi = numOrNull(PF.hmax), out = [];
+  for (const r of pfafList().list) {
+    if (PF.layer && r.role !== PF.layer) continue;
+    if (PF.ed && !(r.ed >= 3)) continue;
+    if (lo != null && !(r.h >= lo)) continue;
+    if (hi != null && !(r.h > 0 && r.h <= hi)) continue;
+    if (words.length) { const ws = r.fw || (r.fw = foldText(`${r.b} ${r.c} ${PFAF_ALSO[r.k] || ''}`).split(/[\s-]+/)); if (!words.every(w => ws.some(x => x.startsWith(w)))) continue; }
+    out.push(r);
+  }
+  if (qk) {   /* the name itself first, then names that start with it */
+    const rank = r => { const b = foldText(r.b), c = foldText(r.c); return b === qk || c === qk || PFAF_ALSO[r.k] === qk ? 0 : b.startsWith(qk) || c.startsWith(qk) ? 1 : 2; };
+    return out.map(r => [rank(r), r]).sort((a, b) => a[0] - b[0]).map(x => x[1]);
+  }
+  return out;
+}
+function openPfaf(q = '', mode = '') {
+  Object.assign(PF, { q: String(q || '').trim(), mode, n: 50 });
+  renderPfaf(); $('pfafModal').hidden = false;
+  setTimeout(() => { const i = $('pf-q'); if (i) { i.focus(); i.select(); } }, 0);
+}
+function closePfaf() { $('pfafModal').hidden = true; if (PF.mode === 'existing') $('ex-name')?.focus(); }
+function renderPfaf() {
+  const what = PF.mode === 'existing' ? 'Pick what the plant on site is. Its layer and height come with it.'
+    : PF.mode === 'editor' ? 'Pick one to fill in the species you are editing: only what you haven’t set yourself.'
+    : `Adding one makes a species in My plants${S.g ? ` and puts it in ${esc(S.g.name)}’s plant library` : ''}, with its layer, size, months and foliage filled in. Add its colour and price yourself.`;
+  $('pfafBody').innerHTML = `<div class="card-h"><h2 id="pfH">Search Plants For A Future</h2><button class="btn sm quiet" type="button" data-pf="close" style="margin-left:auto">Close</button></div>
+    <p class="note" style="margin:0 0 10px">About 8,800 useful plants from <a href="https://pfaf.org" target="_blank" rel="noopener">pfaf.org</a> (CC BY 4.0). ${what}</p>
+    <div class="row pf-filters"><input type="search" id="pf-q" placeholder="Common or botanical name, e.g. rowan" aria-label="Search Plants For A Future" value="${esc(PF.q)}" autocomplete="off" style="flex:1;min-width:200px">
+      <select id="pf-layer" aria-label="Layer"><option value="">All layers</option>${Object.entries(ROLES).map(([k, v]) => `<option value="${k}"${PF.layer === k ? ' selected' : ''}>${v}</option>`).join('')}</select>
+      <label class="checks"><input type="checkbox" id="pf-ed"${PF.ed ? ' checked' : ''}> Edible</label>
+      <label class="checks">Height <input type="number" id="pf-hmin" min="0" step="0.5" placeholder="from" value="${esc(PF.hmin)}" style="width:5em" aria-label="Height from, in metres"> to <input type="number" id="pf-hmax" min="0" step="0.5" placeholder="any" value="${esc(PF.hmax)}" style="width:5em" aria-label="Height up to, in metres"> m</label></div>
+    <div id="pf-res" aria-live="polite"></div>`;
+  renderPfafRes();
+}
+function renderPfafRes() {
+  const m = pfafMatches(), shown = PF.shown = m.slice(0, PF.n);
+  const have = new Map(S.plants.filter(p => !p.existing && !p.cultivar && p.botanical).map(p => [pfafKey(p.botanical), p]));
+  const act = (r, i) => PF.mode === 'existing' || PF.mode === 'editor' ? `<button class="btn sm" type="button" data-pfuse="${i}">Use this</button>`
+    : have.has(r.k) ? `<span class="mine-tag">In my plants</span>${S.g ? ` <button class="btn sm" type="button" data-pfplace="${i}">Place</button>` : ''}`
+    : `<button class="btn sm" type="button" data-pfadd="${i}">Add to plants</button>${S.g ? ` <button class="btn sm" type="button" data-pfplace="${i}">Add and place</button>` : ''}`;
+  const sz = v => v ? (+v).toLocaleString('en-GB', { maximumFractionDigits: 1 }) + ' m' : '?';
+  $('pf-res').innerHTML = `<p class="note" id="pf-count" style="margin:10px 0 6px">${m.length.toLocaleString('en-GB')} ${m.length === 1 ? 'plant' : 'plants'}${m.length > shown.length ? `, showing the first ${shown.length.toLocaleString('en-GB')}` : ''}</p>
+    ${m.length ? `<div style="overflow-x:auto"><table class="sched wide dbt pft"><thead><tr><th>Botanical name</th><th>Common name</th><th>Layer</th><th class="n">Height × spread</th><th>Flowers</th><th>Edible</th><th></th></tr></thead><tbody>${shown.map((r, i) => `<tr>
+      <td><i>${esc(r.b)}</i></td><td>${esc(r.c)}</td><td>${esc(ROLES[r.role] || '')}</td><td class="n">${sz(r.h)} × ${sz(r.w)}</td><td>${r.ff ? monthRange([r.ff, r.ft || r.ff]) : ''}</td>
+      <td title="Edibility rating from Plants For A Future, out of 5">${r.ed ? `${r.ed} of 5` : ''}</td><td class="pfact">${act(r, i)}</td></tr>`).join('')}</tbody></table></div>
+      ${m.length > shown.length ? `<p style="margin:8px 0 0"><button class="btn sm" type="button" data-pf="more">Show ${Math.min(50, m.length - shown.length)} more</button></p>` : ''}`
+    : '<p class="note">No plants match. Try fewer letters, or clear a filter.</p>'}`;
+}
+/* a species from its PFAF record, or the one already in My plants; in the open garden's library too, undone in one step */
+async function pfafAdd(r, place) {
+  let p = S.plants.find(x => !x.existing && !x.cultivar && x.botanical && pfafKey(x.botanical) === r.k);
+  const changes = [];
+  if (!p) {
+    const base = { _new: true, common: '', botanical: r.b, role: 'herbaceous', spread: 0.5, potSpread: 0.2, height: 0.5, light: ['sun'], moisture: ['moist'], cost: null };
+    pfafFill(base, r); delete base._new; if (!base.common) base.common = r.b;
+    const id = uid();
+    try { if (S.online) await S.db.doc('plants/' + id).set(base); } catch { setStatus('Couldn’t save that plant. Try again.', true); return; }
+    p = { id, ...base }; upsertPlant(p); changes.push({ id, before: null, after: { ...p } });
+  }
+  let gch = null;
+  if (S.g && !libIds().has(p.id)) { const before = JSON.stringify(S.g); S.g.palette = [...new Set([...(S.g.palette || [...libIds()]), p.id])]; saveGarden(); gch = { id: S.g.id, before, after: JSON.stringify(S.g) }; }
+  if (changes.length || gch) pushHistory({ plants: changes, ...(gch ? { garden: gch } : {}) });
+  const nm = p.common || p.botanical;
+  if (place && S.g) {
+    closePfaf(); S.editPlant = null; $('plantModal').hidden = true;
+    if (getPage() !== 'plan') location.hash = '#plan';
+    S.activePlant = p.id; setTool('plant'); renderAll();
+    setStatus(`Click the plan to place ${nm}`); return;
+  }
+  renderPfafRes(); renderLibrary(); if (getPage() === 'database') renderDatabase();
+  setStatus(`${nm} ${changes.length ? 'added to My plants' : 'is in My plants'}${gch ? ` and ${S.g.name}’s plant library` : ''}`);
+}
+$('pfafModal').addEventListener('click', e => {
+  if (e.target.id === 'pfafModal') return closePfaf();
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.pf === 'close') return closePfaf();
+  if (b.dataset.pf === 'more') { PF.n += 50; renderPfafRes(); return; }
+  const r = PF.shown[+(b.dataset.pfadd ?? b.dataset.pfplace ?? b.dataset.pfuse)]; if (!r) return;
+  if (b.dataset.pfuse != null && PF.mode === 'existing') { S.exPick = ''; S.exName = r.b; closePfaf(); renderInspector(); return; }
+  if (b.dataset.pfuse != null && PF.mode === 'editor' && S.editPlant) {
+    const p = S.editPlant; if (pfafKey(p.botanical || '') !== r.k) { p.botanical = r.b; if (!p._touched?.common) p.common = ''; }
+    p._pfafGot = pfafFill(p, r); S.pfafSug = []; closePfaf(); renderLibrary(); return;
+  }
+  b.disabled = true; pfafAdd(r, b.dataset.pfplace != null);
+});
+$('pfafModal').addEventListener('input', e => {
+  const t = e.target; if (!t.id?.startsWith('pf-')) return;
+  if (t.id === 'pf-q') PF.q = t.value; else if (t.id === 'pf-hmin') PF.hmin = t.value; else if (t.id === 'pf-hmax') PF.hmax = t.value; else return;
+  PF.n = 50; renderPfafRes();
+});
+$('pfafModal').addEventListener('change', e => {
+  const t = e.target;
+  if (t.id === 'pf-layer') PF.layer = t.value; else if (t.id === 'pf-ed') PF.ed = t.checked; else return;
+  PF.n = 50; renderPfafRes();
+});
 
 /* ---------- Oudolf mode: the planting drawn as areas that share their borders ---------- */
 /* each bed has its own drawing: tight circles or Oudolf. Beds from before this was a per-bed choice follow the old app-wide setting;
@@ -10499,14 +10609,15 @@ function renderAddPlants() {
   $('addBody').innerHTML = `<div class="card-h"><h2 id="addH">Add plants to ${esc(S.g?.name || 'this garden')}</h2><button class="btn sm" type="button" data-apx="close">Close</button></div>
     <p class="note" style="margin:0">Tick species from your plant database to use in this design, or make a new one. Plants already in this garden aren’t listed, and plants recorded as existing on another site stay with that garden.</p>
     <input type="text" id="ap-q" value="${esc(AP.q)}" placeholder="Search your plant database" autocomplete="off">
-    <div class="addlist" id="ap-list">${rows || `<p class="empty" style="margin:8px">${all.length ? 'Nothing matches.' : 'Every species in your database is already in this garden.'}</p>`}</div>
-    <div class="row" style="justify-content:space-between"><button class="btn sm" type="button" data-apx="new">New species…</button>
+    <div class="addlist" id="ap-list">${rows || `<p class="empty" style="margin:8px">${all.length ? 'Nothing in your database matches. Try Search Plants For A Future below.' : 'Every species in your database is already in this garden.'}</p>`}</div>
+    <div class="row" style="justify-content:space-between"><span class="row" style="gap:6px"><button class="btn sm" type="button" data-apx="new">New species…</button><button class="btn sm" type="button" data-apx="pfaf" title="Search the whole Plants For A Future list and add from it">Search Plants For A Future…</button></span>
       <span class="row" style="gap:6px"><button class="btn sm" type="button" data-apx="close">Cancel</button><button class="btn sm primary" type="button" data-apx="add"${AP.sel.size ? '' : ' disabled'}>Add ${AP.sel.size ? plural(AP.sel.size, 'plant') : 'plants'}</button></span></div>`;
 }
 $('addModal').addEventListener('click', e => {
   if (e.target.id === 'addModal') { closeAddPlants(); return; }
   const b = e.target.closest('[data-apx]'); if (!b) return;
   if (b.dataset.apx === 'close') closeAddPlants();
+  if (b.dataset.apx === 'pfaf') { closeAddPlants(); openPfaf(AP.q); }
   if (b.dataset.apx === 'new') { closeAddPlants(); openPlantEditor(null); if (S.editPlant) { S.editPlant._toGarden = true; } }
   if (b.dataset.apx === 'add') { const n = addToLibrary([...AP.sel]); closeAddPlants(); renderLibrary(); setStatus(n ? `Added ${plural(n, 'plant')} to this garden` : 'Saved'); }
 });
@@ -11799,7 +11910,7 @@ function renderInspector() {
     hint.hidden = true; el.hidden = false;
     el.innerHTML = `<span class="pk">Existing plant</span>
       <label class="pf"><span>What it is</span><select id="ex-pick" aria-label="Which existing plant">${ex.map(p => `<option value="${p.id}"${S.exPick === p.id ? ' selected' : ''}>${esc(withCultivar(p.common || p.botanical || 'Unnamed', p))}</option>`).join('')}<option value=""${S.exPick ? '' : ' selected'}>A new one…</option></select></label>
-      ${S.exPick ? '' : `<label class="pf"><span>Name</span><input id="ex-name" type="text" list="ex-pfaf" placeholder="e.g. Oak, or Quercus robur" value="${esc(S.exName || '')}" autocomplete="off" style="width:15em"></label><datalist id="ex-pfaf"></datalist>`}
+      ${S.exPick ? '' : `<label class="pf"><span>Name</span><input id="ex-name" type="text" list="ex-pfaf" placeholder="e.g. Oak, or Quercus robur" value="${esc(S.exName || '')}" autocomplete="off" style="width:15em"></label><datalist id="ex-pfaf"></datalist><button class="btn sm quiet" type="button" id="exPfafBtn">Find in PFAF…</button>`}
       <span class="pv">Press at the trunk or centre and drag out to the edge of its spread.${S.exPick ? '' : ' A name the PFAF list knows fills in its layer and height.'}</span>`;
     return;
   }
@@ -12930,6 +13041,7 @@ svg.addEventListener('pointercancel', onUp);
 svg.addEventListener('pointerleave', () => { S.ptr = null; if (S.hover && !S.drag) { S.hover = null; renderMapSoon(); updateLive(); } });
 /* the bar above the plan keeps one height: fields that run past its edge scroll sideways with the wheel, with no scrollbar */
 $('inspector').addEventListener('change', e => { if (e.target.id === 'ex-pick') { S.exPick = e.target.value; renderInspector(); } });
+$('inspector').addEventListener('click', e => { if (e.target.closest('#exPfafBtn')) openPfaf(S.exName || '', 'existing'); });
 $('inspector').addEventListener('input', e => {
   if (e.target.id !== 'ex-name') return;
   S.exName = e.target.value; const dl = $('ex-pfaf'); if (!dl) return;
@@ -13853,6 +13965,7 @@ function markSwatches() {
   const n = $('colName'); if (n) n.innerHTML = showCol(p) ? `<span class="fdot" style="background:${esc(showCol(p))}"></span>${esc(showColName(p) || 'Custom colour')}` : 'No colour chosen';
 }
 app.addEventListener('click', e => {
+  if (e.target.closest('[data-pfafall]') && S.editPlant) { openPfaf(pfafSpecies($('sp-bot')?.value || ''), 'editor'); return; }
   const pk = e.target.closest('[data-pfaf]');
   if (pk && S.editPlant) {
     const r = S.pfafSug?.[+pk.dataset.pfaf]; if (!r) return;
@@ -14101,6 +14214,7 @@ $('clearYes').addEventListener('click', () => {
   setStatus('Plan cleared. Press Undo to bring it back.');
 });
 document.addEventListener('keydown', e => {
+  if (!$('pfafModal').hidden) { if (e.key === 'Escape') { e.preventDefault(); closePfaf(); } return; }
   if (!$('batchModal').hidden) { if (e.key === 'Escape') { e.preventDefault(); closeBatch(); } return; }
   if (!$('importModal').hidden) { if (e.key === 'Escape') { e.preventDefault(); closeImport(); } return; }
   if (!$('detailsModal').hidden) { if (e.key === 'Escape') { e.preventDefault(); closeDetails(); } return; }
@@ -14229,6 +14343,7 @@ $('dbAdd').addEventListener('click', () => openPlantEditor(null));
 if (window.ResizeObserver) { const bar = $('dbAdd').closest('.row'); new ResizeObserver(() => $('dbView').style.setProperty('--dbbar', (bar.offsetHeight - 20) + 'px')).observe(bar); }
 $('dbListBtn').addEventListener('click', () => { const l = $('dbList'); l.hidden = !l.hidden; if (!l.hidden) $('dbListText').focus(); });
 $('dbListCancel').addEventListener('click', () => { $('dbList').hidden = true; });
+$('dbPfafBtn').addEventListener('click', () => openPfaf(DB.q || ''));
 $('dbListGo').addEventListener('click', async () => {
   const names = [...new Set($('dbListText').value.split(/\r?\n/).map(v => v.replace(/^[\s•*\-–\d.)]+/, '').replace(/\s+/g, ' ').trim()).filter(Boolean))].slice(0, 500);
   if (!names.length) { $('dbListMsg').textContent = 'Paste some botanical names first.'; return; }
@@ -14538,7 +14653,7 @@ async function renderAvailability() {
       <td class="ck"><input type="checkbox" data-av="${it.id}"${AV.sel.has(it.id) ? ' checked' : ''} aria-label="Select ${esc(it.b)}"></td>
       <td><i>${esc(it.b)}</i>${it.cv ? ` ‘${esc(it.cv)}’` : ''}${it.c ? `<span class="cn"> · ${esc(it.c)}</span>` : ''}</td><td>${esc(it.sz)}</td><td>${esc(it.fg || '')}</td><td>${esc(it.code)}</td><td>${esc(it.st)}</td>
       <td class="n">${it.pr != null ? money(it.pr) : ''}</td>
-      <td>${mine && !sameSize(mine, it) ? `<span class="mine-tag" title="${esc(mine.common || mine.botanical)}, ${esc(mine.supply)}">In my plants · new pot size</span>` : mine ? `<span class="mine-tag" title="${esc(mine.common || mine.botanical)}${mine.cost != null && it.pr != null && Math.abs(num(mine.cost) - it.pr) > 0.004 ? ' · your price ' + money(num(mine.cost)) : ''}">In my plants${mine.cost != null && it.pr != null && Math.abs(num(mine.cost) - it.pr) > 0.004 ? ' · price differs' : ''}</span>` : ''}</td></tr>`).join('')}</tbody>
+      <td>${mine && !sameSize(mine, it) ? `<span class="mine-tag" title="${esc(mine.common || mine.botanical)}, ${esc(mine.supply)}">In my plants · new pot size</span>` : mine ? `<span class="mine-tag" title="${esc(mine.common || mine.botanical)}${mine.cost != null && it.pr != null && Math.abs(num(mine.cost) - it.pr) > 0.004 ? ' · your price ' + money(num(mine.cost)) : ''}">In my plants${mine.cost != null && it.pr != null && Math.abs(num(mine.cost) - it.pr) > 0.004 ? ' · price differs' : ''}</span>` : !pfafFind(splitCv(it.b, it.cv).b) ? `<button class="btn sm quiet" type="button" data-avpfaf="${esc(String(it.b).split(/\s+/)[0])}" title="Not in Plants For A Future under this name">Find in PFAF</button>` : ''}</td></tr>`).join('')}</tbody>
       ${rows.length > shown.length ? `<tfoot><tr><td colspan="8" class="note" style="font-weight:400">Showing 400 of ${rows.length.toLocaleString('en-GB')} lines. Search to narrow the list.</td></tr></tfoot>` : ''}`;
   renderAvBar();
 }
@@ -14567,6 +14682,7 @@ $('avSum').addEventListener('click', e => {
   $('avSum').hidden = true;
 });
 $('avClear').addEventListener('click', () => { AV.sel.clear(); renderAvailability(); });
+$('avTable').addEventListener('click', e => { const b = e.target.closest('[data-avpfaf]'); if (b) openPfaf(b.dataset.avpfaf); });
 $('avTable').addEventListener('change', e => {
   const t = e.target;
   if (t.id === 'avAll') { for (const cb of $('avTable').querySelectorAll('[data-av]')) { cb.checked = t.checked; if (t.checked) AV.sel.add(cb.dataset.av); else AV.sel.delete(cb.dataset.av); } renderAvBar(); return; }

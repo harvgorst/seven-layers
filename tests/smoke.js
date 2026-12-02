@@ -2012,6 +2012,57 @@ test('smarter import: unquoted cultivars get PFAF data, colour and months column
   eq(app.errors, [], 'no errors');
 });
 
+test('Search PFAF: the whole Plants For A Future list, by common name, filtered by layer, added to my plants and the garden, placed, or used in the species form and the Existing tool', async open => {
+  const app = await open(sample()), p = app.page;
+  await p.click('#addPlantBtn'); await p.click('[data-apx=pfaf]'); await p.waitForSelector('#pfafModal:not([hidden])');
+  ok(/plants/.test(await p.textContent('#pf-count')) && await p.$$eval('#pf-res tbody tr', r => r.length) === 50, 'fifty at a time');
+  await p.click('[data-pf=more]'); eq(await p.$$eval('#pf-res tbody tr', r => r.length), 100, 'and fifty more');
+  await p.fill('#pf-q', 'rowan'); await p.waitForTimeout(100);
+  ok(/Sorbus aucuparia/.test(await p.textContent('#pf-res tbody tr')), 'rowan finds Sorbus aucuparia first: ' + await p.textContent('#pf-res tbody tr'));
+  await p.selectOption('#pf-layer', 'canopy'); await p.waitForTimeout(100);
+  ok(await p.$$eval('#pf-res tbody tr', rs => rs.every(r => /Canopy/i.test(r.cells[2].textContent))), 'only canopy trees');
+  await p.fill('#pf-hmax', '1'); await p.waitForTimeout(100);
+  ok(/No plants match/.test(await p.textContent('#pf-res')), 'no canopy rowan under a metre');
+  await p.fill('#pf-hmax', ''); await p.waitForTimeout(100);
+  const row = await p.$$eval('#pf-res tbody tr', rs => rs.findIndex(r => /Sorbus aucuparia/.test(r.cells[0].textContent)));
+  await p.click(`#pf-res [data-pfadd="${row}"]`); await p.waitForTimeout(600);
+  const all = await p.evaluate(() => [...window.__mock.store.entries()].filter(([k, v]) => k.startsWith('plants/') && v).map(([k, v]) => ({ id: k.slice(7), ...v })));
+  const sorb = all.find(v => v.botanical === 'Sorbus aucuparia');
+  eq([sorb?.role, sorb?.height, sorb?.spread, sorb?.common], ['canopy', 15, 7, 'Mountain Ash'], 'the new species has its PFAF layer and size');
+  await p.waitForTimeout(900); ok((await app.store('gardens/g1')).palette.includes(sorb.id), 'and is in the open garden');
+  const rowTxt = await p.$$eval('#pf-res tbody tr', rs => rs.filter(r => /Sorbus aucuparia/.test(r.cells[0].textContent)).map(r => r.textContent).join('|'));
+  ok(/In my plants/.test(rowTxt), 'the row now says it is in my plants');
+  // add and place: picks it on the plan
+  await p.selectOption('#pf-layer', ''); await p.fill('#pf-q', 'ramsons'); await p.waitForTimeout(100);
+  ok(/Allium ursinum/.test(await p.textContent('#pf-res tbody tr')), 'ramsons finds wild garlic');
+  await p.click('#pf-res [data-pfplace="0"]'); await p.waitForTimeout(500);
+  ok(await p.isHidden('#pfafModal'), 'the panel closes');
+  eq(await p.$eval('[data-tool=plant]', b => b.getAttribute('aria-pressed')), 'true', 'the plant tool is picked');
+  ok(/Click the plan to place/.test(await app.status()), 'and says what to do: ' + await app.status());
+  const n0 = (await app.store('gardens/g1')).plantings.length;
+  await app.clickPlan(5, 5); await p.waitForTimeout(700);
+  const g = await app.store('gardens/g1'), last = g.plantings[g.plantings.length - 1];
+  ok(g.plantings.length === n0 + 1 && /Allium ursinum/.test((await app.store('plants/' + last.plantId)).botanical), 'and a click places it');
+  // the species form: Search all of PFAF carries the typed name
+  await app.go('database'); await p.click('#dbAdd'); await p.fill('#sp-bot', 'Sambucus');
+  await p.click('#pfafSug [data-pfafall]'); await p.waitForSelector('#pfafModal:not([hidden])');
+  eq(await p.inputValue('#pf-q'), 'Sambucus', 'what was typed is searched');
+  await p.fill('#pf-q', 'elder'); await p.waitForTimeout(100);
+  const ei = await p.$$eval('#pf-res tbody tr', rs => rs.findIndex(r => /Sambucus nigra$/.test(r.cells[0].textContent.trim())));
+  ok(ei >= 0, 'elder finds Sambucus nigra');
+  await p.click(`#pf-res [data-pfuse="${ei}"]`); await p.waitForTimeout(200);
+  eq([await p.inputValue('#sp-bot'), await p.inputValue('#sp-role')], ['Sambucus nigra', 'shrub'], 'the form is filled from it');
+  await p.keyboard.press('Escape'); await p.waitForTimeout(200);
+  // the Existing tool
+  await app.go('plan'); await p.keyboard.press('e'); await p.waitForTimeout(100);
+  await p.click('#exPfafBtn'); await p.fill('#pf-q', 'english oak'); await p.waitForTimeout(100);
+  await p.click('#pf-res [data-pfuse="0"]'); await p.waitForTimeout(200);
+  eq(await p.inputValue('#ex-name'), 'Quercus robur', 'the Existing tool names it');
+  // Escape closes the panel
+  await p.click('#exPfafBtn'); await p.keyboard.press('Escape'); ok(await p.isHidden('#pfafModal'), 'Escape closes it');
+  eq(app.errors, [], 'no errors');
+});
+
 test('ticking On site keeps the species as an existing plant in this garden only', async open => {
   const app = await open(sample()), p = app.page;
   await p.click('#lib [data-edit=p0]'); await p.waitForTimeout(200);
