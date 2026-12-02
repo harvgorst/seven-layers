@@ -48,6 +48,57 @@ test('undo covers species edits', async open => {
   eq((await app.store('plants/p0')).common, 'Hidcote lavender', 'edit redone');
 });
 
+test('edit species together: shared values show, mixed stay, one undo', async open => {
+  const app = await open(sample()), p = app.page;
+  await app.go('database');
+  await p.check('#dbTable [data-dbsel=p0]'); await p.check('#dbTable [data-dbsel=p1]');
+  await p.click('#dbEdit'); await p.waitForTimeout(100);
+  ok(await p.isVisible('#batchModal'), 'the panel opens');
+  eq(await p.inputValue('#bf-role'), '__mixed', 'a shrub and a perennial: layer is mixed');
+  eq(await p.inputValue('#bf-height'), '0.6', 'both 0.6 m tall: shown');
+  eq(await p.getAttribute('#bf-cost', 'placeholder'), 'Mixed — leave as is', 'prices differ: mixed');
+  await p.selectOption('#bf-role', 'herbaceous'); await p.fill('#bf-spread', '0.7'); await p.selectOption('#bf-kind', 'berries');
+  await p.click('#batchApply'); await p.waitForTimeout(300);
+  const a = await app.store('plants/p0'), b = await app.store('plants/p1');
+  ok(a.role === 'herbaceous' && b.role === 'herbaceous' && a.spread === 0.7 && b.spread === 0.7, 'layer and spread applied to both, got ' + JSON.stringify([a, b]));
+  ok(a.interestKind === 'berries' && !a.crop && a.cost === 4.25 && b.cost === 5.1, 'interest set; the mixed prices left alone');
+  ok(/Changed 2 species/.test(await p.textContent('#batchMsg')), 'says what it did');
+  await p.keyboard.press('Escape'); await p.waitForTimeout(100);
+  ok(/Berries or fruit/.test(await p.textContent('#dbTable')), 'the database shows the interest');
+  await p.click('#dbUndo'); await p.waitForTimeout(300);
+  const a2 = await app.store('plants/p0'), b2 = await app.store('plants/p1');
+  ok(a2.role === 'shrub' && b2.role === 'herbaceous' && a2.spread === 0.6 && b2.spread === 0.45 && !a2.interestKind, 'one undo puts both back, got ' + JSON.stringify([a2, b2]));
+  // from the garden's library: nothing ticked to start with
+  await app.go('plan');
+  await p.click('#libBatchBtn'); await p.waitForTimeout(100);
+  ok(await p.isDisabled('#batchApply'), 'nothing ticked yet');
+  await p.check('[data-bpick=p2]'); await p.check('[data-bpick=p4]');
+  await p.fill('#bf-supplier', 'Hardy Plants'); await p.click('#batchApply'); await p.waitForTimeout(300);
+  ok((await app.store('plants/p2')).supplier === 'Hardy Plants' && (await app.store('plants/p4')).supplier === 'Hardy Plants' && (await app.store('plants/p0')).supplier !== 'Hardy Plants', 'only the ticked species change');
+});
+
+test('plan drawing: outlines in a deeper shade of the plant, grid strength, cultivar codes, scale and unpriced plants', async open => {
+  const seed = sample();
+  seed['plants/p6'] = { common: 'Lavender', botanical: "Lavandula angustifolia 'Hidcote Blue'", role: 'shrub', spread: 0.6, height: 0.6, flowerColor: '#A894D2' };
+  seed['plants/p7'] = { common: 'Catmint', botanical: 'Nepeta faassenii', role: 'herbaceous', spread: 0.5, height: 0.4 };
+  seed['gardens/g1'].palette.push('p6', 'p7');
+  seed['gardens/g1'].plantings.push({ id: 'h', plantId: 'p6', x: 9, y: 6, qty: 1 }, { id: 'i', plantId: 'p7', x: 3, y: 7.5, qty: 2 });
+  const app = await open({ ...seed, 'settings/prefs': { labelPlace: 'plan' } }), p = app.page;
+  const strokes = await p.$$eval('#map circle', cs => cs.map(c => c.style.stroke).filter(s => s && !/var\(--ink\)/.test(s)));
+  ok(strokes.length > 5, 'plant outlines are coloured, not plain ink, got ' + strokes.length);
+  const texts = await p.$$eval('#map text', ts => ts.map(t => t.textContent.trim()));
+  ok(texts.some(t => /Lav ang H1$/.test(t)) && texts.some(t => /Lav ang H2$/.test(t)), 'two Lavandula angustifolia H… cultivars get a digit, got ' + JSON.stringify(texts));
+  ok(texts.some(t => /Ros oli$/.test(t)), 'a genus-and-cultivar rose takes its cultivar');
+  ok(texts.some(t => /prints at 1:\d+ on A3/.test(t) && /Plot 12 × 8\.6 m/.test(t)), 'the scale bar gives the plot size and print scale');
+  const gridOp = () => p.$eval('#map line[stroke-opacity]', l => +l.getAttribute('stroke-opacity'));
+  const normal = await gridOp();
+  await app.go('preferences'); await p.selectOption('#pf-gstr', 'faint'); await p.waitForTimeout(200); await app.go('plan');
+  ok(await gridOp() < normal, 'a faint grid is fainter, got ' + normal);
+  await app.go('schedule');
+  const sched = await p.textContent('#schedView');
+  ok(/—/.test(sched) && /not priced/.test(sched), 'unpriced plants show a dash and are counted as not priced');
+});
+
 test('changes are saved at once when the tab is hidden', async open => {
   const app = await open(sample());
   await app.clickPlan(8, 1.4); await app.page.keyboard.press('Delete');
@@ -1108,14 +1159,14 @@ test('large plan: lines come from the nearest side, top or bottom; a species dee
   const ros = one(/Ros oli/), tul = one(/Tul bal/), lav = one(/Lav ang/), ger = one(/Ger roz/);
   ok(ros.t === '3 Ros oli' && ros.y < 0 && Math.abs(ros.x - 20) < 2, 'near the top: in the row along the top, above its plants, got ' + JSON.stringify(ros));
   ok(tul.y > 25 && tul.x > 0 && tul.x < 40, 'near the bottom: in the row along the bottom, got ' + JSON.stringify(tul));
-  ok(lav.t === '8 Lav ang' && (lav.x < 0 || lav.x > 40), 'deep inside: still at the edge (never beside its plants), with its total, got ' + JSON.stringify(lav));
+  ok(lav.t === '8 Lav ang H' && (lav.x < 0 || lav.x > 40), 'deep inside: still at the edge (never beside its plants), with its total, got ' + JSON.stringify(lav));
   ok(ger.x < 0, 'near a side: in the side column, got ' + JSON.stringify(ger));
   const top = labs.filter(l => l.y < 0);
   ok(top.every((a, i) => top.every((c, j) => i >= j || a.b.x + a.b.w <= c.b.x || c.b.x + c.b.w <= a.b.x)), 'the top row labels do not overlap');
   const d = await app.page.$eval('#map g.leaders path', p => p.getAttribute('d'));
   const segs = d.split('M').filter(Boolean).flatMap(m => { const n = m.split('L').map(q => q.trim().split(' ').map(Number)); return n.slice(1).map((q, i) => [q[0] - n[i][0], q[1] - n[i][1]]); });
   ok(segs.every(([dx, dy]) => Math.abs(dx) < 1e-3 || Math.abs(dy) < 1e-3 || Math.abs(Math.abs(dx) - Math.abs(dy)) < 2e-3), 'lines only run level, upright or at 45°');
-  ok(await app.page.$$eval('#map text:not([pointer-events=auto])', ts => ts.some(t => t.textContent.trim() === 'Lav ang')), 'its other patch carries its code');
+  ok(await app.page.$$eval('#map text:not([pointer-events=auto])', ts => ts.some(t => t.textContent.trim() === 'Lav ang H')), 'its other patch carries its code');
   eq(app.errors, [], 'no page errors');
 });
 
@@ -1275,9 +1326,9 @@ test('season: each plant is Flowers or Crop, with one set of months and one colo
   seed['plants/p4'] = { ...seed['plants/p4'], crop: true, cropFrom: 7, cropTo: 8, cropColor: '#C92F2F', cropColorName: 'Red' };   // a crop saved the earlier way
   const app = await open(seed);
   await app.page.click('#lib [data-edit=p5]');   // the apple
-  ok(await app.page.isChecked('#sp-kind-fl') && !(await app.page.isVisible('[data-act=addInterest]')), 'Flowers by default; no berries or other interest');
-  await app.page.check('#sp-crop'); await app.page.waitForTimeout(100);
-  ok((await app.page.textContent('body')).includes('Crop colour'), 'a crop has a crop colour');
+  ok(await app.page.inputValue('#sp-kind') === 'flowers' && !(await app.page.isVisible('[data-act=addInterest]')), 'Flowers by default; no berries or other interest');
+  await app.page.selectOption('#sp-kind', 'harvest'); await app.page.waitForTimeout(100);
+  ok((await app.page.textContent('body')).includes('Harvest colour'), 'a crop has a harvest colour');
   await app.page.$eval('#sp-ff', el => { el.value = 9; el.dispatchEvent(new Event('input', { bubbles: true })); });
   await app.page.$eval('#sp-ft', el => { el.value = 10; el.dispatchEvent(new Event('input', { bubbles: true })); });
   ok((await app.page.textContent('#msl-txt')).includes('Harvest Sep – Oct'), 'the same slider reads as the harvest');
@@ -1343,7 +1394,7 @@ test('beds and guilds: each bed has its own drawing, guilds are named after thei
   ok((await app.page.textContent('#map')).includes('ORCHARD CORNER'), 'renamed');
   // the species form: names, layer, cultivar, flowering group, pot size, price and size up front, the rest folded away
   await app.page.click('#lib [data-edit=p0]');
-  for (const id of ['#sp-bot', '#sp-common', '#sp-role', '#sp-cult', '#sp-fg', '#sp-sup', '#sp-cost', '#sp-kind-fl', '#sp-h', '#sp-s']) ok(await app.page.isVisible(id), id + ' shown');
+  for (const id of ['#sp-bot', '#sp-common', '#sp-role', '#sp-cult', '#sp-fg', '#sp-sup', '#sp-cost', '#sp-kind', '#sp-h', '#sp-s']) ok(await app.page.isVisible(id), id + ' shown');
   for (const id of ['#sp-fol', '#sp-supp', '#sp-existing']) ok(!(await app.page.isVisible(id)), id + ' folded away');
   ok(/Photo/.test(await app.page.textContent('#plantEditor, .card, body')), 'photo up front');
   await app.page.click('#sp-more summary');
@@ -1406,11 +1457,11 @@ test('Plants For A Future: look up a species as you type, fill only what you hav
   eq(await app.page.inputValue('#sp-h'), '2.5', 'the height typed by hand is kept');
   ok(/Flowers Apr – May/.test(await app.page.textContent('#msl-txt')), 'flowering months filled, got ' + await app.page.textContent('#msl-txt'));
   ok(/Plants For A Future/.test(await app.page.textContent('#pfafNote')) && /CC BY 4\.0/.test(await app.page.textContent('#pfafNote')), 'credited');
-  await app.page.check('#sp-crop');
+  await app.page.selectOption('#sp-kind', 'harvest');
   ok(/Harvest Jul – Aug/.test(await app.page.textContent('#msl-txt')), 'as a crop: harvest when the fruit ripens, got ' + await app.page.textContent('#msl-txt'));
-  await app.page.check('#sp-kind-fl');
+  await app.page.selectOption('#sp-kind', 'flowers');
   ok(/Flowers Apr – May/.test(await app.page.textContent('#msl-txt')), 'and back to flowering');
-  await app.page.check('#sp-crop');
+  await app.page.selectOption('#sp-kind', 'harvest');
   await app.page.click('[data-act=savePlant]'); await app.page.waitForTimeout(300);
   const saved = (await app.page.evaluate(() => [...window.__mock.store.entries()].filter(([k]) => k.startsWith('plants/')).map(([, v]) => v))).find(v => v.botanical === 'Ribes nigrum');
   ok(saved && saved.pfaf === true && saved.crop === true && saved.flowerFrom === 7 && saved.flowerTo === 8 && saved.height === 2.5, 'saved as a crop with its harvest, got ' + JSON.stringify(saved));
@@ -1467,7 +1518,7 @@ test('plant database: rows ruled in their layer colour, the species form grouped
   const hex = rule.col.replace('#', ''), rgb = [0, 2, 4].map(i => parseInt(hex.slice(i, i + 2), 16)).join(', ');
   ok(rule.sh.includes(rgb), 'the rule is the layer colour ' + rule.col + ', got ' + rule.sh);
   await app.page.click('#dbMine [data-edit=p0]'); await app.page.waitForSelector('#plantModal:not([hidden])');
-  for (const h of ['Identity', 'Season and interest', 'Size']) ok(await app.page.isVisible(`#plantModalBody .fgrp:text-is("${h}")`), h + ' heading shown');
+  for (const h of ['Identity', 'Interest', 'Size']) ok(await app.page.isVisible(`#plantModalBody .fgrp:text-is("${h}")`), h + ' heading shown');
   eq(app.errors, [], 'no errors');
   await app.close();
   app = await open({ ...sample(), 'settings/prefs': { theme: 'eiderdown', themeV: 1 } });

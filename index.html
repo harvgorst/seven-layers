@@ -161,6 +161,17 @@ html[data-skin=xp] .libchips button { border-radius: 0; }
 
 .field { display: grid; grid-template-columns: 92px 1fr; gap: 8px; align-items: center; font-size: 13.5px; }
 .field input, .field select { width: 100%; }
+.bt-h { display: flex; align-items: center; gap: 8px; font-size: 13.5px; }
+.bt-h b { margin-right: auto; }
+.bt-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 2px 12px; max-height: 190px; overflow: auto; padding: 8px; border: 1px solid var(--line-soft); border-radius: 6px; font-size: 13px; }
+.bt-list label { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.bt-list label > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bt-list i { color: var(--muted); }
+.bt-g { margin: 4px 0 -4px; font: 600 13px var(--f-body); }
+.bt-fs { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 8px 16px; }
+.bt-fs .field { grid-template-columns: 110px 1fr; }
+.field.bf.on > span { font-weight: 600; }
+.field.bf.on > span::after { content: ' •'; color: var(--accent); }
 .field input[type=checkbox], .field input[type=color] { width: auto; }
 label.checks { flex-wrap: nowrap; align-items: baseline; gap: 6px; }
 .side > .card:has(#editPane:not([hidden])) { flex-grow: 3; }
@@ -814,7 +825,7 @@ html[data-skin=root] ::selection { background: var(--accent); color: var(--accen
         <textarea id="dbListText" rows="8" placeholder="Malus domestica 'Sunset'&#10;Ribes nigrum&#10;Symphytum officinale"></textarea>
         <div class="row"><button class="btn sm primary" type="button" id="dbListGo">Add these</button><button class="btn sm" type="button" id="dbListCancel">Close</button><span class="note" id="dbListMsg" aria-live="polite"></span></div></div>
       <div style="overflow-x:auto"><table class="sched wide dbt" id="dbTable"></table></div>
-      <div class="avbar" id="dbBar" hidden><b id="dbSelN">0 selected</b><span class="note" id="dbBarMsg"></span><span class="spacer"></span><button class="btn sm" type="button" id="dbToGarden">Add to this garden</button><button class="btn sm" type="button" id="dbSelClear">Clear selection</button><button class="btn sm danger" type="button" id="dbForce" hidden>Remove from gardens too</button><button class="btn sm danger" type="button" id="dbSelRemove">Remove selected</button></div>
+      <div class="avbar" id="dbBar" hidden><b id="dbSelN">0 selected</b><span class="note" id="dbBarMsg"></span><span class="spacer"></span><button class="btn sm" type="button" id="dbEdit" title="Change the layer, size, interest or supply of the ticked species at once">Edit together…</button><button class="btn sm" type="button" id="dbToGarden">Add to this garden</button><button class="btn sm" type="button" id="dbSelClear">Clear selection</button><button class="btn sm danger" type="button" id="dbForce" hidden>Remove from gardens too</button><button class="btn sm danger" type="button" id="dbSelRemove">Remove selected</button></div>
     </div>
     <div id="dbAvail" hidden style="display:flex;flex-direction:column;gap:14px">
       <p class="note" style="margin:0;max-width:75ch">Supplier availability lists are kept separately from your plants. Tick the lines you want and add them to My plants. The price, supplier, pot size and code come across with them. Set height, spread and flowering yourself with Edit in My plants.</p>
@@ -854,7 +865,7 @@ html[data-skin=root] ::selection { background: var(--accent); color: var(--accen
     <div class="splitter" id="splitter" role="separator" aria-orientation="vertical" aria-label="Drag to resize the plan and plant library" title="Drag to resize · double-click to reset" tabindex="0"></div>
     <div class="side">
     <section class="card" aria-labelledby="libH">
-      <div class="card-h"><h2 id="libH">Plant library</h2><a href="#database" class="note" style="margin-right:auto;margin-left:8px">Open database</a><button class="btn sm" id="addPlantBtn" type="button">Add plants</button></div>
+      <div class="card-h"><h2 id="libH">Plant library</h2><a href="#database" class="note" style="margin-right:auto;margin-left:8px">Open database</a><button class="btn sm" id="libBatchBtn" type="button" title="Change the layer, size, interest or supply of several species at once">Edit several…</button><button class="btn sm" id="addPlantBtn" type="button">Add plants</button></div>
       <div id="libPane" style="display:flex;flex-direction:column;gap:8px">
         <input type="text" id="libSearch" placeholder="Search name or layer" aria-label="Search plant library">
         <div class="libchips" id="libChips" role="group" aria-label="Show layers"></div>
@@ -869,6 +880,7 @@ html[data-skin=root] ::selection { background: var(--accent); color: var(--accen
 
 <div class="sheetref" hidden aria-hidden="true"></div>
 <div class="modal" id="plantModal" hidden role="dialog" aria-modal="true" aria-label="Edit species"><div class="card" id="plantModalBody" style="max-width:560px;max-height:min(90vh, 860px);overflow:auto"></div></div>
+<div class="modal" id="batchModal" hidden role="dialog" aria-modal="true" aria-labelledby="batchH"><div class="card" id="batchBody" style="max-width:640px;max-height:min(92vh, 900px);overflow:auto"></div></div>
 <div class="modal" id="detailsModal" hidden role="dialog" aria-modal="true" aria-labelledby="detailsH">
   <div class="card">
     <div class="card-h"><h2 id="detailsH">Garden details</h2><button class="btn sm" type="button" id="detailsDone">Done</button></div>
@@ -9711,6 +9723,13 @@ const FLOWER_COLOURS = [['White','#FFFFFF'],['Cream','#F3EBC8'],['Pale yellow','
 const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const FOLIAGE = { evergreen: 'Evergreen', semi: 'Semi-evergreen', deciduous: 'Deciduous' };
 /* interest beyond flowers: [label, usual first month, usual last month, usual colour] */
+/* the one season a plant is grown for: its interest. Flowers and harvest keep the older fields (crop), the rest take interestKind */
+const KINDS = { flowers: ['Flowers', 'in flower', 'Flower colour'], harvest: ['Harvest', 'harvest', 'Harvest colour'], berries: ['Berries or fruit', 'berries or fruit', 'Berry colour'], foliage: ['Foliage colour', 'foliage colour', 'Leaf colour'], autumn: ['Autumn colour', 'autumn colour', 'Autumn colour'], stems: ['Stems or bark', 'stems or bark', 'Stem colour'], seedheads: ['Seed heads', 'seed heads', 'Seed head colour'] };
+const interestOf = p => p?.crop ? 'harvest' : KINDS[p?.interestKind] ? p.interestKind : 'flowers';
+const interestName = p => KINDS[interestOf(p)][0];
+function setInterest(p, k) { if (!KINDS[k]) k = 'flowers'; p.crop = k === 'harvest'; if (k === 'flowers' || k === 'harvest') delete p.interestKind; else p.interestKind = k; }
+/* "Flowers Jun–Aug", or '' when no months are set */
+const interestText = p => { const ms = flowerMonths(p); return ms.length ? `${interestName(p)} ${ms.length === 12 ? 'all year' : spanText(ms)}` : ''; };
 const INTEREST = { berries: ['Berries or fruit', 9, 12, '#C92F2F'], autumn: ['Autumn colour', 10, 11, '#E8862F'], stems: ['Winter stems or bark', 11, 3, '#9E1F3A'], seedheads: ['Seed heads', 9, 2, '#9C6B3A'], foliage: ['Foliage colour', 4, 10, '#B9CF6A'] };
 const EVERGREEN = '#5E8A4E';
 const STATUS = { retain: 'Retain', prune: 'Retain & prune', remove: 'Remove' };
@@ -9732,7 +9751,7 @@ const HINTS = {
   scale: 'Set the scale: click two points on the plan a known distance apart, such as the ends of a dimensioned fence.',
 };
 
-const PREF_DEFAULTS = { labelSize: 1, showLabels: true, labelMode: 'code', labelQty: true, labelCultivar: true, showGrid: true, gridStep: 'auto', showRulers: true, showScale: true, snap: 0.1, currency: '£', roleColors: {}, theme: 'drafting', themeV: 1, pgridSpace: 0.3, oudolf: false, esriKey: '', labelPlace: 'edge', labelZoom: 'screen' };
+const PREF_DEFAULTS = { labelSize: 1, showLabels: true, labelMode: 'code', labelQty: true, labelCultivar: true, showGrid: true, gridStep: 'auto', gridStrength: 'normal', showRulers: true, showScale: true, snap: 0.1, currency: '£', roleColors: {}, theme: 'drafting', themeV: 1, pgridSpace: 0.3, oudolf: false, esriKey: '', labelPlace: 'edge', labelZoom: 'screen' };
 /* the lettering on the plan. Each theme names its face in --f-plan; prints set S.print.font. Label widths are measured
    in that face (falling back to whatever the browser actually has), so labels pack tightly and never overlap */
 const GEORGIA = 'Georgia, "Times New Roman", serif';
@@ -9740,7 +9759,7 @@ const PLEX = { family: 'IBM Plex Sans Condensed', files: {
   400: 'https://fonts.gstatic.com/s/ibmplexsanscondensed/v15/Gg8lN4UfRSqiPg7Jn2ZI12V4DCEwkj1E4LVeHbau.ttf',
   500: 'https://fonts.gstatic.com/s/ibmplexsanscondensed/v15/Gg8gN4UfRSqiPg7Jn2ZI12V4DCEwkj1E4LVeHY5a64vr.ttf',
   600: 'https://fonts.gstatic.com/s/ibmplexsanscondensed/v15/Gg8gN4UfRSqiPg7Jn2ZI12V4DCEwkj1E4LVeHY527Ivr.ttf' } };
-let PLAN_CSS = null;
+let PLAN_CSS = null, INK_CACHE = null;
 const MW = new Map(), MCTX = document.createElement('canvas').getContext('2d');
 function planFamily() { return S.print?.font || (PLAN_CSS ??= getComputedStyle(document.documentElement).getPropertyValue('--f-plan').trim() || GEORGIA); }
 /* the weights the plan uses: a sans face sets quantities in medium and names in semibold; the serif stays as it was */
@@ -9782,7 +9801,7 @@ const THEMES = {
 const THEME_FONTS = { drafting: 'https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Condensed:wght@400;500;600&display=swap', root: 'https://fonts.googleapis.com/css2?family=DotGothic16&family=IBM+Plex+Mono:ital,wght@0,400;0,600;1,400&family=Noto+Sans+JP:wght@400;600&display=swap' };
 function applyTheme(t) {
   if (!THEMES[t]) t = 'drafting';
-  PLAN_CSS = null; MW.clear();
+  PLAN_CSS = null; INK_CACHE = null; MW.clear();
   document.documentElement.dataset.skin = t;
   try { localStorage.setItem('gpm.theme', t); } catch {}
   const href = THEME_FONTS[t];
@@ -9816,6 +9835,10 @@ const num = (v, d = 0) => { const n = parseFloat(v); return Number.isFinite(n) ?
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const moneyFmt = new Intl.NumberFormat('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 });   // made once: toLocaleString builds a formatter on every call
 const money = v => (S.prefs.currency || '£') + moneyFmt.format(Math.round(v * 100) / 100);
+/* a plant with no price shows a dash, not £0.00, and totals say how many are left out */
+const priced = p => !!p && p.cost != null && p.cost !== '' && Number.isFinite(parseFloat(p.cost));
+const priceOr = (p, v) => priced(p) ? money(v) : '—';
+const unpricedNote = rows => { const n = rows.filter(r => !priced(r.p)).length; return n ? ` (${n} species not priced)` : ''; };
 let plantIndex = null, plantIndexOf = null;
 const plantById = id => { if (plantIndexOf !== S.plants) { plantIndex = new Map(S.plants.map(p => [p.id, p])); plantIndexOf = S.plants; } return plantIndex.get(id); };
 const upsertPlant = rec => { S.plants = [...S.plants.filter(x => x.id !== rec.id), rec]; };
@@ -9849,13 +9872,29 @@ function presName(p) {
 const presText = p => [p?.common ? withCultivar(p.common, p) : '', p?.common ? latinOf(p) : withCultivar(latinOf(p) || p?.botanical || '', p)].filter(Boolean).join(' ');
 function labelSample(P) {   // the preview in Settings
   const cv = P.labelCultivar ? ' ‘Hidcote’' : '';
-  return (P.labelQty ? '5 ' : '') + ({ code: 'Lav ang', common: 'Lavender' + cv, botanical: 'Lavandula angustifolia' + cv }[P.labelMode] || 'Lav ang');
+  if (P.labelMode === 'number') return '1  (numbered list in the key)';
+  return (P.labelQty ? '5 ' : '') + ({ code: 'Lav ang H', common: 'Lavender' + cv, botanical: 'Lavandula angustifolia' + cv }[P.labelMode] || 'Lav ang H');
 }
+/* the short code on the plan: 3 + 3 letters of genus and species, then the cultivar's initial (Lav ang H, Lav ang M);
+   where two species in the garden would still read the same, a number tells them apart (Lav ang H1, Lav ang H2) */
+const cultivarOf = p => (String(p?.cultivar || '').trim() || (String(p?.botanical || '').match(/['‘’"“”]([^'‘’"“”]+)['‘’"“”]/)?.[1] || '')).replace(/^['‘’"“”]+|['‘’"“”]+$/g, '').trim();
+function codeBase(p) {
+  const b = latinOf(p).replace(/['"‘’“”×]/g, '').split(/\s+/).filter(Boolean), cv = cultivarOf(p);
+  if (b.length < 2 && b.length && cv) return b[0].slice(0, 3) + ' ' + cv.replace(/[^\p{L}]/gu, '').slice(0, 3).toLowerCase();   // a genus and cultivar only: Rosa 'Olivia Rose Austin' is Ros oli
+  const base = b.length >= 2 ? b[0].slice(0, 3) + ' ' + b[1].slice(0, 3).toLowerCase() : (p.common || b[0] || '?').slice(0, 6);
+  return cv ? base + ' ' + cv[0].toUpperCase() : base;
+}
+let CODES = null;
 function code(p) {
   if (!p) return '?';
-  const b = (p.botanical || '').replace(/['"‘’“”×]/g, '').split(/\s+/).filter(Boolean);
-  if (b.length >= 2) return b[0].slice(0, 3) + ' ' + b[1].slice(0, 3).toLowerCase();
-  return (p.common || b[0] || '?').slice(0, 6);
+  const g = S.g, pls = g?.plantings || [];
+  if (!CODES || CODES.plants !== S.plants || CODES.g !== g || CODES.n !== pls.length) {
+    const ids = [...new Set(pls.map(x => x.plantId))].map(plantById).filter(Boolean).sort((a, b) => String(a.id).localeCompare(String(b.id)));
+    const by = new Map(); for (const q of ids) { const k = codeBase(q); by.set(k, [...(by.get(k) || []), q.id]); }
+    const m = new Map(); for (const [k, list] of by) list.forEach((id, i) => m.set(id, list.length > 1 ? k + (i + 1) : k));
+    CODES = { plants: S.plants, g, n: pls.length, m };
+  }
+  return CODES.m.get(p.id) || codeBase(p);
 }
 /* planting spacing, centre to centre: what each plant is drawn at in the Spacing view */
 /* colour by species: each species in a garden gets its own colour, and a pattern once the colours run out */
@@ -9877,6 +9916,18 @@ function ensureColours() {
     let i = 0; while (used.has(i)) i++;
     map[x.plantId] = i; used.add(i);
   }
+}
+/* a plant's outline: a deeper shade of its own colour, mixed toward the theme's ink (darker in light themes, lighter in dark ones) */
+function mixHex(a, b, t) {
+  const h = s => { s = String(s).trim(); if (/^#[0-9a-f]{3}$/i.test(s)) s = '#' + [...s.slice(1)].map(c => c + c).join(''); return /^#[0-9a-f]{6}$/i.test(s) ? [1, 3, 5].map(i => parseInt(s.slice(i, i + 2), 16)) : null; };
+  const x = h(a), y = h(b); if (!x || !y) return a;
+  return '#' + x.map((v, i) => Math.round(v + (y[i] - v) * t).toString(16).padStart(2, '0')).join('');
+}
+
+function strokeOf(col) {
+  const ink = S.print ? (getComputedStyle(document.querySelector('.sheetref')).getPropertyValue('--ink').trim() || '#1F2B26')
+    : (INK_CACHE ??= getComputedStyle(document.querySelector('.mapwrap') || document.documentElement).getPropertyValue('--ink').trim() || '#2F2B25');
+  return mixHex(col, ink, 0.45);
 }
 function speciesStyle(p) {
   if (!p) return { col: '#999999', pat: 'solid' };
@@ -10068,8 +10119,8 @@ function pfafFill(p, r) {
   const w = r.w || (r.h && ['canopy', 'understory'].includes(r.role) ? +(r.h * 0.7).toFixed(1) : r.h && r.role === 'shrub' ? +(r.h * 0.8).toFixed(1) : null);
   if (w && free('spread')) { p.spread = w; got.push(r.w ? 'spread' : 'spread (estimated from its height)'); }
   if (!t.months && (p._new || !p.flowerFrom)) {
-    const [a, b] = p.crop ? [r.hf, r.ht] : [r.ff, r.ft];
-    if (a) { p.flowerFrom = a; p.flowerTo = b || a; got.push(p.crop ? 'harvest months (when the fruit or seed ripens)' : 'flowering months'); }
+    const k = interestOf(p), [a, b] = k === 'flowers' ? [r.ff, r.ft] : k === 'harvest' || k === 'berries' ? [r.hf, r.ht] : [];
+    if (a) { p.flowerFrom = a; p.flowerTo = b || a; got.push(k === 'flowers' ? 'flowering months' : k === 'berries' ? 'fruiting months (when the fruit ripens)' : 'harvest months (when the fruit or seed ripens)'); }
   }
   if (r.fol && !p.foliage) { p.foliage = r.fol; got.push('foliage'); }
   p.pfaf = true;
@@ -11119,7 +11170,7 @@ function renderMap() {
   if (showUl) parts.push(`<clipPath id="ulclip"><rect x="0" y="0" width="${W}" height="${D}"/></clipPath><image class="ul" clip-path="url(#ulclip)" href="${esc(ulUrl(u))}" x="${num(u.ox, 0)}" y="${num(u.oy, 0)}" width="${u.natW * u.mPerPx}" height="${u.natH * u.mPerPx}" preserveAspectRatio="none" opacity="${num(u.opacity, 0.6)}" pointer-events="none"/>`);
   // grid
   const step = S.prefs.gridStep === 'auto' ? (M > 30 ? 5 : 1) : num(S.prefs.gridStep, 1);
-  const gop = showUl ? 0.35 : 1, maj = v => Math.abs(v / 5 - Math.round(v / 5)) < 1e-6;
+  const gop = ({ faint: 0.35, normal: 0.6, strong: 1 }[S.prefs.gridStrength] ?? 0.6) * (showUl ? 0.35 : aerialOn() ? 0.5 : 1), maj = v => Math.abs(v / 5 - Math.round(v / 5)) < 1e-6;
   if (S.prefs.showGrid) for (let x = step; x < W - 1e-6; x += step) parts.push(`<line x1="${x}" y1="0" x2="${x}" y2="${D}" style="stroke:var(${maj(x) ? '--grid-major' : '--grid'})" stroke-opacity="${gop}" stroke-width="1" vector-effect="non-scaling-stroke" pointer-events="none"/>`);
   if (S.prefs.showGrid) for (let y = step; y < D - 1e-6; y += step) parts.push(`<line x1="0" y1="${y}" x2="${W}" y2="${y}" style="stroke:var(${maj(y) ? '--grid-major' : '--grid'})" stroke-opacity="${gop}" stroke-width="1" vector-effect="non-scaling-stroke" pointer-events="none"/>`);
   const lab = [1, 2, 5, 10, 20, 50, 100, 200].find(st => st >= M / 14 && (pr || st / px >= 38)) || 500;   // never closer than about 38 px, nor more than 14 or so along a side
@@ -11146,7 +11197,7 @@ function renderMap() {
   /* how a plant looks on the plan, the same for every kind: its species colour and pattern (or its season colour),
      with a dashed edge for existing trees and shrubs */
   const look = (p, se) => { if (se) return { fill: se.col || 'var(--muted)', op: se.op, line: 'var(--muted)', dash: false }; const f = spFill(p); return { ...f, dash: !!p?.existing && !onGrid(p) }; };
-  const spFill = p => { const st = speciesStyle(p); if (st.pat === 'solid') return { fill: st.col, op: S.print ? 0.82 : 0.65, line: st.col }; /* stronger in the presentation, where colour has to carry the plan */ const id = 'pat-' + String(p.id).replace(/[^\w-]/g, ''); if (!defs.has(id)) defs.set(id, patternDef(id, st.col, st.pat, patT)); return { fill: `url(#${id})`, op: 1, line: st.col }; };
+  const spFill = p => { const st = speciesStyle(p); if (st.pat === 'solid') return { fill: st.col, op: S.print ? 0.82 : 0.65, line: st.col, edge: strokeOf(st.col) }; /* stronger in the presentation, where colour has to carry the plan */ const id = 'pat-' + String(p.id).replace(/[^\w-]/g, ''); if (!defs.has(id)) defs.set(id, patternDef(id, st.col, st.pat, patT)); return { fill: `url(#${id})`, op: 1, line: st.col, edge: strokeOf(st.col) }; };
   /* touching plants of one species (on the grid, or shrubs and trees whose canopies meet) form a block that is labelled once */
   let blockLab = null; const driftSets = [];   // runs of one shrub or tree, joined by a fine line through their centres
   {
@@ -11247,7 +11298,7 @@ function renderMap() {
       ringR = hexR(qty) * s + r;
     } else if (grid) {
       const s = spacingOf(p), r = s / 2;
-      const one = (x, y) => `<circle cx="${+x.toFixed(3)}" cy="${+y.toFixed(3)}" r="${r}" style="fill:${fillOf()};stroke:${se ? sc : 'var(--ink)'}" fill-opacity="${se ? se.op : spf ? (spf.op < 1 ? 0.6 : 1) : 0.38}" stroke-opacity="${se ? 1 : 0.5}" stroke-width="${se ? 1 : 0.8}" vector-effect="non-scaling-stroke"/>`;
+      const one = (x, y) => `<circle cx="${+x.toFixed(3)}" cy="${+y.toFixed(3)}" r="${r}" style="fill:${fillOf()};stroke:${se ? sc : lk.edge || 'var(--ink)'}" fill-opacity="${se ? se.op : spf ? (spf.op < 1 ? 0.6 : 1) : 0.38}" stroke-opacity="${se ? 1 : lk.edge ? 0.9 : 0.5}" stroke-width="${se ? 1 : 0.8}" vector-effect="non-scaling-stroke"/>`;
       body = qty > 1 ? HEX.slice(0, qty).map(([hx, hy]) => one(pl.x + hx * s, pl.y + hy * s)).join('') : one(pl.x, pl.y);
       ringR = hexR(qty) * s + r;
     } else if (planted && !ex) {
@@ -11263,7 +11314,7 @@ function renderMap() {
       }
     } else {
       const r = radiusOf(pl), k = r * 0.7071, tree = !se && TREE_LAYERS.has(layerOf(p?.role)), arm = Math.max(px * 4, Math.min(r * 0.28, ls * 1.1));
-      body = `<circle cx="${pl.x}" cy="${pl.y}" r="${r}" style="fill:${fillOf()};stroke:${se ? sc : 'var(--ink)'}" fill-opacity="${tree ? (S.print?.img ? 0.36 : 0.2) : opOf()}" stroke-opacity="${se ? 1 : 0.75}" stroke-width="1" ${ex ? 'stroke-dasharray="5 3"' : ''} vector-effect="non-scaling-stroke"/>
+      body = `<circle cx="${pl.x}" cy="${pl.y}" r="${r}" style="fill:${fillOf()};stroke:${se ? sc : lk.edge || 'var(--ink)'}" fill-opacity="${tree ? (S.print?.img ? 0.36 : 0.2) : opOf()}" stroke-opacity="${se ? 1 : lk.edge ? 0.95 : 0.75}" stroke-width="1" ${ex ? 'stroke-dasharray="5 3"' : ''} vector-effect="non-scaling-stroke"/>
       ${ex && st === 'remove' ? `<path d="M${pl.x - k} ${pl.y - k} L${pl.x + k} ${pl.y + k} M${pl.x + k} ${pl.y - k} L${pl.x - k} ${pl.y + k}" style="stroke:var(--crit)" stroke-width="2" vector-effect="non-scaling-stroke"/>` : ''}
       ${S.prefs.labelMode === 'number' && showL ? '' : `<path class="ctr" d="M${+(pl.x - arm).toFixed(3)} ${pl.y}H${+(pl.x + arm).toFixed(3)}M${pl.x} ${+(pl.y - arm).toFixed(3)}V${+(pl.y + arm).toFixed(3)}" style="stroke:var(--ink)" stroke-opacity="0.8" stroke-width="0.9" vector-effect="non-scaling-stroke"/>`}`;   // trees and shrubs are marked at their centre with a fine cross
       ringR = r;
@@ -11377,7 +11428,7 @@ function renderMap() {
   }
   parts.push(`<rect x="0" y="0" width="${W}" height="${D}" fill="none" style="stroke:var(--ink)" stroke-opacity="${showUl ? 0.35 : 1}" stroke-width="${showUl ? 1 : 2}" vector-effect="non-scaling-stroke" pointer-events="none"/>`);
   const sb = M > 20 ? 5 : 2, sy = D + pad * 0.55;
-  if (showScale) parts.push(`<g pointer-events="none"><rect x="0" y="${sy - fs * 0.25}" width="${sb / 2}" height="${fs * 0.5}" style="fill:var(--ink)"/><rect x="${sb / 2}" y="${sy - fs * 0.25}" width="${sb / 2}" height="${fs * 0.5}" style="fill:var(--panel);stroke:var(--ink)" stroke-width="1" vector-effect="non-scaling-stroke"/><text x="${sb + fs * 0.5}" y="${sy + fs * 0.35}" font-size="${fs * 0.9}" style="fill:var(--muted)">${sb} m</text></g>`);
+  if (showScale) parts.push(`<g pointer-events="none"><rect x="0" y="${sy - fs * 0.25}" width="${sb / 2}" height="${fs * 0.5}" style="fill:var(--ink)"/><rect x="${sb / 2}" y="${sy - fs * 0.25}" width="${sb / 2}" height="${fs * 0.5}" style="fill:var(--panel);stroke:var(--ink)" stroke-width="1" vector-effect="non-scaling-stroke"/><text x="${sb + fs * 0.5}" y="${sy + fs * 0.35}" font-size="${fs * 0.9}" style="fill:var(--muted)">${sb} m</text>${S.print ? '' : `<text x="0" y="${sy + fs * 1.6}" font-size="${fs * 0.8}" style="fill:var(--muted)">Plot ${+W.toFixed(1)} × ${+D.toFixed(1)} m   ·   ${fitScaleText()}</text>`}</g>`);
   if (showScale) {
     const { nx, ny, u } = northAt(W, D, pad, fs), deg = num(g.north, 0), rad = deg * Math.PI / 180, isN = S.drag?.north;
     const lx = nx + Math.sin(rad) * u * 1.9, ly = ny - Math.cos(rad) * u * 1.9;
@@ -11446,7 +11497,7 @@ function renderTools() {
   else if (S.season && S.tool === 'select' && S.g) {
     const sp = new Map(); for (const x of [...S.g.plantings, ...S.g.areas]) { const p = plantById(x.plantId); if (p && isVisible(p)) sp.set(p.id, seasonOf(p, S.season).what); }
     const v = [...sp.values()], n = k => v.filter(k).length;
-    h = `${MONTH_NAMES[S.season - 1]}: ${n(w => w === 'flower')} of ${v.length} species in flower, ${n(w => w && w !== 'flower' && w !== 'evergreen')} with berries, autumn colour, stems or foliage, ${n(w => w === 'evergreen')} evergreen. The rest are drawn faint.`;
+    h = `${MONTH_NAMES[S.season - 1]}: ${n(w => w === 'flower')} of ${v.length} species in flower, ${n(w => w && w !== 'flower' && w !== 'evergreen')} with a harvest, berries, autumn colour, stems or foliage, ${n(w => w === 'evergreen')} evergreen. The rest are drawn faint.`;
   }
   else if (S.tool === 'select' && S.g && !S.g.underlay) h = 'Start by importing your site plan from the Site plan menu, then set its scale. ' + HINTS.select;
   else if (S.tool === 'select' && S.g?.underlay && !S.g.underlay.calibrated) h = 'Your plan isn’t scaled yet. Use Set scale and click two points a known distance apart.';
@@ -11652,7 +11703,7 @@ function renderInspector() {
       const bits = [plants && plural(plants, 'plant'), drifts && plural(drifts, 'drift'), beds && plural(beds, 'bed outline')].filter(Boolean).join(', ');
       const pls = items.every(m => m.kind === 'planting') ? items.map(m => m.it).filter(x => plantById(x.plantId)) : [];
       const one = pls.length && pls.every(x => x.plantId === pls[0].plantId) ? plantById(pls[0].plantId) : null;
-      el.innerHTML = `<span class="pk">${one ? plantSwatch(one, 14) + esc(one.common || 'Plant') + ' · ' : ''}${items.length} selected</span>${pls.length === items.length ? ownSize(pls, 'Size') : ''}<span class="pv">${esc(bits)} · drag any of them to move them together, Shift-click to add or remove</span><span class="acts">${one && pls.length < S.g.plantings.filter(x => x.plantId === one.id).length ? `<button class="btn sm" type="button" data-act="selSpecies">Select all ${esc(one.common || 'of this species')}</button>` : ''}<button class="btn sm" type="button" data-act="duplicate" title="Duplicate (Ctrl+D)">Duplicate</button><button class="btn sm" type="button" data-act="deselect">Deselect</button><button class="btn sm danger" type="button" data-act="delete">Remove all</button></span>`;
+      el.innerHTML = `<span class="pk">${one ? plantSwatch(one, 14) + esc(one.common || 'Plant') + ' · ' : ''}${items.length} selected</span>${pls.length === items.length ? ownSize(pls, 'Size') : ''}<span class="pv">${esc(bits)} · drag any of them to move them together, Shift-click to add or remove</span><span class="acts">${one && pls.length < S.g.plantings.filter(x => x.plantId === one.id).length ? `<button class="btn sm" type="button" data-act="selSpecies">Select all ${esc(one.common || 'of this species')}</button>` : ''}${pls.length ? `<button class="btn sm" type="button" data-act="editSpeciesBatch" title="Change the layer, size, interest or supply of the species themselves, wherever they’re used">${one ? 'Edit this species…' : 'Edit these species…'}</button>` : ''}<button class="btn sm" type="button" data-act="duplicate" title="Duplicate (Ctrl+D)">Duplicate</button><button class="btn sm" type="button" data-act="deselect">Deselect</button><button class="btn sm danger" type="button" data-act="delete">Remove all</button></span>`;
       return;
     }
   }
@@ -11663,7 +11714,7 @@ function renderInspector() {
   const acts = (extra = '') => `<span class="acts">${extra}${S.sel.kind === 'planting' || S.sel.kind === 'area' ? labelActs(it) : ''}<button class="btn sm" type="button" data-act="duplicate" title="Duplicate (Ctrl+D)">Duplicate</button><button class="btn sm danger" type="button" data-act="delete">Remove</button></span>`;
   if (S.sel.kind === 'planting') {
     const p = plantById(it.plantId);
-    const fl = p?.crop ? (flowerMonths(p).length ? 'harvest ' + spanText(flowerMonths(p)) : 'crop') : p?.flowerFrom ? `${MONTHS[p.flowerFrom - 1]}–${MONTHS[(p.flowerTo || p.flowerFrom) - 1]}` : 'no flowers';
+    const fl = p ? (interestText(p).replace(/^./, c => c.toLowerCase()) || 'no interest months set') : '';
     el.innerHTML = `<span class="pk">${plantSwatch(p, 14)}${esc(p?.common || 'Missing species')}${p?.existing ? '<span class="ex exist">Existing</span>' : ''}</span>
       <label class="pf"><span>Species</span><select id="pl-species" data-f="plantId">${speciesOpts(it.plantId)}</select></label>
       ${p && !p.existing ? speciesBar(p) : ''}
@@ -11682,7 +11733,7 @@ function renderInspector() {
     el.innerHTML = `<span class="pk">${toolSwatch({ sw: `var(--r-${p?.role || 'herbaceous'})`, blob: true })} Drift</span>
       <label class="pf"><span>Species</span><select id="a-species" data-f="plantId">${speciesOpts(it.plantId)}</select></label>
       <label class="pf"><span>Plants per m²</span><input id="a-density" class="n" type="number" min="0.1" max="100" step="0.1" data-f="density" value="${num(it.density, defaultDensity(p))}"></label>
-      ${area}<span class="pv"><b style="color:var(--ink)">${driftQty(it)}</b> plants${p && !p.existing ? ' · ' + money(num(p.cost) * driftQty(it)) : p?.existing ? ' · existing' : ''}</span>
+      ${area}<span class="pv"><b style="color:var(--ink)">${driftQty(it)}</b> plants${p && !p.existing ? ' · ' + priceOr(p, num(p.cost) * driftQty(it)) : p?.existing ? ' · existing' : ''}</span>
       ${smooth}${acts(p ? '<button class="btn sm" type="button" data-act="editSpecies">Edit species</button>' : '')}`;
 }
 }
@@ -11715,10 +11766,10 @@ function monthSlider(p) {
   const on = !!p.flowerFrom, f = p.flowerFrom || 6, t = p.flowerTo || p.flowerFrom || 8;
   return `<div class="mslider${on ? '' : ' off'}" id="msl">
     <div class="mcells" id="msl-cells">${MONTHS.map((m, i) => `<span data-m="${i + 1}"></span>`).join('')}</div>
-    <input type="range" id="sp-ff" min="1" max="12" step="1" value="${f}" data-mr="flowerFrom" aria-label="${p.crop ? 'Harvest' : 'Flowering'} from">
-    <input type="range" id="sp-ft" min="1" max="12" step="1" value="${t}" data-mr="flowerTo" aria-label="${p.crop ? 'Harvest' : 'Flowering'} to">
+    <input type="range" id="sp-ff" min="1" max="12" step="1" value="${f}" data-mr="flowerFrom" aria-label="${interestName(p)} from">
+    <input type="range" id="sp-ft" min="1" max="12" step="1" value="${t}" data-mr="flowerTo" aria-label="${interestName(p)} to">
     <div class="mlabels">${MONTHS.map(m => `<span>${m[0]}</span>`).join('')}</div>
-    <div class="mrow"><span id="msl-txt"></span><label class="checks"><input type="checkbox" id="sp-nofl" data-mnone${on ? '' : ' checked'}> ${p.crop ? 'No harvest set' : 'No flowers'}</label></div>
+    <div class="mrow"><span id="msl-txt"></span><label class="checks"><input type="checkbox" id="sp-nofl" data-mnone${on ? '' : ' checked'}> No months</label></div>
   </div>`;
 }
 function paintMonthSlider() {
@@ -11726,7 +11777,7 @@ function paintMonthSlider() {
   const on = !!p.flowerFrom; box.classList.toggle('off', !on);
   const ms = on ? flowerMonths(p) : [];
   for (const c of box.querySelectorAll('[data-m]')) c.classList.toggle('in', ms.includes(+c.dataset.m));
-  $('msl-txt').textContent = on ? (ms.length === 12 ? 'All year' : `${p.crop ? 'Harvest' : 'Flowers'} ${MONTHS[p.flowerFrom - 1]} – ${MONTHS[(p.flowerTo || p.flowerFrom) - 1]}${p.flowerTo && p.flowerTo < p.flowerFrom ? ' · over new year' : ''}`) : p.crop ? 'No harvest months yet' : 'Not grown for flowers';
+  $('msl-txt').textContent = on ? (ms.length === 12 ? 'All year' : `${interestName(p)} ${MONTHS[p.flowerFrom - 1]} – ${MONTHS[(p.flowerTo || p.flowerFrom) - 1]}${p.flowerTo && p.flowerTo < p.flowerFrom ? ' · over new year' : ''}`) : 'No months set';
 }
 function renderPlantEditor(el) {
   const p = S.editPlant;
@@ -11744,13 +11795,13 @@ function renderPlantEditor(el) {
     <label class="field"><span>Flowering group</span><input id="sp-fg" type="text" data-p="floweringGroup" value="${esc(p.floweringGroup)}" placeholder="e.g. 3, to pick pollination partners"></label>
     ${p.existing ? '' : `<label class="field"><span>Pot size</span><input id="sp-sup" type="text" data-p="supply" value="${esc(p.supply)}" placeholder="2L pot, bare-root…"></label>
     <label class="field"><span>Price (${esc(S.prefs.currency || '£')})</span><input id="sp-cost" type="number" min="0" step="0.01" data-p="cost" value="${p.cost ?? ''}"></label>`}
-    <h3 class="fgrp">Season and interest</h3>
-    <div class="field" style="align-items:start"><span style="padding-top:4px">In season</span><div style="display:flex;flex-direction:column;gap:6px;flex:1">
-      <div class="row" role="radiogroup" aria-label="Flowers or crop"><label class="checks"><input type="radio" name="sp-kind" id="sp-kind-fl" value="flowers"${p.crop ? '' : ' checked'}> Flowers</label><label class="checks"><input type="radio" name="sp-kind" id="sp-crop" value="crop"${p.crop ? ' checked' : ''}> Crop (harvest)</label></div>
+    <h3 class="fgrp">Interest</h3>
+    <div class="field" style="align-items:start"><span style="padding-top:4px">Interest</span><div style="display:flex;flex-direction:column;gap:6px;flex:1">
+      <select id="sp-kind" aria-label="What the plant is grown for: its interest" style="align-self:flex-start">${Object.entries(KINDS).map(([k, v]) => `<option value="${k}"${interestOf(p) === k ? ' selected' : ''}>${v[0]}</option>`).join('')}</select>
       ${monthSlider(p)}</div></div>
 
-    <div class="field" style="align-items:start"><span style="padding-top:4px">${p.crop ? 'Crop colour' : 'Flower colour'}</span><div style="display:flex;flex-direction:column;gap:8px">
-      <div class="swatches" role="group" aria-label="${p.crop ? 'Crop colour' : 'Flower colour'}">${FLOWER_COLOURS.map(([n, h]) => `<button type="button" data-color="${h}" data-cname="${n}" title="${n}" aria-label="${n}" aria-pressed="${(showCol(p) || '').toLowerCase() === h.toLowerCase()}" style="background:${h}"></button>`).join('')}</div>
+    <div class="field" style="align-items:start"><span style="padding-top:4px">${KINDS[interestOf(p)][2]}</span><div style="display:flex;flex-direction:column;gap:8px">
+      <div class="swatches" role="group" aria-label="${KINDS[interestOf(p)][2]}">${FLOWER_COLOURS.map(([n, h]) => `<button type="button" data-color="${h}" data-cname="${n}" title="${n}" aria-label="${n}" aria-pressed="${(showCol(p) || '').toLowerCase() === h.toLowerCase()}" style="background:${h}"></button>`).join('')}</div>
       <div class="colrow"><label style="display:inline-flex;gap:6px;align-items:center">Custom <input type="color" id="sp-col" data-p="flowerColor" value="${showCol(p) || '#c9a7d9'}"></label><span id="colName">${showCol(p) ? `<span class="fdot" style="background:${esc(showCol(p))}"></span>${esc(showColName(p) || 'Custom colour')}` : 'No colour chosen'}</span>${showCol(p) ? '<button class="btn sm" type="button" data-act="clearColour">Clear</button>' : ''}</div>
     </div></div>
     <h3 class="fgrp">Size</h3>
@@ -11805,9 +11856,9 @@ function renderSchedule() {
   let total = 0, count = 0;
   if (!rows.length) t.innerHTML = `<tbody><tr><td class="empty">${exRows.length ? 'No new plants yet.' : 'The schedule fills in as you place plants on the plan.'}</td></tr></tbody>`;
   else {
-    t.innerHTML = `<thead><tr><th>Species</th><th>Botanical name</th><th>Layer</th><th>Supply</th><th>Supplier</th><th class="n">Qty</th><th class="n">Each</th><th class="n">Total</th></tr></thead><tbody>${rows.map(r => { const each = num(r.p?.cost); total += each * r.qty; count += r.qty; return `<tr><td>${showCol(r.p) ? `<span class="fdot" style="background:${esc(showCol(r.p))}"></span>` : ''}${esc(r.p?.common || 'Missing species')}</td><td><i>${esc(r.p?.botanical || '')}</i>${r.p?.cultivar ? ` <i>${esc(r.p.cultivar)}</i>` : ''}</td><td>${esc(ROLES[r.p?.role] || '')}</td><td>${esc(r.p?.supply || '')}</td><td>${esc(r.p?.supplier || '')}</td><td class="n">${r.qty}</td><td class="n">${money(each)}</td><td class="n">${money(each * r.qty)}</td></tr>`; }).join('')}</tbody><tfoot><tr><td colspan="5">Plant supply</td><td class="n">${count}</td><td></td><td class="n">${money(total)}</td></tr></tfoot>`;
+    t.innerHTML = `<thead><tr><th>Species</th><th>Botanical name</th><th>Layer</th><th>Supply</th><th>Supplier</th><th class="n">Qty</th><th class="n">Each</th><th class="n">Total</th></tr></thead><tbody>${rows.map(r => { const each = num(r.p?.cost); total += each * r.qty; count += r.qty; return `<tr><td>${showCol(r.p) ? `<span class="fdot" style="background:${esc(showCol(r.p))}"></span>` : ''}${esc(r.p?.common || 'Missing species')}</td><td><i>${esc(r.p?.botanical || '')}</i>${r.p?.cultivar ? ` <i>${esc(r.p.cultivar)}</i>` : ''}</td><td>${esc(ROLES[r.p?.role] || '')}</td><td>${esc(r.p?.supply || '')}</td><td>${esc(r.p?.supplier || '')}</td><td class="n">${r.qty}</td><td class="n">${priceOr(r.p, each)}</td><td class="n">${priceOr(r.p, each * r.qty)}</td></tr>`; }).join('')}</tbody><tfoot><tr><td colspan="5">Plant supply${esc(unpricedNote(rows))}</td><td class="n">${count}</td><td></td><td class="n">${money(total)}</td></tr></tfoot>`;
   }
-  $('schedSum').textContent = rows.length ? `${rows.length} species · ${count} plants · ${money(total)}` : '';
+  $('schedSum').textContent = rows.length ? `${rows.length} species · ${count} plants · ${money(total)}${unpricedNote(rows)}` : '';
   renderOrders(rows);
 }
 function orderGroups(rows = scheduleRows()) {
@@ -11823,7 +11874,7 @@ function renderOrders(rows) {
     const total = g.rows.reduce((t, r) => t + num(r.p.cost) * r.qty, 0), count = g.rows.reduce((t, r) => t + r.qty, 0);
     const short = g.rows.filter(r => { const s = stockNum(r.p.source?.stock); return s != null && r.qty > s; }), checked = Math.max(0, ...g.rows.map(r => num(r.p.source?.checkedAt)));
     return `<section class="order"><div class="row"><h3>${esc(g.supplier || 'No supplier set')}</h3><span class="note">${count} plants · ${money(total)}${checked ? ` · stock as listed on ${new Date(checked).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}` : ''}</span><span class="spacer"></span>${short.length ? `<span class="shortn">${plural(short.length, 'line')} short of stock</span>` : ''}<button class="btn sm" type="button" data-copyorder="${gi}">Copy order</button></div>
-      <table class="sched wide"><thead><tr><th>Plant</th><th>Supply</th><th>Code</th><th class="n">Qty</th><th class="n">Each</th><th class="n">Total</th><th class="n">Stock</th></tr></thead><tbody>${g.rows.map(r => { const s = stockNum(r.p.source?.stock), sh = s != null && r.qty > s; return `<tr><td><i>${esc(r.p.botanical || '')}</i> <span class="cn">${esc(r.p.common || '')}</span></td><td>${esc(r.p.supply || '')}</td><td>${esc(r.p.source?.code || '')}</td><td class="n">${r.qty}</td><td class="n">${money(num(r.p.cost))}</td><td class="n">${money(num(r.p.cost) * r.qty)}</td><td class="n"${sh ? ' style="color:var(--crit);font-weight:600"' : ''}>${r.p.source?.stock ? esc(r.p.source.stock) + (sh ? ` · short by ${r.qty - s}` : '') : '–'}</td></tr>`; }).join('')}</tbody></table></section>`;
+      <table class="sched wide"><thead><tr><th>Plant</th><th>Supply</th><th>Code</th><th class="n">Qty</th><th class="n">Each</th><th class="n">Total</th><th class="n">Stock</th></tr></thead><tbody>${g.rows.map(r => { const s = stockNum(r.p.source?.stock), sh = s != null && r.qty > s; return `<tr><td><i>${esc(r.p.botanical || '')}</i> <span class="cn">${esc(r.p.common || '')}</span></td><td>${esc(r.p.supply || '')}</td><td>${esc(r.p.source?.code || '')}</td><td class="n">${r.qty}</td><td class="n">${priceOr(r.p, num(r.p.cost))}</td><td class="n">${priceOr(r.p, num(r.p.cost) * r.qty)}</td><td class="n"${sh ? ' style="color:var(--crit);font-weight:600"' : ''}>${r.p.source?.stock ? esc(r.p.source.stock) + (sh ? ` · short by ${r.qty - s}` : '') : '–'}</td></tr>`; }).join('')}</tbody></table></section>`;
   }).join('');
 }
 async function copyText(text, b, label) {
@@ -11876,7 +11927,7 @@ const showMonths = p => flowerMonths(p);
 const showCol = p => p?.flowerColor, showColName = p => p?.flowerColorName;
 /* white and pale flower colours vanish against the paper: they get a firmer edge on the calendar */
 const isPale = c => { const m = /^#?([0-9a-f]{6})$/i.exec(String(c || '').trim()); if (!m) return false; const n = parseInt(m[1], 16), ch = v => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * ch(n >> 16) + 0.7152 * ch(n >> 8 & 255) + 0.0722 * ch(n & 255) > 0.6; };
-const seasonWord = p => p?.crop ? 'harvest' : 'flowers';
+const seasonWord = p => KINDS[interestOf(p)][1];
 function foldCrop(p) {   // a crop from before flowers and crops shared one season: its harvest becomes the season
   if (p?.crop && p.cropFrom) { p.flowerFrom = p.cropFrom; p.flowerTo = p.cropTo || p.cropFrom; if (p.cropColor) { p.flowerColor = p.cropColor; p.flowerColorName = p.cropColorName || ''; } }
   if (p) { delete p.cropFrom; delete p.cropTo; delete p.cropColor; delete p.cropColorName; }
@@ -11887,7 +11938,7 @@ const spanText = ms => (ms.length ? (ms.length > 1 ? `${MONTHS[ms[0] - 1]}–${M
 /* what a plant offers in one month: flowers first, then other interest, then evergreen leaves */
 function seasonOf(p, m) {
   if (!p) return null;
-  if (showMonths(p).includes(m)) return { col: showCol(p) || '#C9A7D9', op: 0.85, what: p.crop ? 'harvest' : 'flower' };
+  if (showMonths(p).includes(m)) return { col: showCol(p) || '#C9A7D9', op: 0.85, what: interestOf(p) === 'flowers' ? 'flower' : interestOf(p) };
   const it = interestItems(p).find(x => monthSpan(x.from, x.to).includes(m));
   if (it) return { col: it.color, op: 0.7, what: it.kind };
   if (p.foliage === 'evergreen') return { col: EVERGREEN, op: 0.38, what: 'evergreen' };
@@ -11911,22 +11962,22 @@ function renderCalendar() {
   const unsetCol = withI.filter(r => showMonths(r.p).length && !showCol(r.p)).length;
   const row = r => {
     const ms = showMonths(r.p), col = showCol(r.p), its = interestItems(r.p), o = 0;
-    let bars = runs(ms).map(([a, b]) => `<div class="cbar${col ? (isPale(col) ? ' pale' : '') : ' unset'}" style="grid-row:1;grid-column:${a} / ${b + 1};${col ? `background:${esc(col)}` : ''}" title="${esc(r.p.common)} ${r.p.crop ? 'harvest' : 'in flower'}: ${spanText(ms)}${col ? ', ' + esc(showColName(r.p) || 'custom colour') : ''}"></div>`).join('');
+    let bars = runs(ms).map(([a, b]) => `<div class="cbar${col ? (isPale(col) ? ' pale' : '') : ' unset'}" style="grid-row:1;grid-column:${a} / ${b + 1};${col ? `background:${esc(col)}` : ''}" title="${esc(r.p.common)} ${esc(seasonWord(r.p))}:${spanText(ms)}${col ? ', ' + esc(showColName(r.p) || 'custom colour') : ''}"></div>`).join('');
     its.forEach((x, i) => { const span = monthSpan(x.from, x.to); bars += runs(span).map(([a, b]) => `<div class="cbar sm${isPale(x.color) ? ' pale' : ''}" style="grid-row:${i + 2 + o};grid-column:${a} / ${b + 1};background:${esc(x.color)}" title="${esc(r.p.common)}: ${esc(INTEREST[x.kind][0].toLowerCase())}, ${spanText(span)}"></div>`).join(''); });
     if (false) bars += `<div class="cbar ev" style="grid-row:${its.length + 2 + o};grid-column:1 / 13;background:${EVERGREEN}" title="${esc(r.p.common)}: evergreen"></div>`;
-    return `<div class="cname"><b>${esc(withCultivar(r.p.common || '', r.p))}</b> <span class="q">× ${r.qty}</span>${r.ex ? '<span class="ex exist">Existing</span>' : ''}${r.p.crop ? '<span class="ex crop">Crop</span>' : ''}<i>${esc(r.p.botanical)}</i></div><div class="ctrack">${bars || '<span class="cnone">No flowering or harvest months set</span>'}</div>`;
+    return `<div class="cname"><b>${esc(withCultivar(r.p.common || '', r.p))}</b> <span class="q">× ${r.qty}</span>${r.ex ? '<span class="ex exist">Existing</span>' : ''}${r.p.crop ? '<span class="ex crop">Crop</span>' : interestOf(r.p) !== 'flowers' ? `<span class="ex">${esc(interestName(r.p))}</span>` : ''}<i>${esc(r.p.botanical)}</i></div><div class="ctrack">${bars || '<span class="cnone">No interest months set</span>'}</div>`;
   };
   el.innerHTML = `<div class="calhead"><div><span class="lbl">Interest calendar</span><h2>${esc(S.g.name)}</h2></div>
-      <p class="note" style="margin:0;max-width:64ch">${!list.length ? 'Place plants on the plan and they’ll appear here.' : `${withI.length} of ${list.length} species have flowering or harvest months set. ${peak ? `Most in season in ${peakM.join(', ')}, with ${peak} at once.` : ''} ${gaps.length && gaps.length < 12 ? `Nothing in season in ${gaps.join(', ')}.` : gaps.length ? '' : 'Something in season every month.'}`}</p></div>
+      <p class="note" style="margin:0;max-width:64ch">${!list.length ? 'Place plants on the plan and they’ll appear here.' : `${withI.length} of ${list.length} species have interest months set. ${peak ? `Most in season in ${peakM.join(', ')}, with ${peak} at once.` : ''} ${gaps.length && gaps.length < 12 ? `Nothing in season in ${gaps.join(', ')}.` : gaps.length ? '' : 'Something in season every month.'}`}</p></div>
     ${list.length ? `<div class="calscroll"><div class="cal-grid">
       <div></div><div class="cal-seasons"><span style="grid-column:1/3">Winter</span><span style="grid-column:3/6">Spring</span><span style="grid-column:6/9">Summer</span><span style="grid-column:9/12">Autumn</span><span style="grid-column:12/13" title="Winter">Winter</span></div>
       <div></div><div class="cal-months">${MONTHS.map(m => `<span>${m}</span>`).join('')}</div>
       ${withI.map(row).join('')}${noI.map(row).join('')}
-      <div class="cname csum"><b>Colour through the year</b><i>Flowers and harvests each month</i></div>
+      <div class="cname csum"><b>Interest through the year</b><i>Flowers, harvests and other interest each month</i></div>
       <div class="csum"><div class="cmix">${MONTHS.map((_, i) => `<div title="${MONTHS[i]}: ${[...inFlower[i].map(r => withCultivar(r.p.common || '', r.p)), ...other[i].map(o => withCultivar(o.r.p.common || '', o.r.p) + ' (' + (INTEREST[o.x.kind]?.[0] || 'Harvest').toLowerCase() + ')')].map(esc).join(', ') || 'nothing of interest'}">${inFlower[i].map(r => `<span style="background:${showCol(r.p) ? esc(showCol(r.p)) : 'var(--accent-soft)'}"></span>`).join('')}${other[i].map(o => `<span style="background:${esc(o.x.color)};flex:0.45"></span>`).join('')}</div>`).join('')}</div>
         <div class="ccount">${MONTHS.map((_, i) => { const n = inFlower[i].length + other[i].length; return `<span class="${n ? '' : 'gap'}">${n || '–'}</span>`; }).join('')}</div></div>
     </div></div>
-    <div class="calkey"><span><i style="width:26px;height:11px;background:#C9A7D9"></i>Flowers, or the harvest of a crop, in their colour</span></div>
+    <div class="calkey"><span><i style="width:26px;height:11px;background:#C9A7D9"></i>Each plant’s interest (flowers, harvest, berries, autumn colour…) in its colour</span></div>
     ${(() => { const cr = list.filter(r => cropMonths(r.p).length); if (!cr.length) return ''; const hm = MONTHS.filter((_, i) => cr.some(r => cropMonths(r.p).includes(i + 1))); return `<p class="note" style="margin:0">${plural(cr.length, 'crop')}, with something to harvest in ${hm.length === 12 ? 'every month' : hm.join(', ')}.</p>`; })()}
     ${unsetCol ? `<p class="note" style="margin:0">Hatched bars have no colour yet. Use Edit in the plant library to choose one.</p>` : ''}` : ''}`;
 }
@@ -11949,7 +12000,7 @@ function renderPrefs() {
         <label class="field"><span>Label size</span><span class="row" style="flex-wrap:nowrap"><input type="range" id="pf-size" data-pref="labelSize" min="0.5" max="2" step="0.1" value="${P.labelSize}" style="flex:1;accent-color:var(--accent)"><output id="pf-size-v" style="min-width:3.5em;text-align:right">${Math.round(P.labelSize * 100)}%</output></span></label>
         <label class="field"><span>When zooming</span>${sel('pf-zoom', 'labelZoom', [['screen', 'Labels stay the same size on screen'], ['plan', 'Labels grow with the plan']])}</label>
         <label class="field"><span>Label placement</span>${sel('pf-place', 'labelPlace', [['edge', 'Around the edge, with leader lines'], ['plan', 'On the plan, beside each plant']])}</label>
-        <label class="field"><span>Label text</span>${sel('pf-mode', 'labelMode', [['code', 'Short code (Lav ang)'], ['common', 'Common name'], ['botanical', 'Botanical name']])}</label>
+        <label class="field"><span>Label text</span>${sel('pf-mode', 'labelMode', [['code', 'Short code (Lav ang H)'], ['common', 'Common name'], ['botanical', 'Botanical name'], ['number', 'Numbers, with a numbered list']])}</label>
         ${chk('pf-qty', 'labelQty', 'Show quantity before the name')}
         ${chk('pf-cv', 'labelCultivar', 'Show the cultivar after a common or botanical name')}
         <div class="field"><span>Preview</span><div class="pv-sample"><span id="pf-sample" style="font-size:${Math.round(13 * P.labelSize)}px">${esc(sample)}</span></div></div>
@@ -11957,6 +12008,7 @@ function renderPrefs() {
       <fieldset class="pref"><legend>Plan display</legend>
         ${chk('pf-grid', 'showGrid', 'Show grid')}
         <label class="field"><span>Grid spacing</span>${sel('pf-step', 'gridStep', [['auto', 'Automatic'], ['0.5', '0.5 m'], ['1', '1 m'], ['2', '2 m'], ['5', '5 m']])}</label>
+        <label class="field"><span>Grid strength</span>${sel('pf-gstr', 'gridStrength', [['faint', 'Faint'], ['normal', 'Normal'], ['strong', 'Strong']])}</label>
         ${chk('pf-rulers', 'showRulers', 'Show measurements along the edges')}
         ${chk('pf-scale', 'showScale', 'Show scale bar and north arrow')}
       </fieldset>
@@ -12022,7 +12074,7 @@ function renderDatabase() {
   const L = $('dbLayer');
   if (!L.options.length) L.innerHTML = '<option value="">All layers</option>' + Object.entries(ROLES).map(([k, v]) => `<option value="${k}">${v}</option>`).join('');
   const q = DB.q.trim().toLowerCase();
-  const fm = p => p.crop ? (flowerMonths(p).length ? 'Harvest ' + spanText(flowerMonths(p)) : '') : p.flowerFrom ? `${MONTHS[p.flowerFrom - 1]}–${MONTHS[(p.flowerTo || p.flowerFrom) - 1]}` : '';
+  const fm = p => interestText(p);
   const usage = usageByPlant();
   const dbPlants = S.plants.filter(p => !p.existing);   // plants already on a site belong to that garden's library, not the database
   let rows = dbPlants.map(p => ({ p, used: usage.get(p.id) || [], n: (usage.get(p.id) || []).length }))
@@ -12036,7 +12088,7 @@ function renderDatabase() {
   renderDbBar();
   $('dbTable').innerHTML = !dbPlants.length ? `<tbody><tr><td class="empty">${S.loaded ? 'No plants yet. Use Add species to start your database.' : 'Loading your plants…'}</td></tr></tbody>`
     : !rows.length ? '<tbody><tr><td class="empty">No species match those filters.</td></tr></tbody>'
-    : `<thead><tr><th class="ck"><input type="checkbox" id="dbAll" aria-label="Select all shown"${rows.length && rows.every(r => DB.sel.has(r.p.id)) ? ' checked' : ''}></th>${th('common', 'Species')}${th('botanical', 'Botanical name')}${th('layer', 'Layer')}${th('flower', 'Flowers')}${th('height', 'Height', 1)}${th('spread', 'Spread', 1)}<th>Pot size</th><th>Flowering group</th><th>Supplier</th>${th('cost', 'Price', 1)}${th('used', 'Gardens', 1)}<th></th></tr></thead><tbody>${rows.map(({ p, n, used }) => `<tr style="--lc:var(--r-${p.role || 'herbaceous'})"${p.existing ? ' class="exr"' : ''}>
+    : `<thead><tr><th class="ck"><input type="checkbox" id="dbAll" aria-label="Select all shown"${rows.length && rows.every(r => DB.sel.has(r.p.id)) ? ' checked' : ''}></th>${th('common', 'Species')}${th('botanical', 'Botanical name')}${th('layer', 'Layer')}${th('flower', 'Interest')}${th('height', 'Height', 1)}${th('spread', 'Spread', 1)}<th>Pot size</th><th>Flowering group</th><th>Supplier</th>${th('cost', 'Price', 1)}${th('used', 'Gardens', 1)}<th></th></tr></thead><tbody>${rows.map(({ p, n, used }) => `<tr style="--lc:var(--r-${p.role || 'herbaceous'})"${p.existing ? ' class="exr"' : ''}>
       <td class="ck"><input type="checkbox" data-dbsel="${p.id}"${DB.sel.has(p.id) ? ' checked' : ''} aria-label="Select ${esc(p.common || p.botanical)}"></td><td><span class="sw round" style="display:inline-block;vertical-align:-1px;margin-right:6px;${p.existing ? 'background:none;border:1.5px dashed var(--exist)' : `background:var(--r-${p.role || 'herbaceous'});border-color:var(--r-${p.role || 'herbaceous'})`}"></span><span class="cnm">${esc(p.common ? withCultivar(p.common, p) : 'Unnamed')}</span>${p.existing ? '<span class="ex exist">Existing</span>' : ''}${p.example ? '<span class="ex">Example</span>' : ''}</td>
       <td><i>${esc(p.botanical)}</i>${p.cultivar ? ` ‘${esc(p.cultivar)}’` : ''}</td>
       <td>${esc(ROLES[p.role] || '')}</td>
@@ -12707,6 +12759,14 @@ const BK_DEFAULT = () => ({ subtitle: 'Planting proposal', designer: '', site: '
   includeSupply: true, lines: [{ label: 'Planting design fee', amount: 0 }], vat: 0, notes: 'Plant prices are indicative and subject to availability at the time of ordering.' });
 const BK = { plans: null, timer: null, busy: false, localPhotos: {}, localLogo: null };
 const PAPER = { A4: [297, 210], A3: [420, 297], A2: [594, 420], A1: [841, 594] }, SCALES = [10, 20, 25, 50, 100, 200, 250, 500, 1000];
+/* the live plan's note of the scale its plan sheet would print at, from the plan sheet's own layout (the paper chosen there, A3 unless changed) */
+let FIT_MEMO = null;
+const fitScaleText = () => {
+  const k = JSON.stringify([S.g.id, S.g.width, S.g.depth, S.g.sheet, S.prefs.labelMode, S.prefs.labelSize, S.prefs.labelQty, S.prefs.labelPlace, S.g.plantings?.length]);
+  if (FIT_MEMO?.k === k && FIT_MEMO.plants === S.plants) return FIT_MEMO.t;
+  const l = sheetLayout(), f = l.fit, t = f ? `prints at 1:${f.scale} on ${l.o.paper}` : `too big for ${l.o.paper}`;
+  FIT_MEMO = { k, plants: S.plants, t }; return t;
+};
 function bk() { const d = BK_DEFAULT(), b = S.g?.booklet || {}; return { ...d, ...b, pages: { ...d.pages, ...(b.pages || {}) }, lines: Array.isArray(b.lines) ? b.lines : d.lines }; }
 const LAYER_ORDER = Object.keys(ROLES);
 function paletteRows() {
@@ -12980,7 +13040,7 @@ function bookletPages(planImg, forExport) {
       ${unl.length > unlShown.length ? `<div class="t">and ${unl.length - unlShown.length} more in the plant schedule</div>` : ''}` : ''}${exRows.length ? `<div class="kex"><span class="d"></span>Dashed: existing trees and shrubs</div>` : ''}</div>
       <div class="tblock"><div class="brand">${logoUrl() ? `<img class="blogo" src="${esc(logoUrl())}" alt="">` : `<div class="mark">${LAYER_ORDER.map(k => `<div style="background:var(--r-${k})"></div>`).join('')}</div><span>${esc(b.designer || '')}</span>`}</div>
       <div class="proj"><span class="k">Project</span><b>${esc(title)}</b>${meta.map(([k, v]) => `<span>${esc(v)}</span>`).join('')}</div>
-      <div><span class="k">Drawing</span><span>Planting plan</span><span>${pal.reduce((t, r) => t + r.qty, 0)} new plants, ${pal.length} species</span></div>
+      <div><span class="k">Drawing</span><span>Planting plan</span><span>${pal.reduce((t, r) => t + r.qty, 0)} new plants, ${pal.length} species</span><span>Plot ${+num(g.width).toFixed(1)} × ${+num(g.depth).toFixed(1)} m</span></div>
       <div class="cells"><div><span class="k">Scale</span><span>${nice ? `About 1:${nice} at A4` : 'See scale bar'}</span></div><div><span class="k">Date</span><span>${esc(b.date || '–')}</span></div><div><span class="k">Sheet</span><span>{{sheet}}</span></div></div>
       <div class="nb">${north}${scaleBar}</div></div></div></div>` });
   }
@@ -12994,14 +13054,14 @@ function bookletPages(planImg, forExport) {
       <table class="btable"><thead><tr><th>Guild</th><th>Layer</th><th>Plant</th><th class="n">Qty</th></tr></thead><tbody>${part.join('')}</tbody></table>` }));
   }
   if (b.pages.schedule && (pal.length || exRows.length)) {
-    const rows = pal.map(r => `<tr><td class="no">${r.n}</td><td class="cd">${esc(code(r.p))}</td><td>${plantSwatch(r.p, 11)}${presName(r.p)}</td><td><span class="lr" style="background:${lc(r.p)}"></span>${esc(ROLES[layerOf(r.p.role)] || '')}</td><td>${esc(r.p.supply || '')}</td><td class="n">${r.qty}</td><td class="n">${money(num(r.p.cost))}</td><td class="n">${money(num(r.p.cost) * r.qty)}</td></tr>`);
+    const rows = pal.map(r => `<tr><td class="no">${r.n}</td><td class="cd">${esc(code(r.p))}</td><td>${plantSwatch(r.p, 11)}${presName(r.p)}</td><td><span class="lr" style="background:${lc(r.p)}"></span>${esc(ROLES[layerOf(r.p.role)] || '')}</td><td>${esc(r.p.supply || '')}</td><td class="n">${r.qty}</td><td class="n">${priceOr(r.p, num(r.p.cost))}</td><td class="n">${priceOr(r.p, num(r.p.cost) * r.qty)}</td></tr>`);
     const total = pal.reduce((t, r) => t + num(r.p.cost) * r.qty, 0), count = pal.reduce((t, r) => t + r.qty, 0);
     const parts = chunk(rows, 15); if (!parts.length) parts.push([]);
     const exN = exRows.length || woods.length ? existingRows().length + woods.length : 0, exTable = exN ? `<p class="bsub" style="margin:22px 0 8px">Existing plants</p><table class="btable"><thead><tr><th>Plant</th><th class="n">Retain</th><th class="n">Prune</th><th class="n">Remove</th></tr></thead><tbody>${existingRows().map(r => `<tr><td>${presName(r.p)}</td><td class="n">${r.retain || '–'}</td><td class="n">${r.prune || '–'}</td><td class="n">${r.remove || '–'}</td></tr>`).join('')}${woods.map(w => `<tr><td><i>Existing woodland</i> <span class="cmn">${esc(w.name)}, ${esc(w.desc)}</span></td><td class="n">${Math.round(w.area)} m²</td><td class="n">–</td><td class="n">–</td></tr>`).join('')}</tbody></table>` : '';
     const exFits = exN && parts[parts.length - 1].length + exN + 4 <= 16;
     parts.forEach((part, i) => pages.push({ html: `${head('Plant schedule')}<h3>Plant schedule${parts.length > 1 ? ` <span class="pg">${i + 1} / ${parts.length}</span>` : ''}</h3><p class="bsub">New planting</p>
       <table class="btable"><thead><tr><th class="no">No.</th><th>Code</th><th>Plant</th><th>Layer</th><th>Supply</th><th class="n">Qty</th><th class="n">Each</th><th class="n">Total</th></tr></thead><tbody>${part.join('')}</tbody>
-      ${i === parts.length - 1 && pal.length ? `<tfoot><tr><td></td><td colspan="4">Plant supply</td><td class="n">${count}</td><td></td><td class="n">${money(total)}</td></tr></tfoot>` : ''}</table>
+      ${i === parts.length - 1 && pal.length ? `<tfoot><tr><td></td><td colspan="4">Plant supply${esc(unpricedNote(pal))}</td><td class="n">${count}</td><td></td><td class="n">${money(total)}</td></tr></tfoot>` : ''}</table>
       ${i === parts.length - 1 && exFits ? exTable : ''}` }));
     // the existing plants go under the last part of the schedule when they fit there, or on a page of their own
     if (exTable && !exFits) pages.push({ html: `${head('Plant schedule')}<h3>Plant schedule</h3>${exTable.replace('margin:22px 0 8px', 'margin:0 0 22px')}` });
@@ -13011,17 +13071,17 @@ function bookletPages(planImg, forExport) {
     const list = [...pal.map(r => r.p), ...exRows.map(r => r.p)].filter(p => p && flowerMonths(p).length).sort((a, c) => firstM(a) - firstM(c));
     /* rows that wrap a long name onto a second line are taller, so fill each page by height, not a fixed count */
     const calW = p => { const pt = 12.5, w = (t, font) => { MCTX.font = font; return MCTX.measureText(t).width; };
-      return w(withCultivar(p.common || '', p) + ' ', `600 ${pt}px "IBM Plex Sans Condensed", "Arial Narrow", sans-serif`) + w(latinOf(p), `italic 400 ${pt}px "Source Serif 4", Georgia, serif`) + (paletteNumber(p.id) ? 26 : 0) + (p.crop ? 36 : 0); };
+      return w(withCultivar(p.common || '', p) + ' ', `600 ${pt}px "IBM Plex Sans Condensed", "Arial Narrow", sans-serif`) + w(latinOf(p), `italic 400 ${pt}px "Source Serif 4", Georgia, serif`) + (paletteNumber(p.id) ? 26 : 0) + (p.crop ? 36 : interestOf(p) !== 'flowers' ? 14 + 6 * interestName(p).length : 0); };
     const calPages = []; let cur = [], used = 0;
     for (const p of list) { const h = 1 + 0.6 * (Math.ceil(calW(p) / 285) - 1); if (cur.length && used + h > 18) { calPages.push(cur); cur = []; used = 0; } cur.push(p); used += h; }
     if (cur.length) calPages.push(cur);
-    if (list.length) calPages.forEach((part, i, all) => pages.push({ html: `${head('Interest calendar')}<h3>Through the year${all.length > 1 ? ` <span class="pg">${i + 1} / ${all.length}</span>` : ''}</h3><p class="bsub">When each plant flowers, or for crops when they are harvested, in their colour.</p>
+    if (list.length) calPages.forEach((part, i, all) => pages.push({ html: `${head('Interest calendar')}<h3>Through the year${all.length > 1 ? ` <span class="pg">${i + 1} / ${all.length}</span>` : ''}</h3><p class="bsub">When each plant is at its best: flowers, harvest, berries or other interest, in its colour.</p>
       <div class="bcal"><div></div>${MONTHS.map(m => `<div class="mh">${m}</div>`).join('')}
-      ${part.map((p, ri) => { const row = ri + 2, n = paletteNumber(p.id); return `<div class="nm" style="grid-row:${row}">${n ? `<span class="lnum">${n}</span>` : ''}<span>${presName(p)}</span>${p.crop ? ' <span class="crop">crop</span>' : ''}</div><div class="tr" style="grid-row:${row}"></div>${runs(showMonths(p)).map(([a, c]) => `<div class="bar${isPale(showCol(p)) ? ' pale' : ''}" style="grid-row:${row};grid-column:${a + 1} / ${c + 2};background:${esc(showCol(p) || '#C9D3B8')}"></div>`).join('')}`; }).join('')}</div>` }));
+      ${part.map((p, ri) => { const row = ri + 2, n = paletteNumber(p.id); return `<div class="nm" style="grid-row:${row}">${n ? `<span class="lnum">${n}</span>` : ''}<span>${presName(p)}</span>${p.crop ? ' <span class="crop">crop</span>' : interestOf(p) !== 'flowers' ? ` <span class="crop">${esc(interestName(p).toLowerCase())}</span>` : ''}</div><div class="tr" style="grid-row:${row}"></div>${runs(showMonths(p)).map(([a, c]) => `<div class="bar${isPale(showCol(p)) ? ' pale' : ''}" style="grid-row:${row};grid-column:${a + 1} / ${c + 2};background:${esc(showCol(p) || '#C9D3B8')}"></div>`).join('')}`; }).join('')}</div>` }));
   }
   if (b.pages.pricing) {
     const supply = pal.reduce((t, r) => t + num(r.p.cost) * r.qty, 0), count = pal.reduce((t, r) => t + r.qty, 0);
-    const lines = [...(b.includeSupply ? [{ label: `Plant supply (${count} plants)`, amount: supply }] : []), ...b.lines.filter(l => l.label || num(l.amount))];
+    const lines = [...(b.includeSupply ? [{ label: `Plant supply (${count} plants)${unpricedNote(pal)}`, amount: supply }] : []), ...b.lines.filter(l => l.label || num(l.amount))];
     const sub = lines.reduce((t, l) => t + num(l.amount), 0), vat = num(b.vat) > 0 ? sub * num(b.vat) / 100 : 0;
     pages.push({ html: `${head('Pricing')}<h3>Pricing</h3><p class="bsub">${esc(b.date || '')}</p>
       <div class="bbody"><div style="flex:1;max-width:640px"><table class="btable"><thead><tr><th>Item</th><th class="n">Amount</th></tr></thead><tbody>${lines.map(l => `<tr><td>${esc(l.label)}</td><td class="n">${money(num(l.amount))}</td></tr>`).join('')}</tbody>
@@ -13487,10 +13547,14 @@ app.addEventListener('input', e => {
   }
   if (t.dataset.sheet) { sheetInput(t); return; }
   if (t.dataset.bk !== undefined || t.dataset.bkline !== undefined || t.dataset.bkpage !== undefined) { bookletInput(t); return; }
-  if (t.name === 'sp-kind' && S.editPlant) {
-    const p = S.editPlant; p.crop = t.value === 'crop';
+  if (t.id === 'sp-kind' && S.editPlant) {
+    const p = S.editPlant, k = t.value; setInterest(p, k);
     const r = p.pfaf && !p._touched?.months ? pfafFind(p.botanical) : null;
-    if (r) { const [a, b] = p.crop ? [r.hf, r.ht] : [r.ff, r.ft]; if (a) { p.flowerFrom = a; p.flowerTo = b || a; } else if (p.crop) { p.flowerFrom = null; p.flowerTo = null; } p._pfafGot = a ? [p.crop ? 'harvest months (when the fruit or seed ripens)' : 'flowering months'] : p.crop ? [] : p._pfafGot; }
+    if (['flowers', 'harvest', 'berries'].includes(k)) {
+      if (r) { const [a, b] = k === 'flowers' ? [r.ff, r.ft] : [r.hf, r.ht]; if (a) { p.flowerFrom = a; p.flowerTo = b || a; } else if (k !== 'flowers') { p.flowerFrom = null; p.flowerTo = null; } p._pfafGot = a ? [k === 'flowers' ? 'flowering months' : 'harvest months (when the fruit or seed ripens)'] : k !== 'flowers' ? [] : p._pfafGot; }
+      else if (k === 'berries' && !p._touched?.months && !p.flowerFrom) { [, p.flowerFrom, p.flowerTo] = INTEREST.berries; }
+    } else if (!p._touched?.months) { [, p.flowerFrom, p.flowerTo] = INTEREST[k]; }
+    if (!['flowers', 'harvest'].includes(k) && !p.flowerColor && INTEREST[k]) { p.flowerColor = INTEREST[k][3]; p.flowerColorName = ''; }
     renderLibrary(); return;
   }
   if ((t.dataset.mr || t.dataset.mnone !== undefined) && S.editPlant) (S.editPlant._touched ||= {}).months = true;
@@ -13573,6 +13637,7 @@ app.addEventListener('click', async e => {
   if (act === 'deselect') select(null);
   if (act === 'selSpecies') { const pid = selectedItems().find(m => m.kind === 'planting')?.it.plantId; if (pid) selectMany(S.g.plantings.filter(x => x.plantId === pid).map(x => ({ kind: 'planting', id: x.id }))); }
   if (act === 'ownReset') { const its = selectedItems().filter(m => m.kind === 'planting').map(m => m.it); if (its.length) { checkpoint(); for (const it of its) { delete it.height; delete it.spread; delete it.role; } saveGarden(); refreshDerived(); renderInspector(); } }
+  if (act === 'editSpeciesBatch') { const ids = [...new Set(selectedItems().filter(m => m.kind === 'planting').map(m => m.it.plantId))]; if (ids.length) openSpeciesBatch(ids); }
   if (act === 'duplicate') duplicateSel();
   if (act === 'blkDone') finishBlock(false);
   if (act === 'bedDone') finishBed();
@@ -13775,6 +13840,7 @@ $('clearYes').addEventListener('click', () => {
   setStatus('Plan cleared. Press Undo to bring it back.');
 });
 document.addEventListener('keydown', e => {
+  if (!$('batchModal').hidden) { if (e.key === 'Escape') { e.preventDefault(); closeBatch(); } return; }
   if (!$('importModal').hidden) { if (e.key === 'Escape') { e.preventDefault(); closeImport(); } return; }
   if (!$('detailsModal').hidden) { if (e.key === 'Escape') { e.preventDefault(); closeDetails(); } return; }
   if (!$('ulMenu').hidden && e.key === 'Escape') { closeUlMenu(); $('ulMenuBtn').focus(); return; }
@@ -14257,9 +14323,119 @@ function renderDbBar() {
   const n = DB.sel.size; $('dbBar').hidden = !n && !$('dbBarMsg').textContent;
   $('dbSelN').textContent = `${n} selected`;
   $('dbSelRemove').textContent = DB.arm ? `Click again to remove ${n}` : 'Remove selected';
-  $('dbSelRemove').disabled = !n; $('dbSelClear').disabled = !n;
+  $('dbSelRemove').disabled = !n; $('dbSelClear').disabled = !n; $('dbEdit').disabled = !n;
   $('dbToGarden').disabled = !n || !S.g; $('dbToGarden').title = S.g ? `Add the ticked species to ${S.g.name}’s plant library` : 'Open a garden first';
 }
+/* ---------- edit several species together: values they all share show, mixed ones stay as they are unless changed ---------- */
+const BATCH = { ids: [], pick: new Set(), set: {}, msg: '' };
+const BATCH_F = {
+  role: { label: 'Layer', opts: () => ROLES },
+  height: { label: 'Height', unit: 'm', num: [0, 120, 0.1] },
+  spread: { label: 'Spread', unit: 'm', num: [0.05, 60, 0.1] },
+  potSpread: { label: 'Spread as planted', unit: 'm', num: [0.05, 60, 0.05] },
+  kind: { label: 'Interest', get: interestOf, opts: () => Object.fromEntries(Object.entries(KINDS).map(([k, v]) => [k, v[0]])) },
+  flowerFrom: { label: 'From', opts: () => Object.fromEntries(MONTH_NAMES.map((m, i) => [String(i + 1), m])), blank: 'No months' },
+  flowerTo: { label: 'To', opts: () => Object.fromEntries(MONTH_NAMES.map((m, i) => [String(i + 1), m])), blank: 'No months' },
+  flowerColor: { label: 'Colour', get: p => (p.flowerColor || '').toLowerCase(), opts: () => Object.fromEntries(FLOWER_COLOURS.map(([n, h]) => [h.toLowerCase(), n])), blank: 'Not set' },
+  foliage: { label: 'Foliage', opts: () => FOLIAGE, blank: 'Not set' },
+  floweringGroup: { label: 'Flowering group' },
+  supplier: { label: 'Supplier' },
+  supply: { label: 'Pot size' },
+  cost: { label: 'Price', num: [0, 1e6, 0.01] },
+};
+const BATCH_GROUPS = [['Layer and size', ['role', 'height', 'spread', 'potSpread']], ['Interest', ['kind', 'flowerFrom', 'flowerTo', 'flowerColor', 'foliage']], ['Supply', ['floweringGroup', 'supplier', 'supply', 'cost']]];
+const batchPicked = () => BATCH.ids.filter(id => BATCH.pick.has(id)).map(plantById).filter(Boolean);
+const batchVals = (f, ps) => ps.map(p => String(BATCH_F[f].get ? BATCH_F[f].get(p) : p[f] ?? ''));
+function batchField(f, ps) {
+  const d = BATCH_F[f], vals = batchVals(f, ps), mixed = vals.some(v => v !== vals[0]), touched = f in BATCH.set;
+  const v = touched ? BATCH.set[f] : mixed ? null : vals[0] ?? '';
+  const lab = d.label + (d.unit ? ` (${d.unit})` : f === 'cost' ? ` (${esc(S.prefs.currency || '£')})` : '');
+  let ctl;
+  if (d.opts) {
+    const o = d.opts();
+    ctl = `<select id="bf-${f}" data-bf="${f}">${v === null ? '<option value="__mixed" selected>Mixed — leave as is</option>' : ''}${d.blank ? `<option value=""${v === '' ? ' selected' : ''}>${d.blank}</option>` : ''}${v && !(v in o) ? `<option value="${esc(v)}" selected>${esc(f === 'flowerColor' ? 'Own colour' : v)}</option>` : ''}${Object.entries(o).map(([k, l]) => `<option value="${k}"${k === v ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
+  } else ctl = `<input id="bf-${f}" data-bf="${f}" type="${d.num ? 'number' : 'text'}"${d.num ? ` min="${d.num[0]}" max="${d.num[1]}" step="${d.num[2]}"` : ''} value="${esc(v ?? '')}" placeholder="${v === null ? 'Mixed — leave as is' : ''}" data-mixed="${v === null && !touched ? 1 : ''}">`;
+  return `<label class="field bf${touched ? ' on' : ''}"><span>${lab}</span>${ctl}</label>`;
+}
+function renderBatch() {
+  const ps = batchPicked(), n = ps.length, all = BATCH.ids.map(plantById).filter(Boolean);
+  $('batchBody').innerHTML = `<h2 id="batchH">Edit species together</h2>
+    <p class="note" style="margin:0">Changes go to the species themselves, so every plan using them follows. A value all the ticked species share is shown; a <b>Mixed</b> field is left as it is unless you change it. Only the fields you change are applied.</p>
+    <div class="bt-h"><b>${n} of ${all.length} species ticked</b>${all.length > 1 ? '<button class="btn sm" type="button" data-bact="all">All</button><button class="btn sm" type="button" data-bact="none">None</button>' : ''}</div>
+    <div class="bt-list" role="group" aria-label="Species to change">${all.map(p => `<label class="checks"><input type="checkbox" data-bpick="${p.id}"${BATCH.pick.has(p.id) ? ' checked' : ''}> <span>${plantSwatch(p, 12)}${esc(withCultivar(p.common || '', p) || p.botanical || 'Unnamed')}${p.botanical ? ` <i>${esc(p.botanical)}</i>` : ''}</span></label>`).join('')}</div>
+    ${BATCH_GROUPS.map(([h, fs]) => `<h3 class="bt-g">${h}</h3><div class="bt-fs">${fs.map(f => batchField(f, ps)).join('')}</div>`).join('')}
+    <p class="note" id="batchMsg" role="status" style="margin:0">${esc(BATCH.msg)}</p>
+    <div class="row" style="justify-content:flex-end;flex-wrap:wrap;gap:8px"><button class="btn" type="button" data-bact="pfaf"${n ? '' : ' disabled'} title="Fill only the empty height, spread, months and foliage of the ticked species from Plants For A Future">Fill blanks from PFAF</button><span class="spacer"></span><button class="btn" type="button" data-bact="close">Close</button><button class="btn primary" type="button" data-bact="apply" id="batchApply"${n ? '' : ' disabled'}>Apply to ${n} species</button></div>`;
+}
+function openSpeciesBatch(ids, pick) {
+  BATCH.ids = [...new Set(ids)].filter(id => plantById(id)).sort((a, b) => (plantById(a).common || '').localeCompare(plantById(b).common || ''));
+  BATCH.pick = new Set(pick || BATCH.ids); BATCH.set = {}; BATCH.msg = '';
+  renderBatch(); $('batchModal').hidden = false; setTimeout(() => $('batchBody').querySelector('[data-bf]')?.focus(), 0);
+}
+function closeBatch() { $('batchModal').hidden = true; }
+/* species changed together are saved one by one and undone together */
+async function saveBatch(ps, change) {
+  const changes = []; let failed = 0;
+  for (const p of ps) {
+    const next = JSON.parse(JSON.stringify(p)), note = change(next);
+    if (note === false || JSON.stringify(next) === JSON.stringify(p)) continue;
+    const body = { ...next }; delete body.id;
+    try { if (S.online) await S.db.doc('plants/' + p.id).set(body); changes.push({ id: p.id, before: { ...p }, after: { id: p.id, ...body } }); upsertPlant({ id: p.id, ...body }); }
+    catch { failed++; }
+  }
+  if (changes.length) pushHistory({ plants: changes });
+  return { n: changes.length, failed };
+}
+async function applyBatch() {
+  const ps = batchPicked(), set = BATCH.set, keys = Object.keys(set), say = m => { BATCH.msg = m; $('batchMsg').textContent = m; };
+  if (!ps.length) return say('Tick at least one species.');
+  if (!keys.length) return say('Change a field first: only the fields you change are applied.');
+  const nv = f => f in set && set[f] !== '' ? +set[f] : null;
+  if ('spread' in set && !(nv('spread') > 0)) return say('Mature spread must be more than 0 m.');
+  if (['height', 'potSpread', 'cost'].some(f => nv(f) < 0)) return say('Sizes and prices can’t be less than 0.');
+  if (nv('height') > 120 || nv('spread') > 60) return say('That height or spread looks too big: sizes are in metres.');
+  const { n, failed } = await saveBatch(ps, p => {
+    for (const f of keys) {
+      const v = set[f];
+      if (f === 'kind') setInterest(p, v);
+      else if (f === 'flowerColor') { const c = FLOWER_COLOURS.find(c => c[1].toLowerCase() === v); p.flowerColor = c ? c[1] : v || null; p.flowerColorName = c ? c[0] : null; }
+      else if (BATCH_F[f].num || f === 'flowerFrom' || f === 'flowerTo') p[f] = v === '' ? null : +v;
+      else p[f] = v;
+    }
+    if (set.flowerFrom === '' || set.flowerTo === '') { p.flowerFrom = null; p.flowerTo = null; }
+    else if (p.flowerFrom && !p.flowerTo) p.flowerTo = p.flowerFrom;
+    else if (p.flowerTo && !p.flowerFrom) p.flowerFrom = p.flowerTo;
+  });
+  BATCH.set = {};
+  BATCH.msg = (n ? `Changed ${n} species${n < ps.length ? `; ${ps.length - n} already matched` : ''}. Press Undo to put them back.` : 'Nothing to change: the ticked species already match.') + (failed ? ` ${failed} couldn’t be saved.` : '');
+  renderBatch(); renderAll();
+}
+async function batchPfaf() {
+  const ps = batchPicked(), none = [], what = new Set();
+  const { n, failed } = await saveBatch(ps, p => { const r = pfafFind(p.botanical); if (!r) { none.push(p.common || p.botanical || 'Unnamed'); return false; } const got = pfafFill(p, r); if (!got.length) return false; got.forEach(g => what.add(g.replace(/ \(.*/, ''))); });
+  BATCH.msg = (n ? `Filled blanks for ${n} species from Plants For A Future (${[...what].join(', ')}). Press Undo to put them back.` : 'No blanks to fill from Plants For A Future.') + (none.length ? ` Not in PFAF: ${none.join(', ')}.` : '') + (failed ? ` ${failed} couldn’t be saved.` : '');
+  BATCH.set = {}; renderBatch(); renderAll();
+}
+$('batchModal').addEventListener('input', e => {
+  const t = e.target, f = t.dataset.bf; e.stopPropagation(); if (!f) return;
+  if (t.value === '__mixed' || (t.value === '' && t.dataset.mixed)) delete BATCH.set[f]; else BATCH.set[f] = t.value;
+  t.closest('.bf')?.classList.toggle('on', f in BATCH.set);
+});
+$('batchModal').addEventListener('change', e => {
+  const t = e.target; e.stopPropagation();
+  if (t.dataset.bpick) { if (t.checked) BATCH.pick.add(t.dataset.bpick); else BATCH.pick.delete(t.dataset.bpick); BATCH.msg = ''; renderBatch(); $('batchBody').querySelector(`[data-bpick="${t.dataset.bpick}"]`)?.focus(); }
+});
+$('batchModal').addEventListener('click', e => {
+  if (e.target.id === 'batchModal') return closeBatch();
+  const b = e.target.closest('[data-bact]'); if (!b) return; e.stopPropagation();
+  const a = b.dataset.bact;
+  if (a === 'close') closeBatch();
+  if (a === 'all' || a === 'none') { BATCH.pick = new Set(a === 'all' ? BATCH.ids : []); BATCH.msg = ''; renderBatch(); }
+  if (a === 'apply') applyBatch();
+  if (a === 'pfaf') batchPfaf();
+});
+$('dbEdit').addEventListener('click', () => { if (DB.sel.size) openSpeciesBatch([...DB.sel]); });
+$('libBatchBtn').addEventListener('click', () => { const ids = [...libIds()]; if (ids.length) openSpeciesBatch(ids, []); else setStatus('Add plants to this garden’s library first.'); });
 $('dbTable').addEventListener('change', e => {
   const t = e.target;
   if (t.id === 'dbAll') { for (const cb of $('dbTable').querySelectorAll('[data-dbsel]')) { cb.checked = t.checked; if (t.checked) DB.sel.add(cb.dataset.dbsel); else DB.sel.delete(cb.dataset.dbsel); } }
@@ -14338,8 +14514,8 @@ function autoSavePlant() {
 }
 $('plantModal').addEventListener('click', e => { if (e.target.id === 'plantModal') autoSavePlant(); });
 $('dbCopy').addEventListener('click', async () => {
-  const head = ['Common name', 'Botanical name', 'Cultivar / rootstock', 'Flowering group', 'Layer', 'Flowers from', 'Flowers to', 'Flower colour', 'Height (m)', 'Spread (m)', 'Spread as planted (m)', 'Supply', 'Unit cost', 'Supplier', 'Gardens used in'];
-  const lines = [head.join('\t')].concat(S.plants.filter(p => !p.existing).sort((a, b) => (a.common || '').localeCompare(b.common || '')).map(p => [p.common, p.botanical, p.cultivar, p.floweringGroup, ROLES[p.role], p.flowerFrom ? MONTHS[p.flowerFrom - 1] : '', p.flowerTo ? MONTHS[p.flowerTo - 1] : '', p.flowerColorName || '', p.height ?? '', p.spread ?? '', p.potSpread ?? '', p.supply, p.existing ? '' : num(p.cost).toFixed(2), p.supplier, gardensUsing(p.id).length].map(v => String(v ?? '').replace(/[\t\n]/g, ' ')).join('\t')));
+  const head = ['Common name', 'Botanical name', 'Cultivar / rootstock', 'Flowering group', 'Layer', 'Interest', 'Interest from', 'Interest to', 'Interest colour', 'Height (m)', 'Spread (m)', 'Spread as planted (m)', 'Supply', 'Unit cost', 'Supplier', 'Gardens used in'];
+  const lines = [head.join('\t')].concat(S.plants.filter(p => !p.existing).sort((a, b) => (a.common || '').localeCompare(b.common || '')).map(p => [p.common, p.botanical, p.cultivar, p.floweringGroup, ROLES[p.role], interestName(p), p.flowerFrom ? MONTHS[p.flowerFrom - 1] : '', p.flowerTo ? MONTHS[p.flowerTo - 1] : '', p.flowerColorName || '', p.height ?? '', p.spread ?? '', p.potSpread ?? '', p.supply, p.existing ? '' : num(p.cost).toFixed(2), p.supplier, gardensUsing(p.id).length].map(v => String(v ?? '').replace(/[\t\n]/g, ' ')).join('\t')));
   const text = lines.join('\n'), b = $('dbCopy');
   try { await navigator.clipboard.writeText(text); b.textContent = 'Copied'; }
   catch { const ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); b.textContent = 'Copied'; } catch { b.textContent = 'Copy failed'; } ta.remove(); }
@@ -14608,6 +14784,7 @@ function cleanPlant(d) {
   if (PATTERNS[d.planPattern]) p.planPattern = d.planPattern;
   const interest = cleanInterest(d.interest); if (interest.length) p.interest = interest;
   if (d.crop === true) { p.crop = true; if (monthOrNull(d.cropFrom)) { p.flowerFrom = monthOrNull(d.cropFrom); p.flowerTo = monthOrNull(d.cropTo) || p.flowerFrom; if (hexOrNull(d.cropColor)) { p.flowerColor = d.cropColor; p.flowerColorName = str(d.cropColorName, 60); } } }
+  if (d.crop !== true && INTEREST[d.interestKind]) p.interestKind = d.interestKind;
   if (d.example) p.example = true;
   if (d.pfaf === true) p.pfaf = true;
   return p;
@@ -14737,8 +14914,8 @@ async function restoreBackup(file) {
     }
     if (data.kind === 'all' && data.prefs && typeof data.prefs === 'object' && !S.prefsExist) {
       const p = data.prefs, rc = {}; for (const k of Object.keys(ROLE_DEFAULTS)) if (hexOrNull(p.roleColors?.[k])) rc[k] = p.roleColors[k];
-      S.prefs = { ...PREF_DEFAULTS, labelSize: clamp(numOrNull(p.labelSize) ?? 1, 0.5, 2), showLabels: p.showLabels !== false, labelMode: ['code', 'common', 'botanical'].includes(p.labelMode) ? p.labelMode : 'code', labelQty: p.labelQty !== false, labelCultivar: p.labelCultivar !== false,
-        showGrid: p.showGrid !== false, gridStep: ['auto', '0.5', '1', '2', '5'].includes(String(p.gridStep)) ? String(p.gridStep) : 'auto', showRulers: p.showRulers !== false, showScale: p.showScale !== false, snap: clamp(numOrNull(p.snap) ?? 0.1, 0.05, 1),
+      S.prefs = { ...PREF_DEFAULTS, labelSize: clamp(numOrNull(p.labelSize) ?? 1, 0.5, 2), showLabels: p.showLabels !== false, labelMode: ['code', 'common', 'botanical', 'number'].includes(p.labelMode) ? p.labelMode : 'code', labelQty: p.labelQty !== false, labelCultivar: p.labelCultivar !== false,
+        showGrid: p.showGrid !== false, gridStep: ['auto', '0.5', '1', '2', '5'].includes(String(p.gridStep)) ? String(p.gridStep) : 'auto', gridStrength: ['faint', 'normal', 'strong'].includes(p.gridStrength) ? p.gridStrength : 'normal', showRulers: p.showRulers !== false, showScale: p.showScale !== false, snap: clamp(numOrNull(p.snap) ?? 0.1, 0.05, 1),
         currency: ['£', '€', '$'].includes(p.currency) ? p.currency : '£', roleColors: rc, theme: THEMES[p.theme] ? p.theme : 'drafting', themeV: 1,
         pgridSpace: clamp(numOrNull(p.pgridSpace) ?? 0.3, 0.05, 2), oudolf: p.oudolf === true, esriKey: S.prefs.esriKey || '', labelPlace: p.labelPlace === 'plan' ? 'plan' : 'edge', labelZoom: p.labelZoom === 'plan' ? 'plan' : 'screen' };
       const logo = await asset(p.logoId); if (logo) S.prefs.logoId = logo;
