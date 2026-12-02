@@ -329,6 +329,11 @@ fieldset.pref { border: 1px solid var(--line); border-radius: 12px; padding: 14p
 .bsheet .kr .kt { overflow-wrap: anywhere; min-width: 0; }
 .bsheet .unl.two .kr { grid-template-columns: 13px max-content minmax(0, 1fr); gap: 0 4px; }
 .bsheet .unl.two .kt { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bsheet .unl.two.tiny { font-size: 9px; gap: 2px 8px; }
+.bkey { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px 18px; font-size: 12px; }
+.bkey .kr { display: grid; grid-template-columns: 15px max-content minmax(0, 1fr); align-items: baseline; gap: 0 6px; line-height: 1.25; }
+.bkey .kr > :first-child { align-self: center; }
+.bkey .kn { font-weight: 600; }
 .bsheet .key .kex { display: flex; align-items: center; gap: 6px; color: var(--bk-muted); }
 .bsheet .key .kex .d { width: 10px; height: 10px; border: 1.5px dashed var(--bk-ink); border-radius: 50%; flex: none; box-sizing: border-box; }
 .bsheet .tblock { border-top: 1px solid var(--bk-ink); flex: none; font-size: 12px; }
@@ -791,6 +796,7 @@ html[data-skin=root] ::selection { background: var(--accent); color: var(--accen
         
         <div class="row" style="justify-content:space-between;padding:4px 6px 6px"><span class="lbl">Show on the plan</span><span class="row" style="gap:4px"><button class="btn sm" type="button" data-layers="all">All</button><button class="btn sm" type="button" data-layers="none">None</button></span></div>
         <div id="layerList" style="display:flex;flex-direction:column;gap:1px"></div>
+        <label class="lrow" style="border-top:1px solid var(--line);margin-top:4px;padding-top:6px"><input type="checkbox" id="keyToggle"><span>Plant key on the plan</span></label>
         <div id="lblActs" hidden style="border-top:1px solid var(--line);margin-top:6px;padding:6px 6px 2px"><div class="lbl" style="margin-bottom:4px">Labels</div><div class="row" id="lblActBtns" style="gap:4px;flex-wrap:wrap"></div></div>
       </div>
     </div>
@@ -11440,6 +11446,19 @@ function renderMap() {
       <text x="${lx}" y="${ly + u * 0.32}" font-size="${u * 0.9}" text-anchor="middle" style="fill:var(--ink)">N</text>
       ${isN ? `<text x="${nx + u * 2.5}" y="${ny + u * 0.3}" font-size="${u * 0.8}" text-anchor="start" style="fill:var(--muted)">${Math.round(deg)}°</text>` : ''}</g>`);
   }
+  /* the plant key, a box on the plan the designer can move: swatch, number or code, and the name with its cultivar */
+  if (g.planKey && !pr) {
+    const rows = paletteRows(), md = S.prefs.labelMode, isNum = md === 'number', isCode = !['common', 'botanical', 'number'].includes(md);
+    const sz = fs * 0.8, rh = sz * 1.5, pk = sz * 0.8, sw = sz * 0.95, tagOf = r => isNum ? String(r.n) : isCode ? code(r.p) : '';
+    const nm = r => withCultivar(String(r.p.common || '').trim() || latinOf(r.p) || r.p.botanical || '?', r.p);
+    const tw = rows.length ? Math.max(...rows.map(r => tagOf(r).length)) * sz * 0.62 : 0, nw = Math.max(9, ...rows.map(r => nm(r).length)) * sz * 0.53;
+    const tx = pk + sw + sz * 0.6, nx0 = tx + (tw ? tw + sz * 0.5 : 0), kw = nx0 + nw + pk, kh = pk * 2 + rh * (Math.max(rows.length, 1) + 1), { x: kx, y: ky } = g.planKey;
+    parts.push(`<g data-kind="pkey" style="cursor:${S.drag?.pkey ? 'grabbing' : 'grab'}"><title>Plant key: drag it to move it; turn it off in the Layers menu</title>
+      <rect x="${kx}" y="${ky}" width="${kw}" height="${kh}" rx="${sz * 0.25}" style="fill:var(--panel);stroke:var(--${S.drag?.pkey ? 'accent' : 'line'})" fill-opacity="0.95" stroke-width="1" vector-effect="non-scaling-stroke"/>
+      <text x="${kx + pk}" y="${ky + pk + rh * 0.68}" font-size="${sz}" font-weight="600" style="fill:var(--ink)">Plant key</text>
+      ${rows.length ? rows.map((r, i) => { const y = ky + pk + rh * (i + 1), f = spFill(r.p); return `<circle cx="${kx + pk + sw / 2}" cy="${y + rh * 0.45}" r="${sw / 2}" style="fill:${f.fill};stroke:${f.edge}" fill-opacity="${f.op}" stroke-width="1" vector-effect="non-scaling-stroke"/>${tw ? `<text x="${kx + tx}" y="${y + rh * 0.68}" font-size="${sz}" font-weight="600" style="fill:var(--ink)">${esc(tagOf(r))}</text>` : ''}<text x="${kx + nx0}" y="${y + rh * 0.68}" font-size="${sz}" style="fill:var(--ink)">${esc(nm(r))}</text>`; }).join('')
+        : `<text x="${kx + pk}" y="${ky + pk + rh * 1.68}" font-size="${sz}" style="fill:var(--muted)">No plants yet</text>`}</g>`);
+  }
   if (defs.size) parts.unshift(`<defs>${[...defs.values()].join('')}</defs>`);
   /* the bed being drawn, and the corners of the selected bed */
   if (S.tool === 'bed' && !pr) {
@@ -12505,6 +12524,7 @@ svg.addEventListener('pointerdown', e => {
   }
   if (hit?.dataset.kind === 'over') hit = svg.querySelector(`[data-kind=planting][data-id="${hit.dataset.id}"]`);   // a tree's outline and label, drawn over the planting
   const tool = S.tool;
+  if (hit?.dataset.kind === 'pkey' && S.g.planKey) { S.drag = { pkey: true, start: p, orig: { ...S.g.planKey }, moved: false, before: JSON.stringify(S.g) }; renderMap(); return; }
   if (hit?.dataset.kind === 'north') { S.drag = { north: true, moved: false, before: JSON.stringify(S.g) }; renderMap(); return; }
   if (hit?.dataset.kind === 'block' && tool === 'select') { S.sel = null; S.multi = []; S.blockSel = hit.dataset.id; renderInspector(); renderMap(); return; }
   if (hit?.dataset.kind === 'lblh') { const pl = S.g.plantings.find(x => x.id === hit.dataset.id); if (pl) S.drag = { label: true, pl, start: p, moved: false, before: JSON.stringify(S.g), orig: { x: num(hit.dataset.lx), y: num(hit.dataset.ly) } }; return; }
@@ -12583,6 +12603,11 @@ svg.addEventListener('pointermove', e => {
     d.moved = true; d.cur = toM(e); renderMapSoon(); return;
   }
   const p = toM(e);
+  if (d.pkey) {
+    if (!d.moved && Math.hypot(p.x - d.start.x, p.y - d.start.y) * pxPerM() < 3) return;
+    if (!d.moved) { pushHistory(d.before); d.moved = true; }
+    S.g.planKey = { x: r2(d.orig.x + p.x - d.start.x), y: r2(d.orig.y + p.y - d.start.y) }; renderMapSoon(); return;
+  }
   if (d.north) {
     const W = S.g.width, D = S.g.depth, M = Math.max(W, D), { nx, ny } = northAt(W, D, M * 0.07, M / 55 / S.zoom);
     let deg = Math.atan2(p.x - nx, -(p.y - ny)) * 180 / Math.PI;
@@ -12661,7 +12686,7 @@ function endDrag() {
   }
   if (d.rowBend) { if (d.moved) { S.sel = null; S.multi = S.g.plantings.filter(p => p.row === d.rowBend).map(p => ({ kind: 'planting', id: p.id })); saveGarden(); refreshDerived(); } renderInspector(); renderMap(); return; }   // the whole bent row stays selected, plants added included   // S.drag is cleared first, so the areas are worked out afresh
   if (d.pan) { svg.classList.remove('panning'); renderMap(); return; }
-  if (d.north) { if (d.moved) saveGarden(); renderMap(); return; }
+  if (d.north || d.pkey) { if (d.moved) saveGarden(); renderMap(); return; }
   if (d.lbl) {
     S.lblDrop = null;
     if (d.moved && d.drop) joinLabels(d.key, d.drop);
@@ -12755,7 +12780,7 @@ $('lib').addEventListener('click', e => {
 });
 /* ---------- presentation booklet ---------- */
 const BK_DEFAULT = () => ({ subtitle: 'Planting proposal', designer: '', site: '', date: new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }), intro: '',
-  pages: { cover: true, plan: true, palette: true, guilds: true, schedule: true, calendar: true, pricing: true }, numberPlan: true,
+  pages: { cover: true, plan: true, palette: true, guilds: true, schedule: true, calendar: true, pricing: true }, numberPlan: true, planLabels: 'names',
   includeSupply: true, lines: [{ label: 'Planting design fee', amount: 0 }], vat: 0, notes: 'Plant prices are indicative and subject to availability at the time of ordering.' });
 const BK = { plans: null, timer: null, busy: false, localPhotos: {}, localLogo: null };
 const PAPER = { A4: [297, 210], A3: [420, 297], A2: [594, 420], A1: [841, 594] }, SCALES = [10, 20, 25, 50, 100, 200, 250, 500, 1000];
@@ -12959,12 +12984,13 @@ function bookletInput(t) {
 async function planImage(mode = 'named') {
   if (aerialOn()) await aerialReady(S.g.aerial).p;
   const font = await printFont();
-  const key = JSON.stringify([font, S.g.id, S.g.updatedAt, mode, S.prefs.labelQty, S.prefs.labelSize, S.prefs.labelPlace, S.view, aerialOn(), [...S.layers], S.showExisting, S.plants.length, S.prefs.roleColors, S.prefs.pgridSpace, S.prefs.oudolf, S.g.oudolf, S.plants.map(p => [p.planColor, p.planPattern, p.spacing, p.density].join()).join()]);
+  const key = JSON.stringify([font, S.g.id, S.g.updatedAt, mode, bk().planLabels, S.prefs.labelQty, S.prefs.labelSize, S.prefs.labelPlace, S.view, aerialOn(), [...S.layers], S.showExisting, S.plants.length, S.prefs.roleColors, S.prefs.pgridSpace, S.prefs.oudolf, S.g.oudolf, S.plants.map(p => [p.planColor, p.planPattern, p.spacing, p.density].join()).join()]);
   const C = (BK.plans ||= {});
   if (C[mode]?.img && C[mode].key === key) return C[mode].img;
-  const save = { zoom: S.zoom, cx: S.cx, cy: S.cy, sel: S.sel, multi: S.multi, mode: S.prefs.labelMode, cv: S.prefs.labelCultivar, show: S.prefs.showLabels, drag: S.drag, cal: S.cal };
+  const save = { zoom: S.zoom, cx: S.cx, cy: S.cy, sel: S.sel, multi: S.multi, mode: S.prefs.labelMode, qty: S.prefs.labelQty, size: S.prefs.labelSize, cv: S.prefs.labelCultivar, show: S.prefs.showLabels, drag: S.drag, cal: S.cal };
   S.zoom = 1; S.cx = null; S.cy = null; S.sel = null; S.multi = []; S.drag = null; S.cal = null; S.print = { font, img: true };
   if (mode === 'clean') S.prefs.showLabels = false;
+  else if (bk().planLabels === 'numbers') { S.prefs.showLabels = true; S.prefs.labelMode = 'number'; S.prefs.labelQty = false; S.prefs.labelSize = Math.max(num(save.size, 1), 1.6); }
   else { S.prefs.showLabels = true; S.prefs.labelMode = 'common'; S.prefs.labelCultivar = true; }
   let markup; const named = new Set(), coded = new Set();
   try {
@@ -12982,7 +13008,7 @@ async function planImage(mode = 'named') {
       x0 = Math.min(x0, b.x - m); y0 = Math.min(y0, b.y - m); x1 = Math.max(x1, b.x + b.width + m); y1 = Math.max(y1, b.y + b.height + m); }
     vb = [x0, y0, x1 - x0, y1 - y0].map(v => +v.toFixed(4)).join(' ');
   }
-  finally { S.print = null; Object.assign(S, { zoom: save.zoom, cx: save.cx, cy: save.cy, sel: save.sel, multi: save.multi, drag: save.drag, cal: save.cal }); S.prefs.labelMode = save.mode; S.prefs.labelCultivar = save.cv; S.prefs.showLabels = save.show; renderMap(); }
+  finally { S.print = null; Object.assign(S, { zoom: save.zoom, cx: save.cx, cy: save.cy, sel: save.sel, multi: save.multi, drag: save.drag, cal: save.cal }); S.prefs.labelMode = save.mode; S.prefs.labelQty = save.qty; S.prefs.labelSize = save.size; S.prefs.labelCultivar = save.cv; S.prefs.showLabels = save.show; renderMap(); }
   const ref = document.querySelector('.sheetref'), cs = getComputedStyle(ref);
   markup = markup.replace(/var\((--[\w-]+)\)/g, (m, n) => cs.getPropertyValue(n).trim() || '#999');
   const hrefs = [...new Set([...markup.matchAll(/href="([^"]+)"/g)].map(m => m[1]))];
@@ -13031,18 +13057,21 @@ function bookletPages(planImg, forExport) {
     const north = `<div class="na"><svg width="26" height="26" viewBox="-13 -13 26 26"><circle r="12" fill="none" stroke="#1F2B26" stroke-width="1"/><g transform="rotate(${num(g.north, 0)})"><path d="M0,-10 L4.5,6 L0,3 L-4.5,6 Z" fill="#1F2B26"/></g></svg><span>N</span></div>`;
     /* the plan names every plant itself, so the key lists only those without their name on it: a label hidden by hand,
        or a plant with no common name, shown by its code. Past 14 they go in two narrower columns, one line each */
-    const unl = P ? pal.filter(r => !P.named.has(r.id)) : [], two = unl.length > 14, fit = two ? 44 : 14;
+    const numd = b.planLabels === 'numbers', unl = numd ? pal : P ? pal.filter(r => !P.named.has(r.id)) : [], two = unl.length > 14, tiny = numd && unl.length > 44, fit = tiny ? 60 : two ? 44 : 14;
     const unlShown = unl.length > fit ? unl.slice(0, fit - 1) : unl;
     const meta = [['Client', g.client], ['Site', b.site]].filter(([, v]) => v);
     pages.push({ cls: 'bsheet', foot: false, html: `<div class="frame"><div class="bplan">${planImg.named ? `<img data-plan="named" src="${planImg.named}" alt="Planting plan">` : ''}</div>
-      <div class="tb"><div class="key">${unl.length ? `<div class="t">Not labelled on the plan</div>
-      <div class="unl${two ? ' two' : ''}">${unlShown.map(r => `<div class="kr">${plantSwatch(r.p, 11)}${P.coded.has(r.id) ? `<span class="kn">${esc(code(r.p))}</span>` : '<span></span>'}<span class="kt">${presName(r.p)}</span></div>`).join('')}</div>
-      ${unl.length > unlShown.length ? `<div class="t">and ${unl.length - unlShown.length} more in the plant schedule</div>` : ''}` : ''}${exRows.length ? `<div class="kex"><span class="d"></span>Dashed: existing trees and shrubs</div>` : ''}</div>
+      <div class="tb"><div class="key">${unl.length ? `<div class="t">${numd ? 'Plant key' : 'Not labelled on the plan'}</div>
+      <div class="unl${two ? ' two' : ''}${tiny ? ' tiny' : ''}">${unlShown.map(r => `<div class="kr">${plantSwatch(r.p, 11)}${numd ? `<span class="kn">${r.n}</span>` : P?.coded.has(r.id) ? `<span class="kn">${esc(code(r.p))}</span>` : '<span></span>'}<span class="kt">${presName(r.p)}</span></div>`).join('')}</div>
+      ${unl.length > unlShown.length ? `<div class="t">and ${unl.length - unlShown.length} more ${numd ? 'on the next page' : 'in the plant schedule'}</div>` : ''}` : ''}${exRows.length ? `<div class="kex"><span class="d"></span>Dashed: existing trees and shrubs</div>` : ''}</div>
       <div class="tblock"><div class="brand">${logoUrl() ? `<img class="blogo" src="${esc(logoUrl())}" alt="">` : `<div class="mark">${LAYER_ORDER.map(k => `<div style="background:var(--r-${k})"></div>`).join('')}</div><span>${esc(b.designer || '')}</span>`}</div>
       <div class="proj"><span class="k">Project</span><b>${esc(title)}</b>${meta.map(([k, v]) => `<span>${esc(v)}</span>`).join('')}</div>
       <div><span class="k">Drawing</span><span>Planting plan</span><span>${pal.reduce((t, r) => t + r.qty, 0)} new plants, ${pal.length} species</span><span>Plot ${+num(g.width).toFixed(1)} × ${+num(g.depth).toFixed(1)} m</span></div>
       <div class="cells"><div><span class="k">Scale</span><span>${nice ? `About 1:${nice} at A4` : 'See scale bar'}</span></div><div><span class="k">Date</span><span>${esc(b.date || '–')}</span></div><div><span class="k">Sheet</span><span>{{sheet}}</span></div></div>
       <div class="nb">${north}${scaleBar}</div></div></div></div>` });
+    /* a numbered list too long for the sheet carries on over a page of its own, in three columns */
+    if (numd && unl.length > unlShown.length) chunk(unl.slice(unlShown.length), 69).forEach((part, i, all) => pages.push({ html: `${head('Planting plan')}<h3>Plant key, continued${all.length > 1 ? ` <span class="pg">${i + 1} / ${all.length}</span>` : ''}</h3><p class="bsub">Numbered as on the plan</p>
+      <div class="bkey">${part.map(r => `<div class="kr">${plantSwatch(r.p, 11)}<span class="kn">${r.n}</span><span class="kt">${presName(r.p)}</span></div>`).join('')}</div>` }));
   }
   if (b.pages.palette && pal.length) chunk(pal, 12).forEach((part, i, all) => pages.push({ html: `${head('Plant palette')}<h3>Plant palette${all.length > 1 ? ` <span class="pg">${i + 1} / ${all.length}</span>` : ''}</h3><p class="bsub">Numbered to match the plant schedule</p>
       <div class="bgrid">${part.map(r => { const u = photoUrl(r.p), ini = (r.p.botanical || r.p.common || '?').replace(/['"‘’“”()×]/g, '').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join(''); return `<div class="bcard"><div class="ph">${u ? `<img src="${esc(u)}" alt="">` : `<div class="ini">${esc(ini)}</div>${forExport ? '' : `<span class="add"><label style="cursor:pointer"><u>Add photo</u><input type="file" accept="image/*" data-photo-for="${r.id}" hidden></label> · <u data-findphoto="${r.id}">Find photo</u></span>`}`}${u && r.p.photoCredit ? `<div class="cr">${esc(photoCreditText(r.p.photoCredit))}</div>` : ''}<div class="num">${r.n}</div></div><div class="bn" style="--lc:${lc(r.p)}">${r.p.common ? esc(withCultivar(r.p.common, r.p)) : `<i>${esc(withCultivar(latinOf(r.p) || r.p.botanical || '', r.p))}</i>`}</div><div class="cn">${r.p.common && latinOf(r.p) ? `<i class="lat">${esc(latinOf(r.p))}</i> · ` : ''}${esc(ROLES[layerOf(r.p.role)] || '')}</div></div>`; }).join('')}</div>` }));
@@ -13108,6 +13137,7 @@ function renderPresSettings() {
     <label class="field"><span>Date</span><input type="text" data-bk="date" value="${esc(b.date)}"></label>
     <div class="field"><span>Logo</span><div class="row" style="flex-wrap:nowrap;align-items:center">${logoUrl() ? `<img src="${esc(logoUrl())}" alt="Your logo" style="max-width:96px;max-height:40px;object-fit:contain">` : ''}<label class="btn sm" style="cursor:pointer">${logoUrl() ? 'Replace' : 'Add your logo'}<input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml,.svg" data-logo hidden></label>${logoUrl() ? '<button class="btn sm" type="button" data-logodel>Remove</button>' : ''}</div></div>
     <label style="display:flex;flex-direction:column;gap:4px"><span class="lbl">Introduction (cover)</span><textarea rows="3" data-bk="intro" placeholder="A short note about the planting concept">${esc(b.intro)}</textarea></label>
+    <label class="field"><span>Plan labels</span><select data-bk="planLabels" aria-label="How plants are labelled on the presentation plan"><option value="names">Plant names</option><option value="numbers"${b.planLabels === 'numbers' ? ' selected' : ''}>Numbers, with the list beside the plan</option></select></label>
     <fieldset><legend>Pages</legend><div class="pageopts">${pg('cover', 'Cover')}${pg('plan', 'Planting plan')}${pg('palette', 'Plant palette')}${pg('guilds', 'Guilds')}${pg('schedule', 'Plant schedule')}${pg('calendar', 'Interest calendar')}${pg('pricing', 'Pricing')}</div></fieldset>
     <fieldset><legend>Pricing</legend>
       <label class="checks"><input type="checkbox" data-bk="includeSupply"${b.includeSupply ? ' checked' : ''}> Include plant supply from the schedule</label>
@@ -13191,7 +13221,7 @@ async function planVectorMarkup(o) {
   S.zoom = 1; S.cx = null; S.cy = null; S.sel = null; S.multi = []; S.drag = null; S.cal = null; S.print = { vector: true, fs: o.fs, pad: o.pad, sheet: o.sheet, noEdge: o.noEdge, font };
   if (o.numbered) { S.prefs.labelMode = 'number'; S.prefs.labelQty = false; S.prefs.labelSize = Math.max(num(save.size, 1), 1.5); }
   if (o.mode === 'clean') S.prefs.showLabels = false;   // the presentation's two plans, as planImage draws them
-  if (o.mode === 'named') { S.prefs.showLabels = true; S.prefs.labelMode = 'common'; S.prefs.labelCultivar = true; }
+  if (o.mode === 'named') { S.prefs.showLabels = true; if (bk().planLabels === 'numbers') { S.prefs.labelMode = 'number'; S.prefs.labelQty = false; } else { S.prefs.labelMode = 'common'; S.prefs.labelCultivar = true; } }
   let markup, vb;
   try { renderMap(); markup = svg.innerHTML; vb = svg.getAttribute('viewBox').split(' ').map(Number); }
   finally { S.print = null; Object.assign(S, { zoom: save.zoom, cx: save.cx, cy: save.cy, sel: save.sel, multi: save.multi, drag: save.drag, cal: save.cal }); S.prefs.labelMode = save.mode; S.prefs.labelQty = save.qty; S.prefs.labelSize = save.size; S.prefs.labelCultivar = save.cv; S.prefs.showLabels = save.show; renderMap(); }
@@ -13740,15 +13770,23 @@ function renderLayers() {
   $('layerBtn').textContent = `Layers: ${all ? 'all' : n === 0 ? 'none' : n === 7 ? 'all, no existing' : n + ' of 7'} ▾`;
   $('layerBtn').classList.toggle('on', !all);
   if ($('layerMenu').hidden) return;
+  $('keyToggle').checked = !!S.g?.planKey;
   const cnt = layerCounts();
   const row = (k, l, sw, on) => `<label class="lrow"><input type="checkbox" data-layer="${k}"${on ? ' checked' : ''}><span class="sw round" style="${sw}"></span><span>${l}</span><span class="n">${cnt[k] || ''}</span></label>`;
   $('layerList').innerHTML = Object.entries(ROLES).map(([k, l]) => row(k, l, `background:var(--r-${k});border-color:var(--r-${k})`, S.layers.has(k))).join('')
     + `<div style="border-top:1px solid var(--line);margin:4px 0"></div>` + row('existing', 'Existing plants', 'background:none;border:1.5px dashed var(--exist)', S.showExisting);
 }
+/* a new key goes just below the plot, to the right of the scale bar; it can then be dragged anywhere */
+function togglePlanKey(on) {
+  const before = JSON.stringify(S.g), W = num(S.g.width, 10), D = num(S.g.depth, 8), M = Math.max(W, D);
+  if (on) S.g.planKey = { x: r2(W * 0.45), y: r2(D + M * 0.05) }; else delete S.g.planKey;
+  pushHistory(before); saveGarden(); renderMap();
+}
 function saveLayers() { store.set('gpm.layers', JSON.stringify({ on: [...S.layers], existing: S.showExisting })); }
 (() => { try { const v = JSON.parse(store.get('gpm.layers') || 'null'); S.layers = new Set(v?.on || Object.keys(ROLES)); S.showExisting = v?.existing ?? true; } catch { S.layers = new Set(Object.keys(ROLES)); } })();
 $('layerBtn').addEventListener('click', e => { e.stopPropagation(); const open = $('layerMenu').hidden; $('layerMenu').hidden = !open; $('layerBtn').setAttribute('aria-expanded', String(open)); renderLayers(); });
 $('layerMenu').addEventListener('change', e => {
+  if (e.target.id === 'keyToggle') { if (S.g) togglePlanKey(e.target.checked); return; }
   const k = e.target.dataset.layer; if (!k) return;
   if (k === 'existing') S.showExisting = e.target.checked; else if (e.target.checked) S.layers.add(k); else S.layers.delete(k);
   afterLayerChange();
@@ -13898,7 +13936,7 @@ function normGarden(id, d) {
     underlay: d.underlay && d.underlay.natW ? d.underlay : null,
     areas: Array.isArray(d.areas) ? d.areas.filter(a => a && a.kind === 'drift' && Array.isArray(a.pts) && a.pts.length >= 3 && a.pts.every(okPt)) : [],
     plantings: Array.isArray(d.plantings) ? d.plantings.filter(x => x && typeof x.plantId === 'string' && Number.isFinite(x.x) && Number.isFinite(x.y)) : [], updatedAt: d.updatedAt || 0, example: !!d.example,
-    booklet: d.booklet && typeof d.booklet === 'object' ? d.booklet : undefined, colors: d.colors && typeof d.colors === 'object' ? d.colors : undefined, sheet: d.sheet && typeof d.sheet === 'object' ? d.sheet : undefined,
+    booklet: d.booklet && typeof d.booklet === 'object' ? d.booklet : undefined, colors: d.colors && typeof d.colors === 'object' ? d.colors : undefined, sheet: d.sheet && typeof d.sheet === 'object' ? d.sheet : undefined, planKey: d.planKey && Number.isFinite(d.planKey.x) && Number.isFinite(d.planKey.y) ? { x: d.planKey.x, y: d.planKey.y } : undefined,
     lat: Number.isFinite(d.lat) ? d.lat : undefined, lon: Number.isFinite(d.lon) ? d.lon : undefined,
     blocks: Array.isArray(d.blocks) ? d.blocks.filter(b => b && Array.isArray(b.pts) && b.pts.length >= 2) : undefined,
     beds: Array.isArray(d.beds) ? d.beds.filter(b => b && Array.isArray(b.pts) && b.pts.length >= 3) : undefined,
@@ -14816,7 +14854,7 @@ function cleanGarden(d) {
     g.underlay = { assetId: safeId(u.assetId), kind: str(u.kind, 20), name: str(u.name, 200), natW: +u.natW, natH: +u.natH, mPerPx: numOrNull(u.mPerPx) > 0 ? +u.mPerPx : 0.01, opacity: clamp(numOrNull(u.opacity) ?? 0.6, 0.1, 1), calibrated: !!u.calibrated, ...(numOrNull(u.ox) ? { ox: +u.ox } : {}), ...(numOrNull(u.oy) ? { oy: +u.oy } : {}) };
   const b = d.booklet;
   if (b && typeof b === 'object') g.booklet = { subtitle: str(b.subtitle, 200), designer: str(b.designer, 200), site: str(b.site, 300), date: str(b.date, 80), intro: str(b.intro, 2000), notes: str(b.notes, 4000),
-    numberPlan: !!b.numberPlan, includeSupply: !!b.includeSupply, vat: clamp(numOrNull(b.vat) ?? 0, 0, 50),
+    numberPlan: !!b.numberPlan, planLabels: b.planLabels === 'numbers' ? 'numbers' : 'names', includeSupply: !!b.includeSupply, vat: clamp(numOrNull(b.vat) ?? 0, 0, 50),
     pages: Object.fromEntries(Object.keys(BK_DEFAULT().pages).map(k => [k, b.pages?.[k] !== false])),
     lines: (Array.isArray(b.lines) ? b.lines : []).slice(0, 40).map(l => ({ label: str(l?.label, 200), amount: numOrNull(l?.amount) ?? 0 })) };
   const lat = numOrNull(d.lat), lon = numOrNull(d.lon);
@@ -14833,6 +14871,7 @@ function cleanGarden(d) {
     const rows = d.rows.slice(0, 500).map(r => ({ id: safeId(r?.id), a: pt(r?.a), b: pt(r?.b), c: pt(r?.c), gap: clamp(numOrNull(r?.gap) ?? 0.3, 0.05, 20) })).filter(r => r.id && r.a && r.b && r.c); if (rows.length) g.rows = rows; }
   if (Array.isArray(d.palette)) g.palette = [...new Set(d.palette.map(safeId).filter(Boolean))].slice(0, 2000);
   if (typeof d.oudolf === 'boolean') g.oudolf = d.oudolf;
+  if (d.planKey && typeof d.planKey === 'object') g.planKey = { x: xy(d.planKey.x), y: xy(d.planKey.y) };
   /* labels moved or hidden by hand: where each species' label sits, in plan metres, and which are hidden */
   if (d.labelAt && typeof d.labelAt === 'object') { const o = {}; for (const [k, v] of Object.entries(d.labelAt)) if (safeId(k) && numOrNull(v?.x) != null && numOrNull(v?.y) != null) o[k] = { x: xy(v.x), y: xy(v.y) }; if (Object.keys(o).length) g.labelAt = o; }
   if (d.labelJoin && typeof d.labelJoin === 'object') { const o = {}; for (const [k, v] of Object.entries(d.labelJoin)) if (typeof v === 'string' && /^[sp]/.test(k) && /^[sp]/.test(v) && safeId(k.slice(1)) && safeId(v.slice(1))) o[k] = v; if (Object.keys(o).length) g.labelJoin = o; }

@@ -99,6 +99,45 @@ test('plan drawing: outlines in a deeper shade of the plant, grid strength, cult
   ok(/—/.test(sched) && /not priced/.test(sched), 'unpriced plants show a dash and are counted as not priced');
 });
 
+test('plant key on the plan: turned on from the Layers menu, lists each species with its code and cultivar, drags, stays', async open => {
+  const app = await open(sample()), p = app.page;
+  await p.click('#layerBtn'); await p.check('#keyToggle'); await p.waitForTimeout(150);
+  const key = '#map [data-kind=pkey]';
+  ok(await p.$(key), 'the key is drawn');
+  const t = await p.$eval(key, g => [...g.querySelectorAll('text')].map(x => x.textContent));
+  ok(t.includes('Lav ang H') && t.includes('Lavender ‘Hidcote’') && t.includes('Rose ‘Olivia Rose Austin’'), 'codes and names with cultivars, got ' + JSON.stringify(t));
+  await p.keyboard.press('Escape');
+  const b = await p.$eval(key + ' rect', r => { const q = r.getBoundingClientRect(); return { x: q.x + 20, y: q.y + 10 }; });
+  await p.waitForTimeout(900); const at0 = (await app.store('gardens/g1')).planKey;
+  await p.mouse.move(b.x, b.y); await p.mouse.down(); await p.mouse.move(b.x + 60, b.y - 40, { steps: 5 }); await p.mouse.up(); await p.waitForTimeout(900);
+  const at1 = (await app.store('gardens/g1')).planKey;
+  ok(at1.x > at0.x && at1.y < at0.y, 'dragged and saved, got ' + JSON.stringify([at0, at1]));
+  const seed = sample(); seed['gardens/g1'].planKey = at1;
+  const app2 = await open(seed);
+  ok(await app2.page.$(key), 'a saved key is drawn when the garden opens');
+});
+
+test('presentation numbered plan: the full numbered list beside the plan, carried on to a page of its own when long', async open => {
+  const seed = sample(); seed['gardens/g1'].booklet = { planLabels: 'numbers' };
+  const app = await open(seed, { hash: '#presentation' }), p = app.page;
+  await p.waitForSelector('.bsheet .kr');
+  const kn = await p.$$eval('.bsheet .kr .kn', ns => ns.map(n => n.textContent));
+  eq(kn, ['1', '2', '3', '4', '5', '6'], 'every species numbered on the plan page');
+  eq(await p.textContent('.bsheet .key .t'), 'Plant key', 'headed as the key');
+  eq(await p.inputValue('[data-bk=planLabels]'), 'numbers', 'the setting shows');
+  // a long list
+  const big = sample(); big['gardens/g1'].booklet = { planLabels: 'numbers' };
+  for (let i = 0; i < 70; i++) { big['plants/q' + i] = { common: 'Plant ' + i, botanical: 'Genus sp' + i, role: 'herbaceous', spread: 0.4, height: 0.4 }; big['gardens/g1'].palette.push('q' + i); big['gardens/g1'].plantings.push({ id: 'z' + i, plantId: 'q' + i, x: 0.5 + (i % 10), y: 6 + Math.floor(i / 10) * 0.3, qty: 1 }); }
+  const app2 = await open(big, { hash: '#presentation' }), p2 = app2.page;
+  await p2.waitForSelector('.bkey .kr');
+  const onSheet = await p2.locator('.bsheet .kr').count(), more = await p2.locator('.bkey .kr').count();
+  eq(onSheet + more, 76, 'all 76 species listed between the sheet and the page after');
+  ok(await p2.$('.bsheet .unl.tiny'), 'the sheet list is set smaller to fit');
+  // names back on: the key lists only the unlabelled ones again
+  await p.selectOption('[data-bk=planLabels]', 'names'); await p.waitForTimeout(1200);
+  ok(!(await p.$('.bsheet .kr .kn')) || (await p.textContent('.bsheet .key')).includes('Not labelled'), 'names mode keeps the short key');
+});
+
 test('changes are saved at once when the tab is hidden', async open => {
   const app = await open(sample());
   await app.clickPlan(8, 1.4); await app.page.keyboard.press('Delete');
