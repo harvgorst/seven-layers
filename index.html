@@ -142,6 +142,8 @@ html[data-skin=xp] .libchips button { border-radius: 0; }
 .ex.crop { color: #8A5A1E; }
 .ex { font-family: var(--f-body); font-size: 9.5px; font-style: normal; font-weight: 400; text-transform: uppercase; letter-spacing: 0.08em; color: var(--warn); border: 1px solid currentColor; border-radius: 4px; padding: 0 4px; margin-left: 5px; vertical-align: 2px; }
 
+.aerban { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); width: min(560px, calc(100% - 24px)); z-index: 3; display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 8px; box-shadow: 0 4px 14px rgba(0,0,0,.12); font-size: 13px; line-height: 1.4; }
+.aerban[hidden] { display: none; }
 .mapwrap { position: relative; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
 /* the plan is a light drawing sheet in every theme, so labels stay black */
 .mapwrap, .sheetref { color-scheme: light; color: #2F2B25;
@@ -863,6 +865,7 @@ html[data-skin=root] ::selection { background: var(--accent); color: var(--accen
 
   <div class="work">
     <section class="mapwrap" aria-label="Garden plan">
+      <div class="aerban" id="aerBan" role="status" hidden></div>
       <svg id="map" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Scaled garden plan"></svg>
       <div class="sunbar" id="sunBar" hidden aria-label="Sun study"></div>
       <div class="overlay" id="overlay" hidden></div>
@@ -10318,6 +10321,24 @@ function aerialLayer(W, D, pad, px, pr) {
 }
 
 
+/* a garden placed on the map whose photo can't be shown: the key isn't on this computer (a restored backup, another
+   browser) or the tiles didn't load. The plan still draws the plot; this says why the photo is missing and how to fix it. */
+function renderAerBanner() {
+  const el = $('aerBan'); if (!el) return;
+  const why = !S.g?.aerial || S.aerHidden ? '' : !S.prefs.esriKey ? 'key' : S.aerFail ? 'fail' : '';
+  el.hidden = !why; if (el.dataset.why === why) return; el.dataset.why = why;
+  el.innerHTML = why === 'key' ? `<span><b>Aerial photo needs your Esri key.</b> This garden is placed on the map, but the key stays on the computer it was added on, so a backup or another browser doesn’t bring it. Paste it here, or add it in Preferences → Aerial photos.</span>
+      <form class="row" data-aer-key style="flex-wrap:nowrap;gap:6px"><input type="password" id="aerKeyIn" placeholder="Paste your Esri API key" autocomplete="off" spellcheck="false" aria-label="Esri API key" style="flex:1;min-width:0"><button class="btn sm primary" type="submit">Show the photo</button><button class="btn sm quiet" type="button" data-aer-hide>Hide for now</button></form>`
+    : why === 'fail' ? `<span><b>The aerial photo couldn’t load.</b> Check the internet connection, or that your Esri key in Preferences → Aerial photos is still valid.</span>
+      <div class="row" style="gap:6px"><button class="btn sm" type="button" data-aer-retry>Try again</button><button class="btn sm quiet" type="button" data-aer-hide>Hide for now</button></div>` : '';
+}
+$('aerBan').addEventListener('submit', e => { e.preventDefault(); const k = $('aerKeyIn')?.value.trim(); if (!k) return; S.aerFail = false; setPref('esriKey', k); renderTools(); });
+$('aerBan').addEventListener('click', e => {
+  if (e.target.closest('[data-aer-hide]')) { S.aerHidden = true; renderTools(); renderMap(); }
+  else if (e.target.closest('[data-aer-retry]')) { S.aerFail = false; AERZ.clear(); renderTools(); renderMap(); }
+});
+$('map').addEventListener('error', e => { if (e.target.classList?.contains('aert') && !S.aerFail && !S.print) { S.aerFail = true; renderAerBanner(); } }, true);
+
 /* the map window: find the garden, then frame it; the white frame is the plan at its real size */
 const MP = { map: null, W: 10, D: 8 };
 async function loadLeaflet() {
@@ -11530,7 +11551,7 @@ function renderTools() {
   $('ulScale').setAttribute('aria-pressed', S.tool === 'scale');
   $('cropTool').setAttribute('aria-pressed', S.tool === 'crop'); $('cropTool').disabled = $('cropTrim').disabled = !S.g;
   $('ulToggle').textContent = S.ulHidden ? 'Show plan' : 'Hide plan';
-  { const a = S.g?.aerial; $('aerPick').disabled = !S.g; $('aerPick').textContent = a ? 'Move on the map…' : 'Aerial photo from map…'; for (const id of ['aerOpacity', 'aerToggle', 'aerRemove']) $(id).disabled = !a; $('aerToggle').textContent = S.aerHidden ? 'Show aerial photo' : 'Hide aerial photo'; if (a && document.activeElement !== $('aerOpacity')) $('aerOpacity').value = Math.round(num(a.opacity, 0.9) * 100); }
+  { const a = S.g?.aerial; $('aerPick').disabled = !S.g; $('aerPick').textContent = a ? 'Move on the map…' : 'Aerial photo from map…'; for (const id of ['aerOpacity', 'aerToggle', 'aerRemove']) $(id).disabled = !a; $('aerToggle').textContent = S.aerHidden ? 'Show aerial photo' : 'Hide aerial photo'; if (a && document.activeElement !== $('aerOpacity')) $('aerOpacity').value = Math.round(num(a.opacity, 0.9) * 100); renderAerBanner(); }
   if (u && document.activeElement !== $('ulOpacity')) $('ulOpacity').value = Math.round(num(u.opacity, 0.6) * 100);
 }
 /* library filters: any mix of layers, and "In this garden"; remembered on this computer */
@@ -12050,8 +12071,9 @@ function renderPrefs() {
       <fieldset class="pref"><legend>Backup</legend>
         <p class="note" style="margin:0">A backup is one file holding gardens, their site plans, the species they use and their photos. Keep a copy somewhere safe. Supplier availability lists aren’t included; import those again from the supplier’s file.</p>
         <div class="row"><button class="btn sm" type="button" data-act="bkpGarden"${S.g ? '' : ' disabled'}>Download this garden</button><button class="btn sm" type="button" data-act="bkpLibrary">Download plant library</button><button class="btn sm" type="button" data-act="bkpAll">Download everything</button></div>
-        <div class="row"><label class="btn sm" style="cursor:pointer">Restore from a backup file…<input type="file" accept=".json,application/json" data-restore hidden></label></div>
-        <p class="note" id="bkpMsg" style="margin:0${BKP.err ? ';color:var(--crit)' : ''}" aria-live="polite">${esc(BKP.msg || 'Restoring adds what’s in the file. Nothing you already have is replaced.')}</p>
+        <div class="row"><label class="btn sm" style="cursor:pointer">Restore from a backup file…<input type="file" accept=".json,application/json" data-restore hidden></label>
+          <label class="row" style="gap:6px"><span class="note">A garden already here:</span><select id="bkpSame" aria-label="When the backup holds a garden that is already here"><option value="replace">Replace it with the backup</option><option value="both"${BKP.same === 'both' ? ' selected' : ''}>Keep both</option></select></label></div>
+        <p class="note" id="bkpMsg" style="margin:0${BKP.err ? ';color:var(--crit)' : ''}" aria-live="polite">${esc(BKP.msg || 'Restoring adds what’s in the file. A species you already have is updated only when the backup’s copy is newer. Undo takes a restore back.')}</p>
       </fieldset>
       <fieldset class="pref"><legend>Plant schedule</legend>
         <label class="field"><span>Currency</span>${sel('pf-cur', 'currency', [['£', '£ Pound'], ['€', '€ Euro'], ['$', '$ Dollar']])}</label>
@@ -12068,7 +12090,7 @@ function savePrefs() {
 function setPref(k, v) {
   S.prefs[k] = v; savePrefs();
   if (k === 'theme') { applyTheme(v); return; }
-  if (k === 'esriKey') { if (S.loaded) renderMap(); return; }
+  if (k === 'esriKey') { S.aerFail = false; if (S.loaded) { renderMap(); renderTools(); } return; }
   if (k === 'pgridSpace') { if (S.loaded) { renderLibrary(); renderLayers(); renderMap(); } return; }
   if (k === 'oudolf') { if (S.loaded) renderAll(); const c = $('pf-oudolf'); if (c) c.checked = !!v; return; }   // only the drawing and counts change; no plant is moved
   if (k === 'labelSize') { const o = $('pf-size-v'); if (o) o.textContent = Math.round(v * 100) + '%'; }
@@ -12963,6 +12985,7 @@ document.body.addEventListener('change', async e => {
     try { await setLogo(f); $('presMsg').textContent = 'Logo added. It appears on the cover and the plan sheet of every garden.'; } catch (err) { $('presMsg').textContent = 'Couldn’t add the logo: ' + (err?.message || ''); }
     const keep = $('presMsg').textContent; renderPresSettings(); $('presMsg').textContent = keep; renderPages();
   }
+  if (t.id === 'bkpSame') { BKP.same = t.value === 'both' ? 'both' : 'replace'; return; }
   if (t.dataset.restore !== undefined && t.files?.[0]) { const f = t.files[0]; t.value = ''; restoreBackup(f); }
   if (t.dataset.photoFor && t.files?.[0]) {
     const f = t.files[0], id = t.dataset.photoFor; t.value = '';
@@ -13723,7 +13746,7 @@ app.addEventListener('click', async e => {
     if (num(p.height) < 0 || num(p.potSpread) < 0 || num(p.spread) < 0) { $('plantErr').textContent = 'Heights and spreads can’t be less than 0.'; return; }
     if (num(p.height) > 120 || num(p.spread) > 60) { $('plantErr').textContent = 'That height or spread looks too big: sizes are in metres.'; return; }
     if (!(num(p.spread) > 0)) { $('plantErr').textContent = 'Mature spread must be more than 0 m.'; return; }
-    const body = { ...p }; delete body._new; delete body.id; delete body.example; delete body._toGarden; delete body._touched; delete body._pfafGot;
+    const body = { ...p }; delete body._new; delete body.id; delete body.example; delete body._toGarden; delete body._touched; delete body._pfafGot; body.updatedAt = Date.now();
     const orig = plantById(p.id);
     if (p.existing && !p._new && orig && !orig.existing && S.g && getPage() !== 'database') {
       /* ticking On site makes this garden its own copy: the database species, and every other garden using it, stay as they were */
@@ -14417,7 +14440,7 @@ async function saveBatch(ps, change) {
   for (const p of ps) {
     const next = JSON.parse(JSON.stringify(p)), note = change(next);
     if (note === false || JSON.stringify(next) === JSON.stringify(p)) continue;
-    const body = { ...next }; delete body.id;
+    const body = { ...next, updatedAt: Date.now() }; delete body.id;
     try { if (S.online) await S.db.doc('plants/' + p.id).set(body); changes.push({ id: p.id, before: { ...p }, after: { id: p.id, ...body } }); upsertPlant({ id: p.id, ...body }); }
     catch { failed++; }
   }
@@ -14825,6 +14848,7 @@ function cleanPlant(d) {
   if (d.crop !== true && INTEREST[d.interestKind]) p.interestKind = d.interestKind;
   if (d.example) p.example = true;
   if (d.pfaf === true) p.pfaf = true;
+  if (numOrNull(d.updatedAt) > 0) p.updatedAt = +d.updatedAt;
   return p;
 }
 function cleanInterest(list) { return (Array.isArray(list) ? list : []).slice(0, 8).map(x => (x && INTEREST[x.kind] && monthOrNull(x.from) ? { kind: x.kind, from: monthOrNull(x.from), to: monthOrNull(x.to) || monthOrNull(x.from), color: hexOrNull(x.color) || INTEREST[x.kind][3] } : null)).filter(Boolean); }
@@ -14847,6 +14871,8 @@ function cleanGarden(d) {
   for (const a of Array.isArray(d.areas) ? d.areas : []) {
     const pid = safeId(a?.plantId); if (!pid || a.kind !== 'drift' || !Array.isArray(a.pts) || a.pts.length < 3) continue;
     const ar = { id: safeId(a.id) || uid(), kind: 'drift', plantId: pid, pts: a.pts.slice(0, 200).map(q => [xy(q?.[0]), xy(q?.[1])]), smooth: !!a.smooth, density: clamp(numOrNull(a.density) ?? 1, 0.1, 100) };
+    for (const k of ['lx', 'ly']) { const n = numOrNull(a[k]); if (n != null) ar[k] = clamp(n, -500, 500); }
+    if (a.lhide === true) ar.lhide = true;
     if (areaOf(ar) >= 0.01) g.areas.push(ar);   /* an area with no size would still count a plant */
   }
   const u = d.underlay;
@@ -14935,21 +14961,25 @@ async function restoreBackup(file) {
     };
     const plants = (Array.isArray(data.plants) ? data.plants : []).map(cleanPlant).filter(Boolean);
     const gardens = (Array.isArray(data.gardens) ? data.gardens : []).map(cleanGarden).filter(Boolean);
-    let addedP = 0, keptP = 0, addedG = 0, first = null; const changes = [], restoredG = [];
+    let addedP = 0, keptP = 0, newerP = 0, addedG = 0, replacedG = 0, first = null; const changes = [], restoredG = [], replace = (BKP.same || 'replace') === 'replace';
     for (const p of plants) {
-      if (plantById(p.id)) { keptP++; continue; }
-      setBackupMsg(`Restoring species (${addedP + 1})…`);
+      const local = plantById(p.id);
+      if (local && !((p.updatedAt || 0) > (local.updatedAt || 0))) { keptP++; continue; }   /* the copy here is as new or newer */
+      setBackupMsg(`Restoring species (${addedP + newerP + 1})…`);
       if (p.photoId) { p.photoId = await asset(p.photoId); if (!p.photoId) delete p.photoId; }
       const body = { ...p }; delete body.id;
-      await S.db.doc('plants/' + p.id).set(body); upsertPlant(p); changes.push({ id: p.id, before: null, after: { ...p } }); addedP++;
+      await S.db.doc('plants/' + p.id).set(body); upsertPlant(p); changes.push({ id: p.id, before: local ? JSON.parse(JSON.stringify(local)) : null, after: { ...p } }); local ? newerP++ : addedP++;
     }
     for (const g of gardens) {
       setBackupMsg(`Restoring ${g.name}…`);
-      if (S.gardens.some(x => x.id === g.id)) { g.id = uid(); g.name += ' (restored)'; }
+      const old = S.gardens.find(x => x.id === g.id);
+      if (old && !replace) { g.id = uid(); g.name += ' (restored)'; }
       if (g.underlay) { g.underlay.assetId = await asset(g.underlay.assetId); if (!g.underlay.assetId) g.underlay = null; }
+      const before = old && replace ? JSON.parse(JSON.stringify(S.g?.id === g.id ? S.g : old)) : null;
+      if (before && S.g?.id === g.id) { clearTimeout(saveTimer); saveTimer = null; unsaved.delete(g.id); first = g.id; }   /* the open garden is being replaced: drop its pending save */
       const body = { ...g }; delete body.id;
-      await S.db.doc('gardens/' + g.id).set(body); restoredG.push({ id: g.id, before: null, after: { id: g.id, ...body } });
-      S.gardens = [...S.gardens.filter(x => x.id !== g.id), normGarden(g.id, body)].sort((a, b) => a.name.localeCompare(b.name)); addedG++; first = first || g.id;
+      await S.db.doc('gardens/' + g.id).set(body); restoredG.push({ id: g.id, before, after: { id: g.id, ...body } });
+      S.gardens = [...S.gardens.filter(x => x.id !== g.id), normGarden(g.id, body)].sort((a, b) => a.name.localeCompare(b.name)); before ? replacedG++ : addedG++; first = first || g.id;
     }
     if (data.kind === 'all' && data.prefs && typeof data.prefs === 'object' && !S.prefsExist) {
       const p = data.prefs, rc = {}; for (const k of Object.keys(ROLE_DEFAULTS)) if (hexOrNull(p.roleColors?.[k])) rc[k] = p.roleColors[k];
@@ -14963,8 +14993,8 @@ async function restoreBackup(file) {
     if (first) openGarden(first);
     if (changes.length || restoredG.length) pushHistory({ plants: changes, gardens: restoredG });   /* Undo takes the restored gardens and species away again */
     renderAll(); if (getPage() === 'preferences') renderPrefs();
-    const bits = [addedG && plural(addedG, 'garden'), addedP && addedP + ' species'].filter(Boolean).join(' and ');
-    setBackupMsg(`${bits ? 'Restored ' + bits + '.' : 'Nothing new to restore.'}${keptP ? ` ${keptP} species were already in your library and were left as they are.` : ''}${lost ? ` ${plural(lost, 'picture')} or site plan${lost === 1 ? '' : 's'} couldn’t be restored.` : ''}`);
+    const bits = [addedG && plural(addedG, 'garden'), replacedG && plural(replacedG, 'garden') + ' replaced by the backup', addedP && addedP + ' species', newerP && newerP + ' species updated to the backup’s newer copy'].filter(Boolean).join(', ');
+    setBackupMsg(`${bits ? 'Restored ' + bits + '.' : 'Nothing new to restore.'}${keptP ? ` ${keptP} species were already in your library, as new or newer, and were left as they are.` : ''}${lost ? ` ${plural(lost, 'picture')} or site plan${lost === 1 ? '' : 's'} couldn’t be restored.` : ''}`);
   } catch (e) { setBackupMsg('Couldn’t restore: ' + (e?.message || 'try again'), true); }
   finally { BKP.busy = false; }
 }

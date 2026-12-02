@@ -191,6 +191,37 @@ test('backup: a tampered file cannot inject markup', async open => {
   eq(await app.page.evaluate(() => window.__pwned || document.querySelectorAll('img[src="x"]').length), 0, 'no injected element');
 });
 
+test('restore: a missing Esri key is explained on the plan; a garden already here is replaced or kept beside; newer species win; drift labels kept', async open => {
+  const seed = sample();
+  seed['gardens/g1'].aerial = { lat: 51.5, lon: -0.12, opacity: 0.9 };
+  seed['gardens/g1'].areas.push({ id: 'd1', kind: 'drift', plantId: 'p3', pts: [[1, 6], [2.5, 6], [2.5, 7.5], [1, 7.5]], density: 2, lx: 0.6, ly: -0.4, lhide: true });
+  const app = await open(seed), p = app.page;
+  ok(await p.isVisible('#aerBan'), 'a banner shows when the garden has an aerial position but this browser has no key');
+  ok(/needs your Esri key/.test(await p.textContent('#aerBan')) && await p.$('#aerKeyIn'), 'it says why, with a place for the key');
+  ok(await p.$('#map circle'), 'the plan is still drawn');
+  await p.click('#aerBan [data-aer-hide]'); ok(!(await p.isVisible('#aerBan')), 'hide for now');
+  await app.go('preferences');
+  await p.click('[data-act=bkpGarden]'); await p.waitForFunction(() => window.__mock.saved.length === 1);
+  const file = JSON.parse((await app.savedBytes(0)).toString('utf8'));
+  ok(file.gardens[0].areas[0].lx === 0.6 && file.gardens[0].areas[0].lhide === true, 'drift label place in the backup');
+  file.gardens[0].plantings = file.gardens[0].plantings.slice(0, 3);
+  const p0 = file.plants.find(x => x.id === 'p0'), p1 = file.plants.find(x => x.id === 'p1');
+  p0.common = 'Newer name'; p0.updatedAt = Date.now() + 1e6; p1.common = 'Older name';
+  const up = async () => { await p.setInputFiles('[data-restore]', { name: 'b.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(file)) });
+    await p.waitForFunction(() => /Restored|Nothing new/.test(document.getElementById('bkpMsg')?.textContent || ''), null, { timeout: 5000 }); await p.waitForTimeout(300); };
+  await up();
+  const g = await app.store('gardens/g1');
+  eq(g.plantings.length, 3, 'the garden here is replaced by the backup');
+  eq(await p.evaluate(() => [...document.querySelectorAll('#gardenSel option')].filter(o => /Elm Road/.test(o.textContent)).length), 1, 'no second copy');
+  ok(g.areas[0].lx === 0.6 && g.areas[0].ly === -0.4 && g.areas[0].lhide === true, 'drift label moves and hides survive');
+  eq([(await app.store('plants/p0')).common, (await app.store('plants/p1')).common !== 'Older name'], ['Newer name', true], 'the newer species copy wins, the older one does not');
+  await p.selectOption('#bkpSame', 'both'); await p.evaluate(() => { document.getElementById('bkpMsg').textContent = ''; });
+  await up();
+  eq(await p.evaluate(() => [...document.querySelectorAll('#gardenSel option')].filter(o => /Elm Road/.test(o.textContent)).length), 2, 'keep both adds a restored copy');
+  await app.go('plan');
+  if (await p.isVisible('#aerBan')) { await p.fill('#aerKeyIn', 'test-key'); await p.click('#aerBan [type=submit]'); await p.waitForTimeout(200); ok(!/needs your Esri key/.test(await p.textContent('#aerBan')), 'the key from the banner is used'); }
+});
+
 test('duplicate, copy and paste, and arrow-key nudging', async open => {
   const app = await open(sample());
   const n = () => app.page.locator('#map [data-kind=planting]').count();
