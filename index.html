@@ -387,16 +387,20 @@ fieldset.pref { border: 1px solid var(--line); border-radius: 12px; padding: 14p
 .pgrid small { display: block; padding: 0 7px 7px; font-size: 10.5px; line-height: 1.3; color: var(--muted); }
 .mapview { position: relative; height: min(60vh, 560px); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: #3B4A3A; }
 .mapview .lf { position: absolute; inset: 0; }
-.mapframe { position: absolute; left: 50%; top: 50%; z-index: 500; pointer-events: none; border: 2px solid #FFF; box-shadow: 0 0 0 1px rgba(0,0,0,0.55), 0 0 0 9999px rgba(20, 18, 15, 0.28); transform-origin: 50% 50%; }
-.mapframe i[data-mh] { position: absolute; width: 12px; height: 12px; margin: -7px 0 0 -7px; background: #FFF; border: 1px solid rgba(0,0,0,0.6); border-radius: 2px; pointer-events: auto; touch-action: none; }
-.mapframe i[data-mh=n] { left: 50%; top: 0; cursor: ns-resize; } .mapframe i[data-mh=s] { left: 50%; top: 100%; cursor: ns-resize; }
-.mapframe i[data-mh=e] { left: 100%; top: 50%; cursor: ew-resize; } .mapframe i[data-mh=w] { left: 0; top: 50%; cursor: ew-resize; }
-.mapframe i[data-mh=ne] { left: 100%; top: 0; cursor: nesw-resize; } .mapframe i[data-mh=sw] { left: 0; top: 100%; cursor: nesw-resize; }
-.mapframe i[data-mh=nw] { left: 0; top: 0; cursor: nwse-resize; } .mapframe i[data-mh=se] { left: 100%; top: 100%; cursor: nwse-resize; }
-.mapframe.tiny { border-color: transparent; box-shadow: none; }
-.mapframe.tiny i[data-mh] { display: none; }
-.mapframe.tiny::after { content: ''; position: absolute; left: 50%; top: 50%; width: 14px; height: 14px; margin: -9px 0 0 -9px; border-radius: 50%; background: var(--accent); border: 2px solid #FFF; box-shadow: 0 0 0 1px rgba(0,0,0,0.5); }
-.mapframe span { position: absolute; left: 0; top: -22px; font-size: 12px; color: #FFF; text-shadow: 0 1px 2px rgba(0,0,0,0.8); white-space: nowrap; }
+.mapview.drawing, .mapview.drawing .leaflet-container { cursor: crosshair; }
+.mpbox { position: absolute; inset: 0; z-index: 500; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+.mpbox .dim { fill: rgba(20, 18, 15, 0.32); fill-rule: evenodd; }
+.mpbox .edge { fill: transparent; stroke: #FFF; stroke-width: 2; pointer-events: all; cursor: move; touch-action: none; }
+.mpbox .edge-u { fill: none; stroke: rgba(0,0,0,0.55); stroke-width: 4; }
+.mpbox .hd { fill: #FFF; stroke: rgba(0,0,0,0.6); stroke-width: 1; pointer-events: all; touch-action: none; }
+.mpbox .stalk { stroke: #FFF; stroke-width: 1.5; }
+.mpbox .knob { fill: #FFF; stroke: rgba(0,0,0,0.6); stroke-width: 1; pointer-events: all; cursor: grab; touch-action: none; }
+.mpbox .pin { fill: var(--accent); stroke: #FFF; stroke-width: 2; pointer-events: all; cursor: move; }
+.mpbox text { pointer-events: none; fill: #FFF; font-size: 12px; paint-order: stroke; stroke: rgba(0,0,0,0.7); stroke-width: 3px; stroke-linejoin: round; }
+.mp-tools { position: absolute; top: 10px; right: 10px; z-index: 600; display: flex; gap: 0; border-radius: 6px; overflow: hidden; box-shadow: 0 1px 4px rgba(0,0,0,0.35); }
+.mp-tools button { border: 0; border-radius: 0; padding: 6px 11px; font: inherit; font-size: 13px; background: #FFF; color: #1F2B26; cursor: pointer; }
+.mp-tools button + button { border-left: 1px solid #CCC; }
+.mp-tools button[aria-pressed=true] { background: #1F2B26; color: #FFF; }
 .mapres { display: flex; flex-direction: column; gap: 2px; }
 .mapres button { text-align: left; border: 0; background: none; padding: 4px 6px; border-radius: 6px; cursor: pointer; font: inherit; color: var(--ink); }
 .mapres button:hover { background: var(--accent-soft); }
@@ -10482,17 +10486,41 @@ $('aerBan').addEventListener('click', e => {
 });
 $('map').addEventListener('error', e => { if (e.target.classList?.contains('aert') && !S.aerFail && !S.print) { S.aerFail = true; renderAerBanner(); } }, true);
 
-/* the map window: find the garden, then frame it; the white frame is the plan at its real size */
-const MP = { map: null, W: 10, D: 8 };
+/* the map window: find the garden, then draw the plot on the photo as a box, and move, resize or turn it there.
+   The box is held on the ground (its centre, size in metres and turn), so it pans and zooms with the map. */
+const MP = { map: null, box: null, mode: 'pan', drag: null };
+if (window.__mock) window.__mp = { MERC, MP };   // for the tests
+const deg = Math.PI / 180, turn = (x, y, a) => [x * Math.cos(a) - y * Math.sin(a), x * Math.sin(a) + y * Math.cos(a)];
+const normRot = r => { r = ((r + 180) % 360 + 360) % 360 - 180; return Math.round((r === -180 ? 180 : r) * 10) / 10; };
+/* the box's corners on the ground, top-left (the plan's origin) first, then clockwise as on the plan */
+function boxLatLngs(b) {
+  const z = 20, m = MERC.mpp(b.c[0], z), [cx, cy] = MERC.px(b.c[0], b.c[1], z), a = b.rot * deg;
+  return [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([u, v]) => { const [x, y] = turn(u * b.W / 2, v * b.D / 2, a); return MERC.ll(cx + x / m, cy + y / m, z); });
+}
+/* a box from the garden's place on the map: its top-left corner, its size and its north angle */
+function boxOfGarden(g) {
+  const a = g.aerial, z = 20, m = MERC.mpp(a.lat, z), [ax, ay] = MERC.px(a.lat, a.lon, z), rot = normRot(-num(g.north, 0)), [x, y] = turn(g.width / 2, g.depth / 2, rot * deg);
+  return { c: MERC.ll(ax + x / m, ay + y / m, z), W: g.width, D: g.depth, rot };
+}
 async function loadLeaflet() {
   if (window.L?.map) return;
   if (!document.querySelector('link[data-leaflet]')) { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css'; l.dataset.leaflet = '1'; document.head.appendChild(l); }
   await loadScript('https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js');
 }
-function closeMapPicker() { $('mapModal').hidden = true; if (MP.map) { MP.map.remove(); MP.map = null; } }
+function closeMapPicker() { $('mapModal').hidden = true; MP.drag = null; if (MP.map) { MP.map.remove(); MP.map = null; } }
+const mpHint = () => MP.mode === 'draw' ? 'Drag across the garden, corner to corner, to draw the plot. Scroll or use + and − to zoom; Pan map moves around.'
+  : MP.box ? `Drag the box to move it, its edges and corners to make it bigger or smaller, and the round handle to turn it in line with the fence or house${S.g?.aerial ? '. Whatever is already drawn stays where it is on the ground' : ''}.`
+  : 'Search, or pan and zoom to the garden, then press Draw plot.';
+function setMpMode(mode) {
+  MP.mode = mode; const v = $('mp-view'); if (!v) return;
+  v.classList.toggle('drawing', mode === 'draw');
+  for (const b of document.querySelectorAll('[data-mpmode]')) b.setAttribute('aria-pressed', String(b.dataset.mpmode === mode));
+  if (MP.map) { if (mode === 'draw') MP.map.dragging.disable(); else if (!MP.drag) MP.map.dragging.enable(); }
+  $('mp-note').textContent = mpHint();
+}
 async function openMapPicker(fresh = false) {
   if (!S.g) return;
-  MP.fresh = !!fresh && !S.g.aerial; MP.ctr = null;
+  MP.fresh = !!fresh && !S.g.aerial; MP.drag = null;
   const body = $('mapBody'); $('mapModal').hidden = false; const skip = MP.fresh ? 'Skip: draw on a blank plan' : 'Close';
   if (!S.prefs.esriKey) {
     body.innerHTML = `<div class="card-h"><h2 id="mapH">${MP.fresh ? 'Where is the garden?' : 'Aerial photo'}</h2><button class="btn sm" type="button" data-mp="close">${skip}</button></div>
@@ -10500,84 +10528,129 @@ async function openMapPicker(fresh = false) {
       <form class="row" data-mp-key style="flex-wrap:nowrap"><input type="password" id="mp-key" placeholder="Paste your Esri API key" autocomplete="off" spellcheck="false" style="flex:1"><button class="btn sm primary" type="submit">Save and continue</button></form>`;
     setTimeout(() => $('mp-key')?.focus(), 0); return;
   }
+  MP.box = S.g.aerial ? boxOfGarden(S.g) : null;
   body.innerHTML = `<div class="card-h"><h2 id="mapH">${MP.fresh ? 'Where is the garden?' : 'Find the garden'}</h2><button class="btn sm" type="button" data-mp="close">${skip}</button></div>
     <form class="row" data-mp-search style="flex-wrap:nowrap"><input type="text" id="mp-q" placeholder="Address, postcode, or latitude, longitude" style="flex:1" autocomplete="off"><button class="btn sm" type="submit">Search</button></form>
     <div class="mapres" id="mp-res"></div>
-    <div class="mapview"><div class="lf" id="mp-map"></div><div class="mapframe" id="mp-frame"><span id="mp-size"></span>${['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'].map(h => `<i data-mh="${h}" title="Drag to extend or crop the plot"></i>`).join('')}</div></div>
+    <div class="mapview" id="mp-view"><div class="lf" id="mp-map"></div><svg class="mpbox" id="mp-box" aria-hidden="true"></svg>
+      <div class="mp-tools" role="group" aria-label="Map mode"><button type="button" data-mpmode="draw" aria-pressed="false" title="Drag across the map to draw the plot">Draw plot</button><button type="button" data-mpmode="pan" aria-pressed="false" title="Drag to move around the map">Pan map</button></div></div>
     <div class="row" style="justify-content:space-between">
-      <span class="row" style="gap:8px"><span class="pv">Garden</span><input id="mp-w" class="n" type="number" min="1" max="500" step="0.01" value="${S.g.width}" aria-label="Width in metres" style="width:5em"> × <input id="mp-d" class="n" type="number" min="1" max="500" step="0.01" value="${S.g.depth}" aria-label="Depth in metres" style="width:5em"><span class="pv">m</span></span>
+      <span class="row" style="gap:8px 16px"><span class="row" style="gap:8px;flex-wrap:nowrap"><span class="pv">Plot</span><input id="mp-w" class="n" type="number" min="1" max="500" step="0.1" aria-label="Width in metres" style="width:5em"> × <input id="mp-d" class="n" type="number" min="1" max="500" step="0.1" aria-label="Depth in metres" style="width:5em"><span class="pv">m</span></span><span class="row" style="gap:8px;flex-wrap:nowrap"><span class="pv">Turned</span><input id="mp-rot" class="n" type="number" min="-180" max="180" step="1" aria-label="Turned, in degrees clockwise" style="width:4.5em"><span class="pv">°</span></span></span>
       <span class="row" style="gap:6px"><button class="btn sm" type="button" data-mp="close">${MP.fresh ? 'Skip' : 'Cancel'}</button><button class="btn sm primary" type="button" data-mp="use">Use this position</button></span>
     </div>
-    <p class="note" id="mp-note" style="margin:0">Search, then pan and zoom until the garden sits inside the white frame; the frame is the plan at its real size. Drag its edges or corners to take in more of the site or less${S.g.aerial ? ': whatever is already drawn stays where it is on the ground' : ''}.</p>`;
-  MP.W = S.g.width; MP.D = S.g.depth; setTimeout(() => $('mp-q')?.focus(), 0);
+    <p class="note" id="mp-note" style="margin:0"></p>`;
+  setMpMode(MP.box ? 'pan' : 'draw'); syncMpFields(); setTimeout(() => $('mp-q')?.focus(), 0);
   try { await loadLeaflet(); } catch { $('mp-note').textContent = 'The map couldn’t be loaded. Check your connection and try again.'; return; }
   if ($('mapModal').hidden) return;
-  const a = S.g.aerial, start = a ? (() => { const z = 19, [ax, ay] = MERC.px(a.lat, a.lon, z), th = num(S.g.north, 0) * Math.PI / 180, m = MERC.mpp(a.lat, z), cx = S.g.width / 2, cy = S.g.depth / 2;
-    return MERC.ll(ax + (cx * Math.cos(-th) - cy * Math.sin(-th)) / m, ay + (cx * Math.sin(-th) + cy * Math.cos(-th)) / m, z); })() : S.g.lat != null ? [S.g.lat, S.g.lon] : null;
-  const map = MP.map = window.L.map('mp-map', { zoomSnap: 0.25, zoomDelta: 0.5, maxZoom: 19, attributionControl: true }).setView(start || [53.5, -2], start ? 19 : 6);
+  const start = S.g.lat != null ? [S.g.lat, S.g.lon] : null;
+  const map = MP.map = window.L.map('mp-map', { zoomSnap: 0.25, zoomDelta: 0.5, maxZoom: 19, inertia: false, attributionControl: true }).setView(start || [53.5, -2], start ? 19 : 6);
   let bad = 0;
   window.L.tileLayer(esriTile('{z}', '{x}', '{y}').replace('%7Bz%7D', '{z}'), { maxNativeZoom: 19, maxZoom: 19, attribution: ESRI_ATTR })
     .on('tileerror', () => { if (++bad === 3) $('mp-note').innerHTML = 'Esri didn’t send the photo. Check your API key in Preferences → Aerial photos (it needs the Basemaps privilege).'; }).addTo(map);
-  const frame = () => { const c = map.getCenter(), m = MERC.mpp(c.lat, map.getZoom()), f = $('mp-frame'); if (!f) return;
-    f.style.width = MP.W / m + 'px'; f.style.height = MP.D / m + 'px'; f.style.marginLeft = -MP.W / m / 2 + 'px'; f.style.marginTop = -MP.D / m / 2 + 'px'; f.style.transform = `rotate(${-num(S.g.north, 0)}deg)`;
-    f.classList.toggle('tiny', MP.W / m < 24 || MP.D / m < 24);   // too small to see or grab: shown as a pin until you zoom in
-    $('mp-size').textContent = `${MP.W} × ${MP.D} m`; };
-  map.on('zoom move resize', frame); frame(); setTimeout(() => { map.invalidateSize(); frame(); }, 60);
+  setMpMode(MP.mode);
+  const fit = () => { map.invalidateSize(); if (MP.box) map.fitBounds(window.L.latLngBounds(boxLatLngs(MP.box)), { padding: [50, 50], maxZoom: 19, animate: false }); drawMpBox(); };
+  map.on('zoom move resize', drawMpBox); fit(); setTimeout(fit, 60);
+}
+function syncMpFields() {
+  const b = MP.box; for (const [id, v] of [['mp-w', b?.W], ['mp-d', b?.D], ['mp-rot', b?.rot]]) { const el = $(id); if (el && document.activeElement !== el) el.value = v ?? ''; }
+  for (const id of ['mp-w', 'mp-d', 'mp-rot']) if ($(id)) $(id).disabled = !b;
+  const u = document.querySelector('[data-mp=use]'); if (u) u.disabled = !b;
+}
+/* the box on screen: dimmed outside, white edge, handles on each edge and corner, a round knob to turn it */
+function drawMpBox() {
+  const svg = $('mp-box'), map = MP.map; if (!svg || !map) return;
+  const b = MP.box; if (!b) { svg.innerHTML = ''; return; }
+  const P = boxLatLngs(b).map(ll => { const p = map.latLngToContainerPoint(ll); return [p.x, p.y]; });
+  const mid = (i, j) => [(P[i][0] + P[j][0]) / 2, (P[i][1] + P[j][1]) / 2], ctr = mid(0, 2);
+  const s = 1 / MERC.mpp(b.c[0], map.getZoom()), tiny = b.W * s < 24 || b.D * s < 24, poly = P.map(p => p.join(',')).join(' ');
+  if (tiny) { svg.innerHTML = `<circle class="pin" data-mb="move" cx="${ctr[0]}" cy="${ctr[1]}" r="8"/>`; return; }
+  const H = { nw: P[0], n: mid(0, 1), ne: P[1], e: mid(1, 2), se: P[2], s: mid(2, 3), sw: P[3], w: mid(3, 0) };
+  const top = H.n, dl = Math.hypot(top[0] - ctr[0], top[1] - ctr[1]) || 1, knob = [top[0] + (top[0] - ctr[0]) / dl * 26, top[1] + (top[1] - ctr[1]) / dl * 26];
+  const cur = k => { const base = { n: 0, ne: 45, e: 90, se: 135, s: 0, sw: 45, w: 90, nw: 135 }[k], a = ((base + b.rot) % 180 + 180) % 180; return ['ns', 'nesw', 'ew', 'nwse'][Math.round(a / 45) % 4] + '-resize'; };
+  const lr = b.rot > 90 || b.rot < -90 ? b.rot + 180 : b.rot;   // the label never reads upside down
+  svg.innerHTML = `<path class="dim" d="M-9999,-9999H9999V9999H-9999Z M${P.map(p => p.join(',')).join(' L')} Z"/>
+    <polygon class="edge-u" points="${poly}"/><polygon class="edge" data-mb="move" points="${poly}"/>
+    <line class="stalk" x1="${top[0]}" y1="${top[1]}" x2="${knob[0]}" y2="${knob[1]}"/>
+    <text text-anchor="middle" dominant-baseline="middle" transform="translate(${ctr[0]} ${ctr[1]}) rotate(${lr})">${b.W} × ${b.D} m</text>
+    ${Object.entries(H).map(([k, [x, y]]) => `<rect class="hd" data-mb="rs" data-mh="${k}" x="${x - 6}" y="${y - 6}" width="12" height="12" rx="2" style="cursor:${cur(k)}"/>`).join('')}
+    <circle class="knob" data-mb="rot" cx="${knob[0]}" cy="${knob[1]}" r="8"><title>Drag to turn the plot</title></circle>`;
 }
 function useMapPosition() {
-  const map = MP.map; if (!map || !S.g) return;
-  let c = map.getCenter(); const z = 20;
-  if (MP.ctr) { const zz = map.getZoom(); if (map.project(c, zz).distanceTo(map.project(MP.ctr, zz)) < 1.5) c = MP.ctr; }   // not moved since a handle was dragged
-  const m = MERC.mpp(c.lat, z), [cx, cy] = MERC.px(c.lat, c.lng, z), th = -num(S.g.north, 0) * Math.PI / 180;
-  const hx = MP.W / 2, hy = MP.D / 2, ox = cx - (hx * Math.cos(th) - hy * Math.sin(th)) / m, oy = cy - (hx * Math.sin(th) + hy * Math.cos(th)) / m, [lat, lon] = MERC.ll(ox, oy, z);
-  /* moved or resized on the map: shift everything so it stays at the same place on the ground. The plan's origin moves
-     by (dx, dy) metres in the plan's own axes, which are turned from the map's by the north angle */
-  const g = S.g, a = g.aerial; let dx = 0, dy = 0;
+  const map = MP.map, b = MP.box, g = S.g; if (!map || !b || !g) return;
+  const z = 20, [O0, O1] = boxLatLngs(b)[0], newN = Math.round((((-b.rot) % 360 + 360) % 360) * 10) / 10 % 360;
+  /* moved, resized or turned on the map: each point goes from the old plan to the ground and into the new plan, so it stays put */
+  const a = g.aerial; let f = null, shift = null;
   if (a) {
-    const am = MERC.mpp(a.lat, z), [ax, ay] = MERC.px(a.lat, a.lon, z), px = ox - ax, py = oy - ay, n = num(g.north, 0) * Math.PI / 180;
-    dx = r2((px * Math.cos(n) - py * Math.sin(n)) * am); dy = r2((px * Math.sin(n) + py * Math.cos(n)) * am);
-    if (Math.abs(dx) < 0.02) dx = 0; if (Math.abs(dy) < 0.02) dy = 0;
+    const am = MERC.mpp(a.lat, z), [ax, ay] = MERC.px(a.lat, a.lon, z), ra = -num(g.north, 0) * deg;
+    const om = MERC.mpp(O0, z), [ox, oy] = MERC.px(O0, O1, z), rb = b.rot * deg;
+    f = ([x, y]) => { const [gx, gy] = turn(x, y, ra), px = ax + gx / am - ox, py = ay + gy / am - oy, [u, v] = turn(px * om, py * om, -rb); return [r2(u), r2(v)]; };
+    const p0 = f([0, 0]), p1 = f([g.width, g.depth]);
+    shift = [-p0[0], -p0[1]];
+    if (Math.hypot(p0[0], p0[1]) < 0.02 && Math.hypot(p1[0] - g.width, p1[1] - g.depth) < 0.02) f = null;   // not moved
   }
+  const turned = a && Math.abs(normRot(newN - num(g.north, 0))) >= 0.05;
   let drop = false;
-  if (dx || dy || MP.W < g.width || MP.D < g.depth) {
-    const t = JSON.parse(JSON.stringify(g)); shiftPlan(t, dx, dy); const n = dropOutside(t, MP.W, MP.D, true);
+  if (f || b.W < g.width || b.D < g.depth) {
+    const t = JSON.parse(JSON.stringify(g)); if (f) movePlan(t, f, !turned); const n = dropOutside(t, b.W, b.D, true);
     if (n) drop = confirm(`${plural(n, 'item')} would fall outside the new plot.\n\nOK removes ${n === 1 ? 'it' : 'them'}. Cancel keeps ${n === 1 ? 'it' : 'them'} where ${n === 1 ? 'it is' : 'they are'} on the ground, outside the plot edge.`);
   }
   checkpoint();
-  shiftPlan(g, dx, dy); const gone = drop ? dropOutside(g, MP.W, MP.D) : 0;
-  g.aerial = a && !dx && !dy ? { ...a } : { lat: +lat.toFixed(7), lon: +lon.toFixed(7), opacity: a?.opacity ?? 0.9 };
-  if (MP.W !== g.width || MP.D !== g.depth) { g.width = MP.W; g.depth = MP.D; }
-  if (a && (dx || dy || gone)) setStatus(`Moved on the map. The plot is now ${g.width} × ${g.depth} m; everything drawn stays where it was on the ground${gone ? `, and ${plural(gone, 'item')} outside it ${gone === 1 ? 'was' : 'were'} removed` : ''}. Ctrl+Z undoes it.`);
-  if (S.g.lat == null) { S.g.lat = +c.lat.toFixed(4); S.g.lon = +c.lng.toFixed(4); }   // the sun study uses it too
+  if (f) movePlan(g, f, !turned);
+  const gone = drop ? dropOutside(g, b.W, b.D) : 0;
+  g.aerial = { lat: +O0.toFixed(7), lon: +O1.toFixed(7), opacity: a?.opacity ?? 0.9 };
+  g.width = b.W; g.depth = b.D; g.north = newN;
+  if (a && (f || gone)) setStatus(S.note = `Moved on the map. The plot is now ${g.width} × ${g.depth} m; everything drawn stays where it was on the ground${gone ? `, and ${plural(gone, 'item')} outside it ${gone === 1 ? 'was' : 'were'} removed` : ''}${turned && g.underlay ? '. The site plan can’t turn, so it keeps its place on the plot' : ''}. Ctrl+Z undoes it.`);
+  if (g.lat == null) { const [la, lo] = b.c; g.lat = +la.toFixed(4); g.lon = +lo.toFixed(4); }   // the sun study uses it too
   S.aerHidden = false; saveGarden(); closeMapPicker(); resetView(); renderAll();
 }
 $('mapModal').addEventListener('click', e => {
   if (e.target.id === 'mapModal') { closeMapPicker(); return; }
   const b = e.target.closest('[data-mp]'); if (b) { if (b.dataset.mp === 'close') closeMapPicker(); if (b.dataset.mp === 'use') useMapPosition(); return; }
-  const r = e.target.closest('[data-ll]'); if (r && MP.map) { const [la, lo] = r.dataset.ll.split(',').map(Number); MP.map.setView([la, lo], 19); $('mp-res').innerHTML = ''; }
+  const md = e.target.closest('[data-mpmode]'); if (md) { setMpMode(md.dataset.mpmode); return; }
+  const r = e.target.closest('[data-ll]'); if (r && MP.map) { const [la, lo] = r.dataset.ll.split(',').map(Number); MP.map.setView([la, lo], 19); $('mp-res').innerHTML = ''; if (!MP.box) setMpMode('draw'); }
 });
-/* the frame's handles: drag an edge or corner to extend or crop the plot. The far edge stays put, so the map
-   re-centres by half the change; the drag is turned into the frame's own axes, which follow the north angle */
+/* drawing and changing the box. Screen moves are turned into the box's own axes, which follow its turn */
+const mpPt = e => { const r = $('mp-map').getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
 $('mapModal').addEventListener('pointerdown', e => {
-  const h = e.target.closest('[data-mh]'); if (!h || !MP.map) return;
-  e.preventDefault(); e.stopPropagation(); try { h.setPointerCapture(e.pointerId); } catch {}
-  const map = MP.map, z = map.getZoom(), c = map.getCenter(), k = h.dataset.mh;
-  MP.rs = { sx: k.includes('e') ? 1 : k.includes('w') ? -1 : 0, sy: k.includes('s') ? 1 : k.includes('n') ? -1 : 0, x: e.clientX, y: e.clientY, W: MP.W, D: MP.D, z, c0: map.project(c, z), m: MERC.mpp(c.lat, z) };
+  const map = MP.map; if (!map || e.button > 0) return;
+  const el = e.target.closest('[data-mb]'), onMap = e.target.closest('#mp-map') && !e.target.closest('.leaflet-control');
+  if (!el && !(onMap && MP.mode === 'draw')) return;
+  e.preventDefault(); e.stopPropagation(); try { (el || e.target).setPointerCapture(e.pointerId); } catch {}
+  const p = mpPt(e), b = MP.box, c = b && map.latLngToContainerPoint(b.c), k = el?.dataset.mh || '';
+  MP.drag = { kind: el ? el.dataset.mb : 'draw', p0: p, box0: b && { ...b, c: [...b.c] }, c0: c && [c.x, c.y], m: MERC.mpp(b?.c[0] ?? map.getCenter().lat, map.getZoom()),
+    sx: k.includes('e') ? 1 : k.includes('w') ? -1 : 0, sy: k.includes('s') ? 1 : k.includes('n') ? -1 : 0, a0: c && Math.atan2(p[1] - c.y, p[0] - c.x) };
   map.dragging.disable();
 }, true);
 $('mapModal').addEventListener('pointermove', e => {
-  const r = MP.rs; if (!r || !MP.map) return;
-  const n = num(S.g?.north, 0) * Math.PI / 180, X = e.clientX - r.x, Y = e.clientY - r.y;
-  const lx = X * Math.cos(n) - Y * Math.sin(n), ly = X * Math.sin(n) + Y * Math.cos(n);
-  const W = r.sx ? clamp(Math.round((r.W + r.sx * lx * r.m) * 10) / 10, 1, 500) : r.W, D = r.sy ? clamp(Math.round((r.D + r.sy * ly * r.m) * 10) / 10, 1, 500) : r.D;
-  const cl = r.sx * (W - r.W) / 2, cd = r.sy * (D - r.D) / 2, ox = (cl * Math.cos(n) + cd * Math.sin(n)) / r.m, oy = (-cl * Math.sin(n) + cd * Math.cos(n)) / r.m;
-  MP.W = W; MP.D = D; $('mp-w').value = W; $('mp-d').value = D;
-  MP.ctr = MP.map.unproject(window.L.point(r.c0.x + ox, r.c0.y + oy), r.z);   // Leaflet pans in whole pixels, so remember the exact centre
-  MP.map.setView(MP.ctr, r.z, { animate: false }); MP.map.fire('move');
+  const d = MP.drag, map = MP.map; if (!d || !map) return;
+  const p = mpPt(e), X = p[0] - d.p0[0], Y = p[1] - d.p0[1], ll = (x, y) => { const q = map.containerPointToLatLng([x, y]); return [q.lat, q.lng]; };
+  const r1 = v => Math.round(v * 10) / 10;
+  if (d.kind === 'draw') {
+    if (Math.abs(X) < 6 && Math.abs(Y) < 6) return;
+    MP.box = { c: ll(d.p0[0] + X / 2, d.p0[1] + Y / 2), W: clamp(r1(Math.abs(X) * d.m), 1, 500), D: clamp(r1(Math.abs(Y) * d.m), 1, 500), rot: 0 };
+  } else if (d.kind === 'move') {
+    MP.box = { ...d.box0, c: ll(d.c0[0] + X, d.c0[1] + Y) };
+  } else if (d.kind === 'rs') {
+    const b = d.box0, a = b.rot * deg, [lu, lv] = turn(X, Y, -a);
+    const W = d.sx ? clamp(r1(b.W + d.sx * lu * d.m), 1, 500) : b.W, D = d.sy ? clamp(r1(b.D + d.sy * lv * d.m), 1, 500) : b.D;
+    const [ox, oy] = turn(d.sx * (W - b.W) / 2 / d.m, d.sy * (D - b.D) / 2 / d.m, a);   // the far edge stays put
+    MP.box = { ...b, W, D, c: ll(d.c0[0] + ox, d.c0[1] + oy) };
+  } else if (d.kind === 'rot') {
+    let r = d.box0.rot + (Math.atan2(p[1] - d.c0[1], p[0] - d.c0[0]) - d.a0) / deg;
+    r = e.shiftKey ? Math.round(r / 5) * 5 : Math.round(r);
+    const q = Math.round(r / 90) * 90; if (Math.abs(r - q) <= 3) r = q;
+    MP.box = { ...d.box0, rot: normRot(r) };
+  }
+  syncMpFields(); drawMpBox();
 });
-for (const ev of ['pointerup', 'pointercancel']) $('mapModal').addEventListener(ev, () => { if (MP.rs) { MP.rs = null; MP.map?.dragging.enable(); } });
+const mpEnd = () => { const d = MP.drag; if (!d) return; MP.drag = null; if (d.kind === 'draw' && MP.box) setMpMode('pan'); else setMpMode(MP.mode); syncMpFields(); };
+for (const ev of ['pointerup', 'pointercancel']) $('mapModal').addEventListener(ev, mpEnd);
+function cancelMpDrag() { const d = MP.drag; if (!d) return false; MP.box = d.box0; MP.drag = null; setMpMode(MP.mode); syncMpFields(); drawMpBox(); return true; }
 $('mapModal').addEventListener('input', e => {
-  if (e.target.id === 'mp-w' || e.target.id === 'mp-d') { MP.W = clamp(num($('mp-w').value, MP.W), 1, 500); MP.D = clamp(num($('mp-d').value, MP.D), 1, 500); MP.map?.fire('move'); }
+  const b = MP.box, id = e.target.id; if (!b || !['mp-w', 'mp-d', 'mp-rot'].includes(id)) return;
+  const v = parseFloat(e.target.value); if (!Number.isFinite(v)) return;
+  MP.box = id === 'mp-rot' ? { ...b, rot: normRot(v) } : { ...b, [id === 'mp-w' ? 'W' : 'D']: clamp(Math.round(v * 10) / 10, 1, 500) };
+  drawMpBox();
 });
 $('mapModal').addEventListener('submit', async e => {
   e.preventDefault();
@@ -10585,14 +10658,14 @@ $('mapModal').addEventListener('submit', async e => {
   if (!e.target.matches('[data-mp-search]')) return;
   const q = $('mp-q').value.trim(), res = $('mp-res'); if (!q || !MP.map) return;
   const ll = q.match(/^\s*(-?\d+(?:\.\d+)?)\s*[, ]\s*(-?\d+(?:\.\d+)?)\s*$/);
-  if (ll) { MP.map.setView([+ll[1], +ll[2]], 19); return; }
+  if (ll) { MP.map.setView([+ll[1], +ll[2]], 19); if (!MP.box) setMpMode('draw'); return; }
   res.innerHTML = '<span class="pv">Searching…</span>';
   try {   // OpenStreetMap's free address search, asked only when you press Search
     const r = await fetch('https://nominatim.openstreetmap.org/search?' + new URLSearchParams({ format: 'jsonv2', limit: '5', q }));
     if (!r.ok) throw new Error(r.status === 429 ? 'The address search is busy; try again in a moment' : 'The address search didn’t answer');
     const hits = await r.json();
     res.innerHTML = hits.length ? hits.map(h => `<button type="button" data-ll="${+h.lat},${+h.lon}">${esc(h.display_name)}</button>`).join('') + '<span class="pv" style="font-size:11px">Address search © OpenStreetMap contributors</span>' : '<span class="pv">Nothing found. Try a postcode, or pan the map yourself.</span>';
-    if (hits.length === 1) MP.map.setView([+hits[0].lat, +hits[0].lon], 19);
+    if (hits.length === 1) { MP.map.setView([+hits[0].lat, +hits[0].lon], 19); if (!MP.box) setMpMode('draw'); }
   } catch (err) { res.innerHTML = `<span class="pv">${esc(err?.message || 'Search failed')}. You can also type latitude, longitude, or pan the map.</span>`; }
 });
 
@@ -12500,15 +12573,15 @@ function cropRect(r) {
   return { x: x0, y: y0, w: r2(x1 - x0), h: r2(y1 - y0) };
 }
 /* move everything on the plan by -dx, -dy: plantings, areas, beds, buildings, rows, moved labels and the site plan */
-function shiftPlan(g, dx, dy) {
-  if (!dx && !dy) return;
-  const mv = ([x, y]) => [r2(x - dx), r2(y - dy)];
-  for (const pl of g.plantings) { pl.x = r2(pl.x - dx); pl.y = r2(pl.y - dy); }
+function shiftPlan(g, dx, dy) { if (dx || dy) movePlan(g, ([x, y]) => [r2(x - dx), r2(y - dy)]); }
+/* every point drawn on the plan through f; the site plan follows only when it can (it moves, but never turns) */
+function movePlan(g, mv, withUnderlay = true) {
+  for (const pl of g.plantings) [pl.x, pl.y] = mv([pl.x, pl.y]);
   for (const a of g.areas) a.pts = a.pts.map(mv);
   for (const b of [...(g.beds || []), ...(g.blocks || [])]) b.pts = b.pts.map(mv);
   for (const rw of g.rows || []) for (const k of ['a', 'b', 'c']) if (rw[k]) rw[k] = mv(rw[k]);
-  if (g.labelAt) for (const v of Object.values(g.labelAt)) { v.x = r2(v.x - dx); v.y = r2(v.y - dy); }
-  if (g.underlay) { const u = g.underlay; u.ox = r2(num(u.ox, 0) - dx); u.oy = r2(num(u.oy, 0) - dy); if (!u.ox) delete u.ox; if (!u.oy) delete u.oy; }
+  if (g.labelAt) for (const v of Object.values(g.labelAt)) [v.x, v.y] = mv([v.x, v.y]);
+  if (g.underlay && withUnderlay) { const u = g.underlay; [u.ox, u.oy] = mv([num(u.ox, 0), num(u.oy, 0)]); if (!u.ox) delete u.ox; if (!u.oy) delete u.oy; }
 }
 /* take out whatever lies wholly outside a plot W × D; with count only, just say how many would go */
 function dropOutside(g, W, D, countOnly = false) {
@@ -14332,7 +14405,7 @@ document.addEventListener('keydown', e => {
   if (!$('plantModal').hidden && e.key === 'Escape') { S.editPlant = null; S.confirm = null; renderLibrary(); return; }
   if (!$('clearModal').hidden) { if (e.key === 'Escape') { e.preventDefault(); closeClear(); } return; }
   if (!$('photoModal').hidden) { if (e.key === 'Escape') { e.preventDefault(); closePhotoPicker(); } return; }
-  if (!$('mapModal').hidden) { if (e.key === 'Escape') { e.preventDefault(); closeMapPicker(); } return; }
+  if (!$('mapModal').hidden) { if (e.key === 'Escape') { e.preventDefault(); if (!cancelMpDrag()) closeMapPicker(); } return; }
   if (!$('addModal').hidden) { if (e.key === 'Escape') { e.preventDefault(); closeAddPlants(); } return; }
   const typing = /INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName || '');
   if ((e.ctrlKey || e.metaKey) && !typing && (e.key.toLowerCase() === 'y' || (e.key.toLowerCase() === 'z' && e.shiftKey))) { e.preventDefault(); redo(); return; }

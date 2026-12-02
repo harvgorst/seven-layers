@@ -987,7 +987,10 @@ test('aerial photo: find the garden on the map, frame it, draw over it; the key 
   await app.page.fill('#mp-key', 'TEST-KEY-123'); await app.page.click('[data-mp-key] button');
   await app.page.waitForFunction(() => window.L && document.querySelector('#mp-map .leaflet-tile'), null, { timeout: 10000 });
   await app.page.fill('#mp-q', 'Bath'); await app.page.click('[data-mp-search] button'); await app.page.waitForTimeout(500);
-  ok(/12 × 8.6 m/.test(await app.page.textContent('#mp-size')), 'the frame is the garden at its size');
+  ok(await app.page.isDisabled('[data-mp=use]'), 'nothing to use until the plot is drawn');
+  { const b = await app.page.locator('#mp-map').boundingBox(), cx = b.x + b.width / 2, cy = b.y + b.height / 2;
+    await app.page.mouse.move(cx - 30, cy - 20); await app.page.mouse.down(); await app.page.mouse.move(cx + 30, cy + 20, { steps: 5 }); await app.page.mouse.up(); }
+  ok(/\d × \d/.test(await app.page.textContent('#mp-box text')), 'the drawn box shows its size');
   await app.page.click('[data-mp=use]'); await app.page.waitForTimeout(900);
   const g = await app.store('gardens/g1');
   ok(g.aerial && Math.abs(g.aerial.lat - 51.3811) < 0.001 && Math.abs(g.aerial.lon + 2.359) < 0.001, 'position kept with the garden, got ' + JSON.stringify(g.aerial));
@@ -2346,7 +2349,7 @@ test('existing plants tool: drag out a tree’s spread, name a new one, a trunk 
   eq(app.errors, [], 'no errors');
 });
 
-test('a new garden goes to the map next, with a way to skip; moving it on the map keeps plants on the ground', async open => {
+test('a new garden goes to the map next, with a way to skip; the plot is drawn, moved, resized and turned on the map, and plants stay on the ground', async open => {
   const app = await open(sample()), p = app.page;
   await p.click('#detailsBtn'); await p.click('#newGardenBtn');
   ok(await p.isChecked('#ng-map'), 'finding it on the map is ticked by default');
@@ -2356,37 +2359,82 @@ test('a new garden goes to the map next, with a way to skip; moving it on the ma
   ok(/Skip/.test(await p.textContent('#mapModal [data-mp=close]')), 'and offers a skip');
   await p.click('#mapModal [data-mp=close]'); await p.waitForTimeout(200);
   ok(await p.isHidden('#mapModal'), 'skipping goes to the blank plan');
-  // back on Elm Road: place it on the map, then drag the frame's west edge out to take in more of the site
+  const pick = async () => { await p.evaluate(() => { document.querySelector('#ulMenu').hidden = false; }); await p.click('#aerPick'); await p.waitForFunction(() => document.querySelector('#mp-map .leaflet-tile')); await p.waitForTimeout(150); };
+  const drag = async (x, y, dx, dy) => { await p.mouse.move(x, y); await p.mouse.down(); await p.mouse.move(x + dx / 2, y + dy / 2, { steps: 3 }); await p.mouse.move(x + dx, y + dy, { steps: 3 }); await p.mouse.up(); await p.waitForTimeout(100); };
+  const centre = async sel => { const b = await p.locator(sel).boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; };
+  const mpp = () => p.evaluate(() => { const { MERC, MP } = window.__mp; return MERC.mpp(MP.map.getCenter().lat, MP.map.getZoom()); });
+  const corner = () => p.$eval('#mp-box .edge', el => el.getAttribute('points').split(' ')[0].split(',').map(Number));
+  const use = async () => { await p.click('[data-mp=use]'); await p.waitForTimeout(800); return app.store('gardens/g1'); };
+  /* where each plant is on the ground, worked out from the garden's own corner and north */
+  const ground = g => p.evaluate(g => { const { MERC } = window.__mp, z = 20, a = g.aerial, m = MERC.mpp(a.lat, z), [ax, ay] = MERC.px(a.lat, a.lon, z), t = -(g.north || 0) * Math.PI / 180;
+    return g.plantings.map(pl => MERC.ll(ax + (pl.x * Math.cos(t) - pl.y * Math.sin(t)) / m, ay + (pl.x * Math.sin(t) + pl.y * Math.cos(t)) / m, z)); }, g);
+  const apart = (A, B) => Math.max(...A.map((q, i) => Math.hypot((q[0] - B[i][0]) * 111320, (q[1] - B[i][1]) * 111320 * Math.cos(q[0] * Math.PI / 180))));
+
+  // Elm Road, not on the map yet: draw the plot corner to corner
   await p.selectOption('#gardenSel', { label: 'Elm Road' }); await p.waitForTimeout(400);
+  const before = (await app.store('gardens/g1')).plantings;
   await p.evaluate(() => { document.querySelector('#ulMenu').hidden = false; }); await p.click('#aerPick');
   await p.fill('#mp-key', 'TEST-KEY-123'); await p.click('[data-mp-key] button');
   await p.waitForFunction(() => window.L && document.querySelector('#mp-map .leaflet-tile'), null, { timeout: 10000 });
   ok(await p.evaluate(() => document.activeElement?.id === 'mp-q'), 'the search box has the focus');
   await p.fill('#mp-q', 'Bath'); await p.click('[data-mp-search] button'); await p.waitForTimeout(500);
-  ok(await p.$$eval('#mp-frame [data-mh]', h => h.length === 8), 'the frame has handles on its edges and corners');
-  await p.click('[data-mp=use]'); await p.waitForTimeout(800);
-  const before = (await app.store('gardens/g1')).plantings;
-  const handle = async (k, dx) => { const b = await p.locator(`#mp-frame [data-mh=${k}]`).boundingBox(), x = b.x + b.width / 2, y = b.y + b.height / 2;
-    await p.mouse.move(x, y); await p.mouse.down(); await p.mouse.move(x + dx / 2, y, { steps: 3 }); await p.mouse.move(x + dx, y, { steps: 3 }); await p.mouse.up(); await p.waitForTimeout(100); };
-  await p.evaluate(() => { document.querySelector('#ulMenu').hidden = false; }); await p.click('#aerPick'); await p.waitForFunction(() => document.querySelector('#mp-map .leaflet-tile'));
-  await handle('w', -40); const W = +(await p.inputValue('#mp-w'));
-  ok(W > 17 && W < 21, 'dragging the west edge out widens the plot, got ' + W);
-  await p.click('[data-mp=use]'); await p.waitForTimeout(800);
-  let g = await app.store('gardens/g1');
+  eq(await p.getAttribute('[data-mpmode=draw]', 'aria-pressed'), 'true', 'with no plot yet, it is ready to draw');
+  ok(await p.isDisabled('[data-mp=use]'), 'and there is nothing to use yet');
+  const [cx, cy] = await centre('#mp-map'), m0 = await mpp();
+  await drag(cx - 60, cy - 40, 120, 80);
+  const W0 = +(await p.inputValue('#mp-w')), D0 = +(await p.inputValue('#mp-d'));
+  ok(Math.abs(W0 - 120 * m0) < 120 * m0 * 0.05 && Math.abs(D0 - 80 * m0) < 80 * m0 * 0.05, `the drag sets the size, got ${W0} × ${D0} at ${m0} m a pixel`);
+  eq(await p.getAttribute('[data-mpmode=pan]', 'aria-pressed'), 'true', 'drawing hands back to panning');
+  ok(await p.$$eval('#mp-box [data-mh]', h => h.length === 8) && await p.isVisible('#mp-box [data-mb=rot]'), 'the box has 8 handles and a knob to turn it');
+  // panning the map carries the box with the ground
+  const k0 = await corner(), mb = await p.locator('#mp-map').boundingBox();
+  await drag(mb.x + 60, mb.y + mb.height - 60, 50, -30);
+  const k1 = await corner();
+  ok(Math.abs(k1[0] - k0[0] - 50) < 3 && Math.abs(k1[1] - k0[1] + 30) < 3, 'the box stays on the ground when the map pans, got ' + [k0, k1]);
+  let g = await use();
+  ok(g.aerial && g.width === W0 && g.depth === D0 && g.north === 0, 'the plot takes its place, size and turn from the box, got ' + JSON.stringify([g.aerial, g.width, g.depth, g.north]));
+  ok(g.plantings.every((pl, i) => pl.x === before[i].x && pl.y === before[i].y), 'plants on a garden new to the map stay where they are on the plan');
+  let G = await ground(g);
+
+  // drag the west edge out: plants move east on the plan, so they stay put on the ground
+  await pick(); eq(await p.getAttribute('[data-mpmode=pan]', 'aria-pressed'), 'true', 'a placed garden opens ready to pan');
+  const m1 = await mpp(); await drag(...await centre('#mp-box [data-mh=w]'), -40, 0); const W = +(await p.inputValue('#mp-w'));
+  ok(Math.abs(W - W0 - 40 * m1) < 0.3, 'dragging the west edge out widens the plot, got ' + W);
+  g = await use();
   eq(g.width, W, 'the plot takes the new width');
-  ok(g.plantings.every((pl, i) => Math.abs(pl.x - before[i].x - (W - 12)) < 0.06 && Math.abs(pl.y - before[i].y) < 0.06), 'every plant moves east by what was added, so it stays put on the ground, W ' + W + ', got ' + JSON.stringify(g.plantings.map(x => [x.x, x.y])));
-  // crop from the east: asks first, then takes out what falls outside
-  let asked = '';
-  p.once('dialog', d => { asked = d.message(); d.accept(); });
-  await p.evaluate(() => { document.querySelector('#ulMenu').hidden = false; }); await p.click('#aerPick'); await p.waitForFunction(() => document.querySelector('#mp-map .leaflet-tile'));
-  await handle('e', -30); const W2 = +(await p.inputValue('#mp-w'));
-  await p.click('[data-mp=use]'); await p.waitForTimeout(800);
-  g = await app.store('gardens/g1');
-  ok(W2 < W - 4 && g.width === W2, 'the plot is cropped, got ' + W2);
+  ok(g.plantings.every((pl, i) => Math.abs(pl.x - before[i].x - (W - W0)) < 0.06 && Math.abs(pl.y - before[i].y) < 0.06), 'every plant moves east by what was added, got ' + JSON.stringify(g.plantings.map(x => [x.x, x.y])));
+  ok(apart(G, await ground(g)) < 0.05, 'and stays on the same spot of ground');
+  // crop from the east: asks first, then takes out what falls outside; one undo takes it back
+  let asked = ''; p.once('dialog', d => { asked = d.message(); d.accept(); });
+  const keepX = Math.max(...g.plantings.map(pl => pl.x)) - 1;
+  await pick(); await drag(...await centre('#mp-box [data-mh=e]'), -(W - keepX) / m1, 0); const W2 = +(await p.inputValue('#mp-w'));
+  g = await use();
+  ok(W2 < W - 0.5 && g.width === W2, 'the plot is cropped, got ' + W2);
   ok(/would fall outside/.test(asked) && g.plantings.length > 0 && g.plantings.every(pl => pl.x <= W2), 'it asked, then removed only what fell outside, got ' + asked);
-  ok(g.plantings.some(pl => Math.abs(pl.x - before[0].x - (W - 12)) < 0.06), 'what stays has not moved');
   await p.click('#undoBtn'); await p.waitForTimeout(800);
-  eq((await app.store('gardens/g1')).width, W, 'one undo takes the crop back');
+  g = await app.store('gardens/g1'); eq(g.width, W, 'one undo takes the crop back');
+  // move the whole box: plants shift the other way on the plan
+  const pre = g.plantings.map(pl => [pl.x, pl.y]); G = await ground(g);
+  await pick(); const [bx, by] = await centre('#mp-box .edge'); await drag(bx + 5, by + 15, 30, 0);
+  g = await use();
+  ok(g.plantings.every((pl, i) => Math.abs(pl.x - pre[i][0] + 30 * m1) < 0.1 && Math.abs(pl.y - pre[i][1]) < 0.06), 'moving the box shifts plants west on the plan, got ' + JSON.stringify(g.plantings.map(x => [x.x, x.y])));
+  ok(apart(G, await ground(g)) < 0.05, 'and they stay on the same spot of ground');
+  // turn it a quarter: north follows, plants stay on the ground (kept, though some now fall outside)
+  G = await ground(g);
+  await pick();
+  const [ox, oy] = await centre('#mp-box .edge'), [kx, ky] = await centre('#mp-box [data-mb=rot]'), r = Math.hypot(kx - ox, ky - oy);
+  await p.mouse.move(kx, ky); await p.mouse.down();
+  for (let i = 1; i <= 8; i++) { const a = -Math.PI / 2 + i / 8 * Math.PI / 2; await p.mouse.move(ox + r * Math.cos(a) + 1, oy + r * Math.sin(a) + 1); }
+  await p.mouse.up(); await p.waitForTimeout(100);
+  eq(+(await p.inputValue('#mp-rot')), 90, 'a quarter turn clockwise snaps to 90°');
+  p.once('dialog', d => d.dismiss());
+  g = await use();
+  eq(g.north, 270, 'north turns with the plot');
+  ok(apart(G, await ground(g)) < 0.05, 'every plant is still on the same spot of ground, off by ' + apart(G, await ground(g)));
+  await pick(); eq(+(await p.inputValue('#mp-rot')), 90, 'opening again shows the plot turned');
+  await p.fill('#mp-rot', '0'); ok(Math.abs((await corner())[1] - (await centre('#mp-box .edge'))[1]) > 5, 'typing a turn redraws the box');
+  await p.keyboard.press('Escape'); await p.waitForTimeout(100);
+  ok(await p.isHidden('#mapModal'), 'Escape closes the map');
   eq(app.errors, [], 'no errors');
 });
 
