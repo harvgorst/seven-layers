@@ -2138,6 +2138,30 @@ test('phases: set a phase on many plants, view one phase, select it, one undo; a
   eq(app2.errors, [], 'no errors in the presentation');
 });
 
+test('presentation prices: a rough range by default, itemised, or none at all', async open => {
+  const app = await open(sample(), { hash: '#presentation' }), p = app.page;
+  await p.waitForSelector('.bpage');
+  const pricing = () => p.$$eval('.bpage', pgs => (pgs.find(x => x.querySelector('h3')?.textContent === 'Pricing') || {}).textContent || '');
+  const schedHead = () => p.$$eval('.bpage table.btable thead', t => t.map(x => x.textContent).join('|'));
+  eq(await p.$eval('select[data-bk=prices]', s => s.value), 'rough', 'rough estimate is the default');
+  ok(!/Each/.test(await schedHead()), 'the schedule has no prices');
+  let txt = await pricing();
+  ok(/£[\d,]+–£[\d,]+/.test(txt) && /give or take 15%/.test(txt), 'plant supply as a range, got ' + txt.slice(0, 300));
+  ok(!/Plant supply[^£]*£[\d,]+\.\d\d/.test(txt), 'no pence on the estimate');
+  await p.fill('input[data-bk=band]', '30'); await p.waitForTimeout(600);
+  ok(/give or take 30%/.test(await pricing()), 'the band can be changed');
+  await p.selectOption('select[data-bk=prices]', 'itemised'); await p.waitForTimeout(600);
+  ok(/Each/.test(await schedHead()), 'itemised: each plant’s price in the schedule');
+  ok(/£[\d,]+\.\d\d/.test(await pricing()) && !/–£/.test(await pricing()), 'itemised: exact totals');
+  ok(!(await p.$('input[data-bk=band]')), 'no band when itemised');
+  await p.selectOption('select[data-bk=prices]', 'none'); await p.waitForTimeout(600);
+  eq(await pricing(), '', 'none: no pricing page');
+  ok(!/Each/.test(await schedHead()) && !/£/.test(await p.$$eval('.bpage', x => x.map(e => e.textContent).join(''))), 'none: no prices anywhere in the booklet');
+  await p.waitForTimeout(900);
+  eq((await app.store('gardens/g1')).booklet.prices, 'none', 'the choice is saved');
+  eq(app.errors, [], 'no errors');
+});
+
 test('existing plants tool: drag out a tree’s spread, name a new one, a trunk dot, one undo', async open => {
   const app = await open(sample()), p = app.page;
   await p.keyboard.press('e'); await p.waitForTimeout(100);
