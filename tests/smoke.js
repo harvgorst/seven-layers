@@ -1068,7 +1068,7 @@ test('each garden has its own plant library; the database stays whole; existing 
   const app = await open(seed);
   // a new garden starts with an empty library
   await app.page.click('#detailsBtn'); await app.page.click('#newGardenBtn');
-  await app.page.fill('#ng-name', 'Back border'); await app.page.click('#newGardenForm button[type=submit]'); await app.page.waitForTimeout(400);
+  await app.page.fill('#ng-name', 'Back border'); await app.page.uncheck('#ng-map'); await app.page.click('#newGardenForm button[type=submit]'); await app.page.waitForTimeout(400);
   eq(await app.page.$$eval('#lib li[data-pid]', l => l.length), 0, 'new garden: empty library');
   ok(/library is empty/.test(await app.page.textContent('#lib')), 'and says how to add plants');
   // Add plants: pick two from the database; the existing birch from Elm Road is not offered
@@ -1147,7 +1147,7 @@ test('large plans: thousands of plants save and redraw', async open => {
 test('works on its own: saved in the browser, kept after a reload, files downloaded', async open => {
   const app = await open({}, { real: true });
   ok(await app.page.evaluate(() => !window.claude && !window.__mock), 'no outside runtime on the page');
-  await app.page.fill('#ng-name', 'Back border'); await app.page.click('#newGardenForm button[type=submit]');
+  await app.page.fill('#ng-name', 'Back border'); await app.page.uncheck('#ng-map'); await app.page.click('#newGardenForm button[type=submit]');
   await app.page.waitForTimeout(300);
   await app.page.click('#addPlantBtn'); await app.page.click('[data-apx=new]'); await app.page.fill('#sp-common', 'Salvia'); await app.page.click('[data-act=savePlant]'); await app.page.waitForTimeout(300);
   await app.page.click('#lib li'); await app.clickPlan(2, 2); await app.page.waitForTimeout(1200);
@@ -2108,6 +2108,89 @@ test('batch size and layer: select all of a species, give them their own spread 
   ok(Math.abs(await w('h') - before) < 0.01, 'back to the species size');
   await p.keyboard.press('Control+z'); await p.waitForTimeout(50);
   ok(await w('h') > before * 2.5, 'undo brings the own size back');
+  eq(app.errors, [], 'no errors');
+});
+
+test('existing plants tool: drag out a tree’s spread, name a new one, a trunk dot, one undo', async open => {
+  const app = await open(sample()), p = app.page;
+  await p.keyboard.press('e'); await p.waitForTimeout(100);
+  eq(await p.$eval('[data-tool=tree]', b => b.getAttribute('aria-pressed')), 'true', 'E picks the Existing tool');
+  ok(await p.isVisible('#ex-pick'), 'the bar asks what it is');
+  // a new one by name: the PFAF list fills in its layer
+  await p.fill('#ex-name', 'Quercus robur'); await p.waitForTimeout(100);
+  ok(await p.$$eval('#ex-pfaf option', o => o.some(x => /Quercus robur/.test(x.value))), 'PFAF names offered while typing');
+  await app.dragPlan(6, 4, 9, 4); await p.waitForTimeout(900);
+  let g = await app.store('gardens/g1'); const pl = g.plantings[g.plantings.length - 1], sp = await app.store('plants/' + pl.plantId);
+  ok(g.plantings.length === 8 && pl.status === 'retain', 'one existing plant placed, kept on site');
+  ok(Math.abs(pl.x - 6) < 0.15 && Math.abs(pl.y - 4) < 0.15, 'at the trunk, got ' + pl.x + ',' + pl.y);
+  ok(sp?.existing && /Quercus robur/.test(sp.botanical) && sp.role === 'canopy' && Math.abs(sp.spread - 6) < 0.3, 'a new on-site species, 6 m across, filled from PFAF, got ' + JSON.stringify(sp));
+  ok(g.palette.includes(pl.plantId), 'in this garden’s library');
+  ok(await p.isVisible('#pl-status'), 'the new plant is selected, with its status');
+  await p.keyboard.press('e'); await p.waitForTimeout(100);
+  eq(await p.$eval('#ex-pick', s => s.value), pl.plantId, 'and chosen for the next one');
+  ok(await p.$$eval(`#map [data-kind=planting][data-id="${pl.id}"] circle`, c => c.some(x => x.getAttribute("fill-opacity") === "0.8")), "drawn with a trunk dot");
+  // another of the same, smaller: its own spread on the plan
+  await app.dragPlan(2, 6, 3, 6); await p.waitForTimeout(900);
+  g = await app.store('gardens/g1'); const pl2 = g.plantings[g.plantings.length - 1];
+  ok(pl2.plantId === pl.plantId && Math.abs(pl2.spread - 2) < 0.2 && pl2.height > 0, 'the second has its own size, got ' + JSON.stringify(pl2));
+  // a click alone uses the species’ spread; outside the plot is refused
+  await app.clickPlan(11, 7.5); await p.waitForTimeout(900);
+  g = await app.store('gardens/g1'); ok(g.plantings.length === 10 && g.plantings[9].spread == null, 'a click uses the species’ own spread');
+  await app.clickPlan(14, 4); await p.waitForTimeout(400);
+  eq((await app.store('gardens/g1')).plantings.length, 10, 'nothing placed off the plot');
+  // the birch from the sample is offered; undo takes the new species back with its plant
+  await p.keyboard.press('e'); await p.waitForTimeout(100);
+  ok(await p.$$eval('#ex-pick option', o => o.some(x => x.value === 'ex1')), 'the garden’s existing birch is offered');
+  for (let i = 0; i < 3; i++) { await p.click('#undoBtn'); await p.waitForTimeout(500); }
+  await p.waitForTimeout(500);
+  ok((await app.store('gardens/g1')).plantings.length === 7 && !(await app.store('plants/' + pl.plantId)), 'undo takes them all back, species too');
+  // with no name and nothing chosen, it asks
+  await p.keyboard.press('e'); await p.selectOption('#ex-pick', ''); await app.dragPlan(5, 5, 6, 5); await p.waitForTimeout(300);
+  ok(/Type what the plant is/.test(await app.status()), 'asks for a name first, got ' + await app.status());
+  eq(app.errors, [], 'no errors');
+});
+
+test('a new garden goes to the map next, with a way to skip; moving it on the map keeps plants on the ground', async open => {
+  const app = await open(sample()), p = app.page;
+  await p.click('#detailsBtn'); await p.click('#newGardenBtn');
+  ok(await p.isChecked('#ng-map'), 'finding it on the map is ticked by default');
+  await p.fill('#ng-name', 'Orchard'); await p.click('#newGardenForm button[type=submit]'); await p.waitForTimeout(400);
+  ok(await p.isVisible('#mapModal'), 'the map opens');
+  eq(await p.textContent('#mapH'), 'Where is the garden?', 'it asks where the garden is');
+  ok(/Skip/.test(await p.textContent('#mapModal [data-mp=close]')), 'and offers a skip');
+  await p.click('#mapModal [data-mp=close]'); await p.waitForTimeout(200);
+  ok(await p.isHidden('#mapModal'), 'skipping goes to the blank plan');
+  // back on Elm Road: place it on the map, then drag the frame's west edge out to take in more of the site
+  await p.selectOption('#gardenSel', { label: 'Elm Road' }); await p.waitForTimeout(400);
+  await p.evaluate(() => { document.querySelector('#ulMenu').hidden = false; }); await p.click('#aerPick');
+  await p.fill('#mp-key', 'TEST-KEY-123'); await p.click('[data-mp-key] button');
+  await p.waitForFunction(() => window.L && document.querySelector('#mp-map .leaflet-tile'), null, { timeout: 10000 });
+  ok(await p.evaluate(() => document.activeElement?.id === 'mp-q'), 'the search box has the focus');
+  await p.fill('#mp-q', 'Bath'); await p.click('[data-mp-search] button'); await p.waitForTimeout(500);
+  ok(await p.$$eval('#mp-frame [data-mh]', h => h.length === 8), 'the frame has handles on its edges and corners');
+  await p.click('[data-mp=use]'); await p.waitForTimeout(800);
+  const before = (await app.store('gardens/g1')).plantings;
+  const handle = async (k, dx) => { const b = await p.locator(`#mp-frame [data-mh=${k}]`).boundingBox(), x = b.x + b.width / 2, y = b.y + b.height / 2;
+    await p.mouse.move(x, y); await p.mouse.down(); await p.mouse.move(x + dx / 2, y, { steps: 3 }); await p.mouse.move(x + dx, y, { steps: 3 }); await p.mouse.up(); await p.waitForTimeout(100); };
+  await p.evaluate(() => { document.querySelector('#ulMenu').hidden = false; }); await p.click('#aerPick'); await p.waitForFunction(() => document.querySelector('#mp-map .leaflet-tile'));
+  await handle('w', -40); const W = +(await p.inputValue('#mp-w'));
+  ok(W > 17 && W < 21, 'dragging the west edge out widens the plot, got ' + W);
+  await p.click('[data-mp=use]'); await p.waitForTimeout(800);
+  let g = await app.store('gardens/g1');
+  eq(g.width, W, 'the plot takes the new width');
+  ok(g.plantings.every((pl, i) => Math.abs(pl.x - before[i].x - (W - 12)) < 0.06 && Math.abs(pl.y - before[i].y) < 0.06), 'every plant moves east by what was added, so it stays put on the ground, W ' + W + ', got ' + JSON.stringify(g.plantings.map(x => [x.x, x.y])));
+  // crop from the east: asks first, then takes out what falls outside
+  let asked = '';
+  p.once('dialog', d => { asked = d.message(); d.accept(); });
+  await p.evaluate(() => { document.querySelector('#ulMenu').hidden = false; }); await p.click('#aerPick'); await p.waitForFunction(() => document.querySelector('#mp-map .leaflet-tile'));
+  await handle('e', -30); const W2 = +(await p.inputValue('#mp-w'));
+  await p.click('[data-mp=use]'); await p.waitForTimeout(800);
+  g = await app.store('gardens/g1');
+  ok(W2 < W - 4 && g.width === W2, 'the plot is cropped, got ' + W2);
+  ok(/would fall outside/.test(asked) && g.plantings.length > 0 && g.plantings.every(pl => pl.x <= W2), 'it asked, then removed only what fell outside, got ' + asked);
+  ok(g.plantings.some(pl => Math.abs(pl.x - before[0].x - (W - 12)) < 0.06), 'what stays has not moved');
+  await p.click('#undoBtn'); await p.waitForTimeout(800);
+  eq((await app.store('gardens/g1')).width, W, 'one undo takes the crop back');
   eq(app.errors, [], 'no errors');
 });
 
