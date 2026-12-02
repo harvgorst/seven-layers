@@ -1967,6 +1967,51 @@ test('imports you can trust: columns scored, sizes in cm, the new list opens, a 
   eq(app.errors, [], 'no errors');
 });
 
+test('smarter import: unquoted cultivars get PFAF data, colour and months columns, a second pot size on the same species, blanks filled, added to the garden, a summary of what to check', async open => {
+  const seed = sample();
+  seed['plants/p9'] = { common: 'Masterwort', botanical: 'Astrantia major', role: 'herbaceous', supply: '1L', supplier: 'Babylon Plants', cost: 4, spread: 0.4 };
+  const app = await open(seed), p = app.page;
+  await app.go('database'); await p.click('#dbTabAvail'); await p.click('#avImport');
+  await p.fill('#imp-sup', 'Babylon Plants');
+  await p.fill('#imp-paste', 'Botanical name\tPot size\tPrice\tFlower colour\tFlowering time\nSanguisorba officinalis Red Thunder\t2L\t6.50\tDeep red\tJuly - September\nSalvia nemorosa Caradonna\t9cm\t3.20\t\t\nAstrantia major\t1L\t5\t\t\nAchillea millefolium Alba\t2L\t4\t\t\nZzyzx mysteria Blue Moon\t2L\t9\t\t\n');
+  await p.click('[data-imp=parse]'); await p.waitForSelector('[data-impmap]');
+  const chosen = await p.$$eval('[data-impmap]', ss => Object.fromEntries(ss.map(s => [s.dataset.impmap, s.value === '' ? '' : s.selectedOptions[0].text])));
+  eq([chosen.fc, chosen.fm], ['Flower colour', 'Flowering time'], 'the colour and months columns are found');
+  ok(/Jul–Sep/.test(await p.textContent('.preview tbody')), 'the preview shows the months');
+  await p.click('[data-imp=save]'); await p.waitForTimeout(500);
+  ok(/new pot size/.test(await p.textContent('#avTable')), 'the 9cm Salvia is shown as a new pot size of a plant I have');
+  for (const i of ['i0', 'i1', 'i2', 'i3', 'i4']) await p.check(`#avTable [data-av=${i}]`);
+  ok(await p.isVisible('#avToGarden') && /Elm Road/.test(await p.textContent('#avToGardenL')), 'a choice to add them to the open garden');
+  await p.click('#avAdd'); await p.waitForTimeout(2000);
+  const all = await p.evaluate(() => [...window.__mock.store.entries()].filter(([k, v]) => k.startsWith('plants/') && v).map(([k, v]) => ({ id: k.slice(7), ...v })));
+  const by = n => all.filter(v => v.botanical === n);
+  const sang = by('Sanguisorba officinalis');
+  eq(sang.length, 1, 'one Sanguisorba');
+  eq([sang[0].cultivar, sang[0].height, sang[0].flowerColorName, sang[0].flowerFrom, sang[0].flowerTo], ['Red Thunder', 1, 'Red', 7, 9], 'the cultivar is split off, PFAF gives the height, the list the colour and months');
+  const sal = by('Salvia nemorosa');
+  eq(sal.length, 1, 'no second Salvia species');
+  eq([sal[0].supply, sal[0].cost, sal[0].cultivar], ['2L', 5.1, 'Caradonna'], 'its own pot size and price are kept');
+  eq(sal[0].sizes, [{ supply: '9cm', cost: 3.2, code: '' }], 'the 9cm pot is another size of it');
+  const ast = await app.store('plants/p9');
+  eq([ast.cost, ast.height, by('Astrantia major').length], [5, 0.8, 1], 'the Astrantia I had gets the new price and its blank height from PFAF');
+  const ach = by('Achillea millefolium')[0];
+  eq([ach?.cultivar, ach?.flowerColorName], ['Alba', 'White'], 'a colour guessed from Alba');
+  ok(ach.check.some(c => /guessed from the name “Alba”/.test(c)), 'and marked to check: ' + JSON.stringify(ach.check));
+  const zz = by('Zzyzx mysteria')[0];
+  ok(zz?.check.some(c => /Not in Plants For A Future/.test(c)), 'a plant PFAF does not know is marked to check');
+  const g = await app.store('gardens/g1');
+  ok([sang[0].id, ach.id, zz.id].every(id => g.palette.includes(id)), 'the new species are in the open garden');
+  ok(await p.isVisible('#avSum') && /3 plants added, 2 plants updated/.test(await p.textContent('#avSum')), 'a summary: ' + await p.textContent('#avSum'));
+  ok(/1 other pot size/.test(await p.textContent('#avSum')) && /Still to check/.test(await p.textContent('#avSum')), 'it counts the other size and lists what to check');
+  await p.click('[data-avsum=check]'); await p.waitForTimeout(400);
+  const rows = await p.$$eval('#dbTable tbody tr', rs => rs.map(r => r.textContent));
+  ok(rows.length >= 2 && rows.every(r => /Check/.test(r)) && rows.some(r => /Achillea/.test(r)), 'the plant list shows just those to check: ' + rows.length);
+  await p.click('#dbUndo'); await p.waitForTimeout(900);
+  const g2 = await app.store('gardens/g1');
+  ok(!g2.palette.includes(ach.id) && !(await app.store('plants/' + ach.id)), 'one undo takes the plants and the garden back');
+  eq(app.errors, [], 'no errors');
+});
+
 test('ticking On site keeps the species as an existing plant in this garden only', async open => {
   const app = await open(sample()), p = app.page;
   await p.click('#lib [data-edit=p0]'); await p.waitForTimeout(200);

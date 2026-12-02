@@ -270,6 +270,13 @@ fieldset.pref { border: 1px solid var(--line); border-radius: 12px; padding: 14p
 .avbar { position: sticky; bottom: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: 10px 14px; background: var(--accent-soft); border: 1px solid var(--accent); border-radius: 10px; }
 .dbt td.ck, .dbt th.ck { width: 28px; }
 .dbt .cn { color: var(--muted); }
+.avsum { border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 8px; padding: 10px 12px; margin: 0 0 10px; font-size: 13px; background: var(--panel); }
+.avsum p { margin: 8px 0 2px; color: var(--muted); }
+.avsum ul { margin: 0 0 6px; padding-left: 18px; }
+.avsum-h { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.avsum-h button { margin-left: auto; }
+.ex.chk { color: var(--accent); }
+.szs { display: flex; gap: 6px; flex-wrap: wrap; }
 .mine-tag { font-size: 11px; color: var(--accent); border: 1px solid currentColor; border-radius: 4px; padding: 0 5px; white-space: nowrap; }
 .mapgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px 14px; }
 .mapgrid label { display: flex; flex-direction: column; gap: 3px; font-size: 13px; }
@@ -853,10 +860,13 @@ html[data-skin=root] ::selection { background: var(--accent); color: var(--accen
         <span class="spacer"></span><span class="note" id="avInfo"></span></div>
       <div class="row" id="avFilters"><input type="text" id="avSearch" placeholder="Search this list…" aria-label="Search availability list" style="flex:1;min-width:200px;max-width:420px">
         <select id="avShow" aria-label="Which lines"><option value="">All lines</option><option value="new">Not in my plants yet</option><option value="mine">Already in my plants</option></select></div>
+      <div class="avsum" id="avSum" role="status" hidden></div>
       <div style="overflow-x:auto"><table class="sched wide dbt" id="avTable"></table></div>
       <div class="avbar" id="avBar" hidden>
         <b id="avSelN">0 selected</b>
         <label class="pf" title="Automatic gives each plant its own layer from Plants For A Future: a tree, a shrub, a climber… Plants it doesn’t know become herbaceous. Plants already in My plants keep theirs."><span>Layer</span><select id="avLayer"></select></label>
+        <label class="checks" title="Fill only the empty height, spread, months and foliage of plants already in My plants from Plants For A Future. New plants are always filled in."><input type="checkbox" id="avPfaf" checked> Fill blanks from PFAF</label>
+        <label class="checks" id="avToGardenL"><input type="checkbox" id="avToGarden" checked> <span id="avToGardenN">Add to the open garden</span></label>
         <span class="spacer"></span><span class="note" id="avProgress"></span>
         <button class="btn sm" type="button" id="avClear">Clear selection</button>
         <button class="btn sm primary" type="button" id="avAdd">Add to my plants</button>
@@ -11929,12 +11939,14 @@ function renderPlantEditor(el) {
     <label class="field"><span>Botanical</span><input id="sp-bot" type="text" data-p="botanical" value="${esc(p.botanical)}" autocomplete="off" placeholder="Start typing to look it up"></label>
     <div class="field" id="pfafRow" hidden><span></span><div class="pfafsug" id="pfafSug" role="listbox" aria-label="Matches from Plants For A Future"></div></div>
     ${p.pfaf ? `<p class="note" id="pfafNote" style="margin:0">${p._pfafGot ? (p._pfafGot.length ? 'Filled in ' + esc(p._pfafGot.join(', ')) + '. ' : 'Nothing left to fill in. ') : ''}Details from <a href="https://pfaf.org" target="_blank" rel="noopener">Plants For A Future</a> (CC BY 4.0): check them, and choose the colour yourself.</p>` : ''}
+    ${p.check?.length ? `<p class="note chknote" style="margin:0"><b>To check:</b> ${esc(p.check.join('. '))}. Saving marks it checked.</p>` : ''}
     <label class="field"><span>Common name</span><input id="sp-common" type="text" data-p="common" value="${esc(p.common)}"></label>
     <label class="field"><span>Layer</span><select id="sp-role" data-p="role">${opt(ROLES, p.role)}</select></label>
     <label class="field"><span>Cultivar / rootstock</span><input id="sp-cult" type="text" data-p="cultivar" value="${esc(p.cultivar)}"></label>
     <label class="field"><span>Flowering group</span><input id="sp-fg" type="text" data-p="floweringGroup" value="${esc(p.floweringGroup)}" placeholder="e.g. 3, to pick pollination partners"></label>
     ${p.existing ? '' : `<label class="field"><span>Pot size</span><input id="sp-sup" type="text" data-p="supply" value="${esc(p.supply)}" placeholder="2L pot, bare-root…"></label>
-    <label class="field"><span>Price (${esc(S.prefs.currency || '£')})</span><input id="sp-cost" type="number" min="0" step="0.01" data-p="cost" value="${p.cost ?? ''}"></label>`}
+    <label class="field"><span>Price (${esc(S.prefs.currency || '£')})</span><input id="sp-cost" type="number" min="0" step="0.01" data-p="cost" value="${p.cost ?? ''}"></label>
+    ${(p.sizes || []).length ? `<div class="field"><span>Other sizes</span><div class="szs">${p.sizes.map((x, i) => `<button class="btn sm" type="button" data-usesize="${i}" title="Use this pot size and price">${esc(x.supply || 'Another size')}${x.cost != null && x.cost !== '' ? ' · ' + money(num(x.cost)) : ''}</button>`).join('')}</div></div>` : ''}`}
     <h3 class="fgrp">Interest</h3>
     <div class="field" style="align-items:start"><span style="padding-top:4px">Interest</span><div style="display:flex;flex-direction:column;gap:6px;flex:1">
       <select id="sp-kind" aria-label="What the plant is grown for: its interest" style="align-self:flex-start">${Object.entries(KINDS).map(([k, v]) => `<option value="${k}"${interestOf(p) === k ? ' selected' : ''}>${v[0]}</option>`).join('')}</select>
@@ -12214,13 +12226,13 @@ function gardensUsing(id) {
 const DB = { q: '', layer: '', sort: 'common', dir: 1, view: 'mine', sel: new Set(), arm: false };
 function renderDatabase() {
   const L = $('dbLayer');
-  if (!L.options.length) L.innerHTML = '<option value="">All layers</option>' + Object.entries(ROLES).map(([k, v]) => `<option value="${k}">${v}</option>`).join('');
+  if (!L.options.length) L.innerHTML = '<option value="">All layers</option>' + Object.entries(ROLES).map(([k, v]) => `<option value="${k}">${v}</option>`).join('') + '<option value="__check">Needs checking</option>';
   const q = DB.q.trim().toLowerCase();
   const fm = p => interestText(p);
   const usage = usageByPlant();
   const dbPlants = S.plants.filter(p => !p.existing);   // plants already on a site belong to that garden's library, not the database
   let rows = dbPlants.map(p => ({ p, used: usage.get(p.id) || [], n: (usage.get(p.id) || []).length }))
-    .filter(({ p }) => !DB.layer || p.role === DB.layer)
+    .filter(({ p }) => !DB.layer || (DB.layer === '__check' ? !!p.check?.length : p.role === DB.layer))
     .filter(({ p }) => !q || [p.common, p.botanical, p.cultivar, p.supplier, p.supply, ROLES[p.role], p.flowerColorName].join(' ').toLowerCase().includes(q));
   const key = { common: r => (r.p.common || '').toLowerCase(), botanical: r => (r.p.botanical || '').toLowerCase(), layer: r => Object.keys(ROLES).indexOf(r.p.role), flower: r => +r.p.flowerFrom || 99, height: r => num(r.p.height), spread: r => num(r.p.spread), cost: r => r.p.existing ? -1 : num(r.p.cost), used: r => r.n }[DB.sort];
   rows.sort((a, b) => { const x = key(a), y = key(b); return (x < y ? -1 : x > y ? 1 : 0) * DB.dir; });
@@ -12231,7 +12243,7 @@ function renderDatabase() {
   $('dbTable').innerHTML = !dbPlants.length ? `<tbody><tr><td class="empty">${S.loaded ? 'No plants yet. Use Add species to start your database.' : 'Loading your plants…'}</td></tr></tbody>`
     : !rows.length ? '<tbody><tr><td class="empty">No species match those filters.</td></tr></tbody>'
     : `<thead><tr><th class="ck"><input type="checkbox" id="dbAll" aria-label="Select all shown"${rows.length && rows.every(r => DB.sel.has(r.p.id)) ? ' checked' : ''}></th>${th('common', 'Species')}${th('botanical', 'Botanical name')}${th('layer', 'Layer')}${th('flower', 'Interest')}${th('height', 'Height', 1)}${th('spread', 'Spread', 1)}<th>Pot size</th><th>Flowering group</th><th>Supplier</th>${th('cost', 'Price', 1)}${th('used', 'Gardens', 1)}<th></th></tr></thead><tbody>${rows.map(({ p, n, used }) => `<tr style="--lc:var(--r-${p.role || 'herbaceous'})"${p.existing ? ' class="exr"' : ''}>
-      <td class="ck"><input type="checkbox" data-dbsel="${p.id}"${DB.sel.has(p.id) ? ' checked' : ''} aria-label="Select ${esc(p.common || p.botanical)}"></td><td><span class="sw round" style="display:inline-block;vertical-align:-1px;margin-right:6px;${p.existing ? 'background:none;border:1.5px dashed var(--exist)' : `background:var(--r-${p.role || 'herbaceous'});border-color:var(--r-${p.role || 'herbaceous'})`}"></span><span class="cnm">${esc(p.common ? withCultivar(p.common, p) : 'Unnamed')}</span>${p.existing ? '<span class="ex exist">Existing</span>' : ''}${p.example ? '<span class="ex">Example</span>' : ''}</td>
+      <td class="ck"><input type="checkbox" data-dbsel="${p.id}"${DB.sel.has(p.id) ? ' checked' : ''} aria-label="Select ${esc(p.common || p.botanical)}"></td><td><span class="sw round" style="display:inline-block;vertical-align:-1px;margin-right:6px;${p.existing ? 'background:none;border:1.5px dashed var(--exist)' : `background:var(--r-${p.role || 'herbaceous'});border-color:var(--r-${p.role || 'herbaceous'})`}"></span><span class="cnm">${esc(p.common ? withCultivar(p.common, p) : 'Unnamed')}</span>${p.existing ? '<span class="ex exist">Existing</span>' : ''}${p.example ? '<span class="ex">Example</span>' : ''}${p.check?.length ? `<span class="ex chk" title="${esc(p.check.join('. '))}">Check</span>` : ''}</td>
       <td><i>${esc(p.botanical)}</i>${p.cultivar ? ` ‘${esc(p.cultivar)}’` : ''}</td>
       <td>${esc(ROLES[p.role] || '')}</td>
       <td>${showCol(p) ? `<span class="fdot" style="background:${esc(showCol(p))}" title="${esc(showColName(p) || '')}"></span>` : ''}${fm(p)}</td>
@@ -13848,6 +13860,12 @@ app.addEventListener('click', e => {
     if (pfafKey(typed) !== r.k) p.botanical = r.b;   // a cultivar of it keeps its full name
     p._pfafGot = pfafFill(p, r); S.pfafSug = []; renderLibrary(); return;
   }
+  const us = e.target.closest('[data-usesize]');
+  if (us && S.editPlant) {   /* another pot size becomes the one used; the one it replaces is kept with the others */
+    const p = S.editPlant, i = +us.dataset.usesize, x = (p.sizes || [])[i]; if (!x) return;
+    p.sizes = p.sizes.filter((_, j) => j !== i); if (p.supply || (p.cost != null && p.cost !== '')) p.sizes.push({ supply: p.supply || '', cost: p.cost ?? null });
+    p.supply = x.supply; p.cost = x.cost ?? null; renderLibrary(); return;
+  }
   const del = e.target.closest('[data-idel]'); if (del && S.editPlant) { S.editPlant.interest = (S.editPlant.interest || []).filter((_, i) => i !== +del.dataset.idel); renderLibrary(); return; }
   const sw = e.target.closest('[data-color]'); if (!sw || !S.editPlant) return;
   const ck = 'flowerColor'; S.editPlant[ck] = sw.dataset.color; S.editPlant[ck + 'Name'] = sw.dataset.cname;
@@ -13919,7 +13937,7 @@ app.addEventListener('click', async e => {
     if (num(p.height) < 0 || num(p.potSpread) < 0 || num(p.spread) < 0) { $('plantErr').textContent = 'Heights and spreads can’t be less than 0.'; return; }
     if (num(p.height) > 120 || num(p.spread) > 60) { $('plantErr').textContent = 'That height or spread looks too big: sizes are in metres.'; return; }
     if (!(num(p.spread) > 0)) { $('plantErr').textContent = 'Mature spread must be more than 0 m.'; return; }
-    const body = { ...p }; delete body._new; delete body.id; delete body.example; delete body._toGarden; delete body._touched; delete body._pfafGot; body.updatedAt = Date.now();
+    const body = { ...p }; delete body._new; delete body.id; delete body.example; delete body._toGarden; delete body._touched; delete body._pfafGot; delete body.check; body.updatedAt = Date.now();
     const orig = plantById(p.id);
     if (p.existing && !p._new && orig && !orig.existing && S.g && getPage() !== 'database') {
       /* ticking On site makes this garden its own copy: the database species, and every other garden using it, stay as they were */
@@ -14221,7 +14239,7 @@ $('dbListGo').addEventListener('click', async () => {
     const sp = splitCv(nm), key = avName(sp.b, sp.cv);
     if (have.has(key)) { skipped++; continue; }
     $('dbListMsg').textContent = `Adding ${added + 1} of ${names.length - skipped}…`;
-    const base = { _new: true, common: '', botanical: sp.b, ...(sp.cv ? { cultivar: sp.cv } : {}), role: 'herbaceous', spread: 0.5, potSpread: 0.2, height: 0.5, light: ['sun'], moisture: ['moist'], cost: null }, r = pfafFind(nm);
+    const base = { _new: true, common: '', botanical: sp.b, ...(sp.cv ? { cultivar: sp.cv } : {}), role: 'herbaceous', spread: 0.5, potSpread: 0.2, height: 0.5, light: ['sun'], moisture: ['moist'], cost: null }, r = pfafFind(sp.b);
     if (r) { pfafFill(base, r); filled++; } else missed.push(nm);
     delete base._new; if (!base.common) base.common = nm;
     const id = uid();
@@ -14244,6 +14262,7 @@ const AV_FIELDS = [
   ['c', 'Common name', /common/i], ['sz', 'Pot size / grade', /size|pot|container|grade|spec|format|litre/i],
   ['fg', 'Flowering group', /flower(ing)?\s*gr(ou)?p|pollinat|^f\.?\s?g\.?$|^group$/i], ['pr', 'Price', /price|cost|£|€|\$|each|unit|rate|net/i], ['st', 'Stock available', /stock|avail|qty|quantity|in hand/i],
   ['h', 'Height', /height|^ht/i], ['sp', 'Spread', /spread|width/i], ['code', 'Code', /code|sku|ref|item ?no|^id$/i],
+  ['fc', 'Flower colour', /colou?r/i], ['fm', 'Flowering months', /flower(ing)?\s*(time|months?|period|season)|in flower|interest|^months?$/i],
 ];
 const normName = v => String(v || '').toLowerCase().replace(/['"‘’“”]/g, '').replace(/\s+/g, ' ').trim();
 /* a list line's botanical name and cultivar, kept apart: "Malus domestica 'Bramley'" is Malus domestica, cultivar Bramley */
@@ -14253,20 +14272,62 @@ function splitCv(b, cv) {
   /* a quoted cultivar at the end may hold an apostrophe ('Bramley's Seedling'); otherwise the first quoted part, with text after it kept */
   const e = b.match(/^(.*?)\s*['‘"“](.+)['’"”]\s*$/), m = e ? [e[0], e[1], e[2], ''] : b.match(/^(.*?)\s*['‘’"“”]([^'‘’"“”]+)['‘’"“”]\s*(.*)$/);
   if (m && (!cv || normName(m[2]) === normName(cv))) return { b: (m[1] + ' ' + m[3]).trim(), cv: cv || m[2].trim() };
-  return { b, cv };
+  if (m) return { b, cv };
+  const l = looseCv(b);
+  if (!cv) return l;
+  return l.cv && normName(l.cv) === normName(cv) ? { b: l.b, cv } : { b, cv };
+}
+/* a cultivar written without quotes: "Sanguisorba officinalis Red Thunder", "Geranium Rozanne". After the genus, a hybrid sign,
+   the species word and any subsp./var./f. part, a capitalised word starts the cultivar. Marks like AGM and a trailing pot size are left out. */
+function looseCv(b) {
+  const w = String(b || '').trim().split(/\s+/); if (w.length < 2 || !/^[A-Z×]/.test(w[0])) return { b, cv: '' };
+  let i = 1; if (/^[×x]$/.test(w[i] || '')) i++;
+  if (/^[a-z][a-z-]*$/.test(w[i] || '')) { i++; while (/^(subsp|ssp|var|f|forma)\.?$/.test(w[i] || '') && w[i + 1]) i += 2; }
+  if (/^cv\.?$/i.test(w[i] || '')) i++;
+  const rest = w.slice(i).filter(x => !/^(AGM|PBR|RHS)$/.test(x)); while (rest.length && /^[\d(]/.test(rest[rest.length - 1])) rest.pop();
+  if (!rest.length || !/^[A-Z]/.test(rest[0])) return { b, cv: '' };
+  return { b: w.slice(0, i).filter(x => !/^cv\.?$/i.test(x)).join(' '), cv: rest.join(' ') };
+}
+/* flowering months written in a list: "June–August", "Jun-Sep", "6-8", "July", "Summer" */
+const MONTH_RE = /\b(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\b/g;
+function monthsOf(v) {
+  const t = String(v || '').toLowerCase(); if (!t.trim()) return null;
+  let ms = [...t.matchAll(MONTH_RE)].map(m => ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'].indexOf(m[1].slice(0, 3)) + 1);
+  if (!ms.length) ms = (t.match(/\b(1[0-2]|[1-9])\b/g) || []).map(Number);
+  if (!ms.length) { const S4 = { spring: [3, 5], summer: [6, 8], autumn: [9, 11], fall: [9, 11], winter: [12, 2] }, ss = [...t.matchAll(/spring|summer|autumn|fall|winter/g)].map(m => S4[m[0]]); if (ss.length) ms = [ss[0][0], ss[ss.length - 1][1]]; }
+  return ms.length ? [ms[0], ms[ms.length - 1]] : null;
+}
+/* a colour written in a list, or one guessed from a plant's name ("Alba", "Rubra", "Blue Paradise", "Rozanne") */
+const COLOUR_WORDS = [[/\bpale pink|blush|shell pink/, 'Pale pink'], [/\bpale yellow|lemon|primrose|sulph?ur/, 'Pale yellow'], [/\bsky blue|pale blue|powder blue/, 'Sky blue'], [/\bhot pink|cerise|fuchsia/, 'Hot pink'], [/\blime/, 'Lime green'],
+  [/\bwhite|\bsnow|\bivory|\bblanc/, 'White'], [/\bcream/, 'Cream'], [/\byellow/, 'Yellow'], [/\bgold/, 'Gold'], [/\borange|tangerine/, 'Orange'], [/\bapricot|\bpeach/, 'Apricot'], [/\bcoral|salmon/, 'Coral'],
+  [/\bcrimson/, 'Crimson'], [/\bburgundy|maroon|\bwine/, 'Burgundy'], [/\bmagenta/, 'Magenta'], [/\bscarlet|\bred\b|\bruby/, 'Red'], [/\bpink|\brose\b/, 'Pink'], [/\blilac|mauve/, 'Lilac'], [/\blavender/, 'Lavender'],
+  [/\bviolet|indigo/, 'Violet'], [/\bpurple|plum/, 'Purple'], [/\bblue/, 'Blue'], [/\bbronze|copper/, 'Bronze'], [/\bgreen/, 'Green']];
+const colourNamed = name => FLOWER_COLOURS.find(([n]) => n === name) || null;
+function colourOf(v) { const t = String(v || '').toLowerCase(); if (!t.trim()) return null; for (const [re, n] of COLOUR_WORDS) if (re.test(t)) return colourNamed(n); return null; }
+const NAME_COLOURS = [[/^(alba|album|albus|albiflor[ao]|nivea|niveum|candidum|candida)$/, 'White'], [/^(rubra|rubrum|rubens|coccinea|coccineum|sanguinea)$/, 'Red'], [/^(rosea|roseum|roseus)$/, 'Pink'],
+  [/^(caerulea|coerulea|caeruleum|azurea|azureum)$/, 'Blue'], [/^(purpurea|purpureum)$/, 'Purple'], [/^(violacea|violaceum)$/, 'Violet'], [/^(lutea|luteum|lutescens|citrina)$/, 'Yellow'], [/^(aurantiaca|aurantiacum)$/, 'Orange'],
+  [/^rozanne$/, 'Violet'], [/^hidcote$/, 'Purple'], [/^munstead$/, 'Lavender'], [/^caradonna$/, 'Violet'], [/^(snowflake|schneeflocke|schneewittchen|iceberg)$/, 'White']];
+/* the guess and the word it came from; the species word itself counts ("Echinacea purpurea"), the genus never does */
+function colourGuess(cv, b) {
+  const words = [...String(cv || '').split(/[\s'’-]+/), ...String(b || '').split(/\s+/).slice(1)].filter(Boolean);
+  for (const w of words) { const lw = w.toLowerCase(); for (const [re, n] of NAME_COLOURS) if (re.test(lw)) return [...colourNamed(n), w]; }
+  const c = colourOf(cv); return c ? [...c, unquote(cv)] : null;
 }
 const avName = (b, cv) => { const n = normName(b), c = normName(cv); return c && !(' ' + n + ' ').includes(' ' + c + ' ') ? n + ' ' + c : n; };   /* whole words: cultivar 'Rose' isn't already in Rosa 'Roseum' */
-const avKey = it => avName(it.b, it.cv) + '|' + normName(it.sz);
+const avKey = it => { const x = splitCv(it.b, it.cv); return avName(x.b, x.cv); };
+/* a plant in my list and a list line: the same plant in the same pot size, or in one of its other sizes */
+const sameSize = (p, it) => !normName(p.supply) || normName(p.supply) === normName(it.sz) || (p.sizes || []).some(x => normName(x.supply) === normName(it.sz));
 let mineIndex = null, mineIndexOf = null;
 function myPlantFor(it, supplier) {
   if (mineIndexOf !== S.plants) {
     mineIndex = new Map();
-    for (const p of S.plants) { if (p.existing) continue; const k = avName(p.botanical, p.cultivar) + '|' + normName(p.supply); (mineIndex.get(k) || mineIndex.set(k, []).get(k)).push(p); }
+    for (const p of S.plants) { if (p.existing) continue; const x = splitCv(p.botanical, p.cultivar), k = avName(x.b, x.cv); (mineIndex.get(k) || mineIndex.set(k, []).get(k)).push(p); }
     mineIndexOf = S.plants;
   }
   const list = mineIndex.get(avKey(it)); if (!list) return null;
-  const sup = normName(supplier);
-  return list.find(p => normName(p.supplier) === sup) || list.find(p => !p.supplier) || (!supplier ? list[0] : null);   /* never another supplier's record */
+  const sup = normName(supplier), ok = list.filter(p => normName(p.supplier) === sup), pick = ps => ps.find(p => sameSize(p, it)) || ps[0];
+  /* a second pot size of a plant is the same species, with another size and price; never another supplier's record */
+  return ok.length ? pick(ok) : list.find(p => !p.supplier) || (!supplier ? pick(list) : null);
 }
 function curList() { return AV.lists.find(l => l.id === AV.listId) || null; }
 async function loadListItems() {
@@ -14333,6 +14394,8 @@ const AV_CLUES = {
   st: [[/stock|avail|in hand/i, 9], [/qty|quantity/i, 6]],
   h: [[/height|^ht\b/i, 10]], sp: [[/spread|width/i, 10]],
   code: [[/code|sku|item ?no|^ref|^id$|^cat(alogue)? ?no/i, 9]],
+  fc: [[/colou?r/i, 9]],
+  fm: [[/flower(ing)?\s*(time|months?|period|season)|in flower|^months?$|^season$/i, 10], [/interest|harvest/i, 6]],
 };
 function clueScore(k, h) { h = String(h || '').trim(); let best = 0; for (const [re, w] of AV_CLUES[k] || []) if (re.test(h) && w > best) best = w; return best; }
 /* what the cells under a heading look like: a binomial ("Salvia nemorosa") or a sum of money */
@@ -14377,10 +14440,11 @@ function rowsToItems(imp) {
     if (!b) b = [g(r, 'genus'), g(r, 'species')].filter(Boolean).join(' ');
     const sp = splitCv(b, g(r, 'cv')), c = g(r, 'c'); b = sp.b;
     if (!b && !c) return;
-    out.push({ id: 'i' + n, b, cv: sp.cv, c, sz: g(r, 'sz'), pr: (x => x != null && x >= 0 ? x : null)(toNum(g(r, 'pr'))), fg: fgOf(g(r, 'fg')), st: g(r, 'st'), h: sizeM(g(r, 'h'), hd('h')), sp: sizeM(g(r, 'sp'), hd('sp')), code: g(r, 'code') });
+    out.push({ id: 'i' + n, b, cv: sp.cv, c, sz: g(r, 'sz'), pr: (x => x != null && x >= 0 ? x : null)(toNum(g(r, 'pr'))), fg: fgOf(g(r, 'fg')), st: g(r, 'st'), h: sizeM(g(r, 'h'), hd('h')), sp: sizeM(g(r, 'sp'), hd('sp')), code: g(r, 'code'), fc: g(r, 'fc'), fm: monthsOf(g(r, 'fm')) });
   });
   return out;
 }
+const monthRange = ([a, c]) => a === c ? MONTH_NAMES[a - 1].slice(0, 3) : MONTH_NAMES[a - 1].slice(0, 3) + '–' + MONTH_NAMES[c - 1].slice(0, 3);
 function monthYear() { return new Date().toLocaleDateString('en-GB', { month: 'long', year: 'numeric' }); }
 function openImport() { AV.imp = { step: 1, supplier: curList()?.supplier || '', name: monthYear(), rows: null, header: 0, map: {}, err: '' }; renderImport(); $('importModal').hidden = false; setTimeout(() => $('imp-sup')?.focus(), 0); }
 function closeImport() { $('importModal').hidden = true; AV.imp = null; }
@@ -14402,7 +14466,7 @@ function renderImport() {
       ${I.sheets?.length > 1 ? `<div class="row"><label class="pf"><span>Sheet</span><select id="imp-sheet">${I.sheets.map((x, i) => `<option value="${i}"${i === I.sheet ? ' selected' : ''}>${esc(String(x.name).slice(0, 40))} (${plural(x.rows.filter(r => r.some(c => String(c ?? '').trim())).length, 'row')})</option>`).join('')}</select></label><span class="note">This file has ${I.sheets.length} sheets.</span></div>` : ''}
       <div class="row"><label class="checks"><input type="checkbox" id="imp-hashead"${I.header >= 0 ? ' checked' : ''}> The list has a heading row</label>${I.header >= 0 ? `<label class="pf"><span>Heading row</span><input id="imp-hrow" class="n" type="number" min="1" max="${I.rows.length}" value="${I.header + 1}"></label>` : ''}</div>
       <div class="mapgrid">${AV_FIELDS.map(([k, l]) => `<label><span>${l}</span><select data-impmap="${k}"><option value="">Not in list</option>${cols}</select></label>`).join('')}</div>
-      <div style="overflow-x:auto"><table class="sched preview"><thead><tr><th>Botanical name</th><th>Common</th><th>Pot size</th><th>Flowering group</th><th class="n">Price</th><th>Stock</th><th>Code</th></tr></thead><tbody>${items.slice(0, 8).map(it => `<tr><td><i>${esc(it.b)}</i>${it.cv ? ` ‘${esc(it.cv)}’` : ''}</td><td>${esc(it.c)}</td><td>${esc(it.sz)}</td><td>${esc(it.fg)}</td><td class="n">${it.pr != null ? money(it.pr) : ''}</td><td>${esc(it.st)}</td><td>${esc(it.code)}</td></tr>`).join('') || '<tr><td class="empty" colspan="7">No plant lines found with these columns.</td></tr>'}</tbody></table></div>
+      <div style="overflow-x:auto"><table class="sched preview"><thead><tr><th>Botanical name</th><th>Common</th><th>Pot size</th><th>Flowering group</th><th class="n">Price</th><th>Stock</th><th>Code</th><th>Flower colour</th><th>Flowering</th></tr></thead><tbody>${items.slice(0, 8).map(it => `<tr><td><i>${esc(it.b)}</i>${it.cv ? ` ‘${esc(it.cv)}’` : ''}</td><td>${esc(it.c)}</td><td>${esc(it.sz)}</td><td>${esc(it.fg)}</td><td class="n">${it.pr != null ? money(it.pr) : ''}</td><td>${esc(it.st)}</td><td>${esc(it.code)}</td><td>${colourOf(it.fc) ? `<span class="fdot" style="background:${colourOf(it.fc)[1]}"></span>${esc(colourOf(it.fc)[0])}` : esc(it.fc || '')}</td><td>${it.fm ? monthRange(it.fm) : ''}</td></tr>`).join('') || '<tr><td class="empty" colspan="9">No plant lines found with these columns.</td></tr>'}</tbody></table></div>
       <div class="row"><button class="btn" type="button" data-imp="back">Back</button><button class="btn primary" type="button" data-imp="save"${items.length ? '' : ' disabled'}>Save ${items.length.toLocaleString('en-GB')} lines</button><span class="note" style="color:var(--crit)">${esc(I.err)}</span></div>`}`;
   if (I.rows) for (const sel of el.querySelectorAll('[data-impmap]')) sel.value = I.map[sel.dataset.impmap] ?? '';
 }
@@ -14474,7 +14538,7 @@ async function renderAvailability() {
       <td class="ck"><input type="checkbox" data-av="${it.id}"${AV.sel.has(it.id) ? ' checked' : ''} aria-label="Select ${esc(it.b)}"></td>
       <td><i>${esc(it.b)}</i>${it.cv ? ` ‘${esc(it.cv)}’` : ''}${it.c ? `<span class="cn"> · ${esc(it.c)}</span>` : ''}</td><td>${esc(it.sz)}</td><td>${esc(it.fg || '')}</td><td>${esc(it.code)}</td><td>${esc(it.st)}</td>
       <td class="n">${it.pr != null ? money(it.pr) : ''}</td>
-      <td>${mine ? `<span class="mine-tag" title="${esc(mine.common || mine.botanical)}${mine.cost != null && it.pr != null && Math.abs(num(mine.cost) - it.pr) > 0.004 ? ' · your price ' + money(num(mine.cost)) : ''}">In my plants${mine.cost != null && it.pr != null && Math.abs(num(mine.cost) - it.pr) > 0.004 ? ' · price differs' : ''}</span>` : ''}</td></tr>`).join('')}</tbody>
+      <td>${mine && !sameSize(mine, it) ? `<span class="mine-tag" title="${esc(mine.common || mine.botanical)}, ${esc(mine.supply)}">In my plants · new pot size</span>` : mine ? `<span class="mine-tag" title="${esc(mine.common || mine.botanical)}${mine.cost != null && it.pr != null && Math.abs(num(mine.cost) - it.pr) > 0.004 ? ' · your price ' + money(num(mine.cost)) : ''}">In my plants${mine.cost != null && it.pr != null && Math.abs(num(mine.cost) - it.pr) > 0.004 ? ' · price differs' : ''}</span>` : ''}</td></tr>`).join('')}</tbody>
       ${rows.length > shown.length ? `<tfoot><tr><td colspan="8" class="note" style="font-weight:400">Showing 400 of ${rows.length.toLocaleString('en-GB')} lines. Search to narrow the list.</td></tr></tfoot>` : ''}`;
   renderAvBar();
 }
@@ -14483,6 +14547,7 @@ function renderAvBar() {
   $('avBar').hidden = !n && !AV.busy;
   $('avSelN').textContent = `${n} selected`;
   $('avAdd').disabled = AV.busy || !n; $('avClear').disabled = AV.busy;
+  $('avToGardenL').hidden = !S.g; $('avToGardenN').textContent = S.g ? `Add to ${S.g.name}` : '';
 }
 $('dbTabMine').addEventListener('click', () => { DB.view = 'mine'; showDbView(); });
 $('dbTabAvail').addEventListener('click', () => { DB.view = 'avail'; showDbView(); });
@@ -14496,6 +14561,11 @@ $('avList').addEventListener('change', e => { AV.listId = e.target.value; store.
 $('avSearch').addEventListener('input', e => { AV.q = e.target.value; renderAvailability(); });
 $('avShow').addEventListener('change', e => { AV.show = e.target.value; renderAvailability(); });
 $('avImport').addEventListener('click', openImport);
+$('avSum').addEventListener('click', e => {
+  const b = e.target.closest('[data-avsum]'); if (!b) return;
+  if (b.dataset.avsum === 'check') { DB.layer = '__check'; DB.view = 'mine'; showDbView(); $('dbLayer').value = '__check'; }
+  $('avSum').hidden = true;
+});
 $('avClear').addEventListener('click', () => { AV.sel.clear(); renderAvailability(); });
 $('avTable').addEventListener('change', e => {
   const t = e.target;
@@ -14516,49 +14586,68 @@ $('avAdd').addEventListener('click', async () => {
   const l = curList(); if (!l || !AV.sel.size || AV.busy) return;
   const items = AV.items.filter(it => AV.sel.has(it.id)); if (!items.length) return;
   AV.busy = true; renderAvBar();
-  const layerPick = ROLES[$('avLayer').value] ? $('avLayer').value : '', details = {};
-  const colourHex = name => (FLOWER_COLOURS.find(([n]) => normName(n) === normName(name)) || [])[1] || null;
-  let added = 0, updated = 0, failed = 0; const changes = [];
+  const layerPick = ROLES[$('avLayer').value] ? $('avLayer').value : '', pfafMine = $('avPfaf').checked, toGarden = !!S.g && $('avToGarden').checked;
+  let added = 0, updated = 0, sized = 0, failed = 0; const changes = [], ids = [], report = [];
   for (let n = 0; n < items.length; n++) {
-    const it = items[n], d = details[it.id] || {}, mine = myPlantFor(it, l.supplier);
+    const it = items[n], mine = myPlantFor(it, l.supplier);
     $('avProgress').textContent = `Saving ${n + 1} of ${items.length}…`;
     const sp = splitCv(it.b, it.cv);   // lists imported before cultivars were kept apart have them in the name
-    const base = mine ? { ...mine } : { common: it.c || '', botanical: sp.b, cultivar: sp.cv, role: 'herbaceous', light: [], moisture: [] };
+    const base = mine ? JSON.parse(JSON.stringify(mine)) : { common: it.c || '', botanical: sp.b, cultivar: sp.cv, role: 'herbaceous', light: [], moisture: [] };
     delete base.id;
-    if (!mine) {   // a new species is filled in from Plants For A Future: its layer, size, months and foliage
-      const r = pfafFind(sp.b);
-      if (r) { base._new = true; pfafFill(base, r); delete base._new; } else base.role = pfafGenusLayer(sp.b) || 'herbaceous';
+    const got = [], check = new Set(base.check || []), r = pfafFind(sp.b);
+    if (mine) { const x = splitCv(base.botanical, base.cultivar); base.botanical = x.b; if (x.cv) base.cultivar = x.cv; }   // a cultivar once kept in the name goes to its own field
+    else {   // a new species is filled in from Plants For A Future: its layer, size, months and foliage
+      if (r) { base._new = true; got.push(...pfafFill(base, r)); delete base._new; } else { base.role = pfafGenusLayer(sp.b) || 'herbaceous'; check.add('Not in Plants For A Future: check its layer, size and months'); }
       if (layerPick) base.role = layerPick;
     }
     const fill = (k, v) => { if (v != null && v !== '' && (base[k] == null || base[k] === '' || !mine)) base[k] = v; };
     base.botanical = base.botanical || sp.b;
     fill('cultivar', sp.cv);
-    fill('common', it.c || d.common || '');
+    fill('common', it.c);
     if (!mine && !base.common) base.common = sp.b;
-    base.supply = it.sz || base.supply || '';
-    if (it.pr != null) base.cost = it.pr;
+    /* the same pot size updates the price; another pot size is kept beside it, to pick in the species form */
+    const other = mine && !!normName(base.supply) && normName(base.supply) !== normName(it.sz);
+    if (other) { base.sizes = [...(base.sizes || []).filter(x => normName(x.supply) !== normName(it.sz)), { supply: it.sz || '', cost: it.pr ?? null, code: it.code || '' }]; sized++; }
+    else {
+      base.supply = it.sz || base.supply || '';
+      if (it.pr != null) base.cost = it.pr;
+      base.source = { list: l.id, listName: `${l.supplier} · ${l.name}`, code: it.code || '', stock: it.st || '', checkedAt: Date.now() };
+    }
     base.supplier = l.supplier;
     fill('floweringGroup', it.fg);
-    base.source = { list: l.id, listName: `${l.supplier} · ${l.name}`, code: it.code || '', stock: it.st || '', checkedAt: Date.now() };
-    fill('height', it.h ?? (num(d.height_m, NaN) > 0 ? +d.height_m : null));
-    fill('spread', it.sp ?? (num(d.spread_m, NaN) > 0 ? +d.spread_m : null));
-    fill('potSpread', num(d.planted_spread_m, NaN) > 0 ? +d.planted_spread_m : null);
-    if (d.flower_from >= 1 && d.flower_from <= 12) { fill('flowerFrom', +d.flower_from); fill('flowerTo', d.flower_to >= 1 && d.flower_to <= 12 ? +d.flower_to : +d.flower_from); }
-    const hex = d.flower_colour ? colourHex(d.flower_colour) : null; if (hex) { fill('flowerColor', hex); fill('flowerColorName', FLOWER_COLOURS.find(c => c[1] === hex)?.[0]); }
-    if (FOLIAGE[d.foliage]) fill('foliage', d.foliage);
-    if (!(base.interest || []).length) { const its = cleanInterest((Array.isArray(d.interest) ? d.interest : []).map(x => ({ kind: x?.kind, from: x?.from, to: x?.to, color: colourHex(x?.colour) }))); if (its.length) base.interest = its; }
+    fill('height', it.h); fill('spread', it.sp);
+    if (it.fm && (!mine || !base.flowerFrom)) [base.flowerFrom, base.flowerTo] = it.fm;
+    const fc = colourOf(it.fc); if (fc && (!mine || !base.flowerColor)) { base.flowerColor = fc[1]; base.flowerColorName = fc[0]; }
+    if (mine && pfafMine && r) got.push(...pfafFill(base, r));   // only the blanks of a plant I already have
+    if (!base.flowerColor && interestOf(base) === 'flowers') {
+      const gc = colourGuess(base.cultivar, base.botanical);
+      if (gc) { base.flowerColor = gc[1]; base.flowerColorName = gc[0]; got.push('flower colour (a guess)'); check.add(`Flower colour guessed from the name “${gc[2]}”`); }
+    }
+    if (got.some(x => /^spread \(estimated/.test(x))) check.add('Spread estimated from its height');
     if (!(num(base.spread) > 0)) base.spread = 0.5;
+    if (check.size) base.check = [...check]; else delete base.check;
     const id = mine?.id || uid();
     try {
       if (S.online) await S.db.doc('plants/' + id).set(base);
       changes.push({ id, before: mine ? { ...mine } : null, after: { id, ...base } });
-      upsertPlant({ id, ...base });
+      upsertPlant({ id, ...base }); ids.push(id);
       if (mine) updated++; else added++;
+      report.push({ name: `<i>${esc(base.botanical)}</i>${base.cultivar ? ` ‘${esc(base.cultivar)}’` : ''}${other ? ` (${esc(it.sz || 'another size')})` : ''}`, got: got.filter(x => x !== 'flower colour (a guess)' && x !== 'common name'), check: [...check].filter(x => !(mine?.check || []).includes(x)) });
     } catch { failed++; }
   }
-  if (changes.length) pushHistory({ plants: changes });
+  /* the open garden gets them in its plant library, undone with the plants in one step */
+  let inGarden = 0; const gBefore = toGarden ? JSON.stringify(S.g) : null;
+  if (toGarden) { const have = libIds(), add = [...new Set(ids)].filter(id => !have.has(id)); if (add.length) { S.g.palette = [...new Set([...(S.g.palette || [...have]), ...add])]; inGarden = add.length; saveGarden(); } }
+  if (changes.length || inGarden) pushHistory({ plants: changes, ...(inGarden ? { garden: { id: S.g.id, before: gBefore, after: JSON.stringify(S.g) } } : {}) });
   AV.busy = false; AV.sel.clear();
-  $('avProgress').textContent = `${added ? plural(added, 'plant') + ' added' : ''}${added && updated ? ', ' : ''}${updated ? plural(updated, 'plant') + ' updated' : ''}${failed ? ` · ${failed} couldn’t be saved` : ''}. Find them under My plants.`;
+  $('avProgress').textContent = '';
+  const filled = report.filter(x => x.got.length), toCheck = report.filter(x => x.check.length), list = (xs, f) => `<ul>${xs.slice(0, 12).map(f).join('')}${xs.length > 12 ? `<li>and ${xs.length - 12} more</li>` : ''}</ul>`;
+  $('avSum').innerHTML = `<div class="avsum-h"><b>${[added && plural(added, 'plant') + ' added', updated && plural(updated, 'plant') + ' updated', failed && `${failed} couldn’t be saved`].filter(Boolean).join(', ') || 'Nothing changed'}.</b>
+      <span>${[sized && `${plural(sized, 'other pot size')} kept on ${sized === 1 ? 'its' : 'their'} species`, inGarden && `${inGarden} added to ${esc(S.g.name)}`].filter(Boolean).join('; ')}${sized || inGarden ? '.' : ''} Find them under My plants.</span>
+      <button class="btn sm" type="button" data-avsum="close">Dismiss</button></div>
+    ${filled.length ? `<p>Filled in from Plants For A Future:</p>${list(filled, x => `<li>${x.name}: ${esc(x.got.join(', '))}</li>`)}` : ''}
+    ${toCheck.length ? `<p>Still to check:</p>${list(toCheck, x => `<li>${x.name}: ${esc(x.check.join('; '))}</li>`)}<button class="btn sm" type="button" data-avsum="check">Show the plants to check</button>` : ''}`;
+  $('avSum').hidden = false;
   renderAvailability(); renderLibrary();
   setTimeout(() => { if (!AV.busy && !AV.sel.size) $('avBar').hidden = true; }, 6000);
 });
