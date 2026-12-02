@@ -805,6 +805,9 @@ html[data-skin=root] ::selection { background: var(--accent); color: var(--accen
         <button class="mi" id="ulToggle" type="button">Hide plan</button>
         <button class="mi danger" id="ulRemove" type="button">Remove plan</button>
         <p class="note" style="margin:2px 4px 0">SVG, PDF (page 1), PNG or JPEG.</p>
+        <button class="mi" id="geoImport" type="button" title="Outlines and trees from Land App or another mapping tool">Import map shapes…</button>
+        <input type="file" id="geoFile" accept=".geojson,.json,.kml,application/geo+json,application/json,application/vnd.google-earth.kml+xml" hidden>
+        <p class="note" style="margin:2px 4px 0">GeoJSON or KML from Land App or Google Earth: outlines become areas, points existing trees. Or drop the file on the plan.</p>
         <div style="border-top:1px solid var(--line);margin:6px 0 4px"></div>
         <button class="mi" id="aerPick" type="button">Aerial photo from map…</button>
         <label class="mi ulop"><span>Aerial transparency</span><input type="range" id="aerOpacity" min="10" max="100" step="5" value="90" aria-label="Aerial photo opacity"></label>
@@ -11752,7 +11755,7 @@ function renderTools() {
   else if (S.tool === 'select' && S.g?.underlay && !S.g.underlay.calibrated) h = 'Your plan isn’t scaled yet. Use Set scale and click two points a known distance apart.';
   $('hint').textContent = h; $('hint').title = h;
   const u = S.g?.underlay;
-  $('ulImport').disabled = !S.g || S.busy || (S.loaded && S.online && !S.assets);
+  $('ulImport').disabled = !S.g || S.busy || (S.loaded && S.online && !S.assets); $('geoImport').disabled = !S.g;
   $('ulImport').textContent = S.busy ? 'Importing…' : u ? 'Replace plan…' : 'Import plan…';
   $('ulMenuBtn').textContent = (u && !u.calibrated ? 'Site plan · not scaled' : 'Site plan') + ' ▾';
   updateClear();
@@ -12568,6 +12571,106 @@ async function placeExisting(c, r) {
   saveGarden(); renderLibrary(); renderInspector(); refreshDerived();
   setStatus(`${p.common || 'Existing plant'} added, ${num(plantAt(pl).spread).toFixed(1)} m across${made ? ' (a new existing plant in this garden only)' : ''}. Drag again for another; press E to choose a different one. Ctrl+Z undoes it.`);
 }
+/* ---------- map shapes from Land App (or anything that exports GeoJSON or KML) ----------
+   Outlines become areas and points become existing trees, at their real place on the ground: through the garden's
+   position on the aerial map when it has one; otherwise the plot is put on the map round them. One undo step. */
+function parseGeo(text, name) {
+  const feats = [], nameOf = o => { if (!o || typeof o !== 'object') return ''; for (const k of ['name', 'Name', 'NAME', 'title', 'label', 'Label', 'feature_name', 'land_use', 'landuse', 'LandCover', 'land_cover', 'type', 'description']) if (typeof o[k] === 'string' && o[k].trim()) return o[k].trim(); return ''; };
+  if (/\.kml$/i.test(name) || /^\s*<(\?xml|kml)/i.test(text)) {
+    const doc = new DOMParser().parseFromString(text, 'application/xml'); if (doc.querySelector('parsererror')) throw new Error('This KML file couldn’t be read.');
+    const coords = el => (el?.textContent || '').trim().split(/\s+/).map(t => t.split(',').map(Number)).filter(c => c.length >= 2 && c.every(Number.isFinite)).map(c => [c[0], c[1]]);
+    for (const pm of doc.getElementsByTagName('Placemark')) {
+      const nm = (pm.getElementsByTagName('name')[0]?.textContent || '').trim();
+      for (const pg of pm.getElementsByTagName('Polygon')) { const ob = pg.getElementsByTagName('outerBoundaryIs')[0] || pg; feats.push({ kind: 'poly', name: nm, ring: coords(ob.getElementsByTagName('coordinates')[0]) }); }
+      for (const ls of pm.getElementsByTagName('LineString')) feats.push({ kind: 'line', name: nm, ring: coords(ls.getElementsByTagName('coordinates')[0]) });
+      for (const pt of pm.getElementsByTagName('Point')) { const c = coords(pt.getElementsByTagName('coordinates')[0])[0]; if (c) feats.push({ kind: 'point', name: nm, at: c }); }
+    }
+    return feats;
+  }
+  let j; try { j = JSON.parse(text); } catch { throw new Error('This file isn’t GeoJSON or KML.'); }
+  const geom = (gm, nm) => {
+    if (!gm) return;
+    if (gm.type === 'Polygon') feats.push({ kind: 'poly', name: nm, ring: gm.coordinates?.[0] || [] });
+    else if (gm.type === 'MultiPolygon') for (const p of gm.coordinates || []) feats.push({ kind: 'poly', name: nm, ring: p?.[0] || [] });
+    else if (gm.type === 'Point') feats.push({ kind: 'point', name: nm, at: gm.coordinates });
+    else if (gm.type === 'MultiPoint') for (const c of gm.coordinates || []) feats.push({ kind: 'point', name: nm, at: c });
+    else if (gm.type === 'LineString' || gm.type === 'MultiLineString') feats.push({ kind: 'line', name: nm, ring: [] });
+    else if (gm.type === 'GeometryCollection') for (const x of gm.geometries || []) geom(x, nm);
+  };
+  const walk = o => { if (!o) return; if (o.type === 'FeatureCollection') (o.features || []).forEach(walk); else if (o.type === 'Feature') geom(o.geometry, nameOf(o.properties)); else geom(o, ''); };
+  walk(j);
+  const crs = j?.crs?.properties?.name || '';
+  if (crs && !/4326|CRS84/i.test(crs)) throw new Error('This file is in map grid coordinates (' + crs.replace(/^.*::?/, 'EPSG ') + '). Export it again as GeoJSON in latitude and longitude (WGS84, EPSG 4326).');
+  return feats;
+}
+const AREA_BY_NAME = [[/hedge/i, 'hedge'], [/build|house|barn|shed|garage|stable|greenhouse|polytunnel/i, 'building'], [/path|track|drive|road|paving|patio|yard|hardstanding/i, 'path'], [/pond|water|lake|stream|ditch|reservoir/i, 'water'], [/wood|copse|plantation|forest|spinney|shelterbelt/i, 'wood']];
+async function importGeo(file) {
+  const g = S.g; if (!g) return;
+  let feats;
+  try { feats = parseGeo(await file.text(), file.name || ''); } catch (err) { setStatus(err.message || 'This file couldn’t be read.', true); return; }
+  const ok = c => Array.isArray(c) && Math.abs(c[0]) <= 180 && Math.abs(c[1]) <= 90;
+  const lines = feats.filter(f => f.kind === 'line').length;
+  feats = feats.filter(f => f.kind === 'point' ? ok(f.at) : f.kind === 'poly' && f.ring.length >= 4 && f.ring.every(ok));
+  if (!feats.length) { setStatus(lines ? 'That file only has lines in it. Draw lines as areas in Land App (or here with the Area tool) and try again.' : 'No outlines or points in latitude and longitude found in that file. From Land App, export the map as GeoJSON or KML.', true); return; }
+  /* latitude and longitude to plan metres, about a corner of the plot (the garden's own, or one put round the shapes) */
+  const z = 20, n = num(g.north, 0) * Math.PI / 180;
+  const plan = (o, [lon, lat]) => { const m = MERC.mpp(o.lat, z), [ax, ay] = MERC.px(o.lat, o.lon, z), [px, py] = MERC.px(lat, lon, z), dx = px - ax, dy = py - ay; return [(dx * Math.cos(n) - dy * Math.sin(n)) * m, (dx * Math.sin(n) + dy * Math.cos(n)) * m]; };
+  const first = feats[0].at || feats[0].ring[0], hadMap = !!g.aerial, empty = !g.plantings.length && !g.areas.length && !beds().length;
+  let o = hadMap ? g.aerial : { lat: first[1], lon: first[0] };
+  const all = feats.flatMap(f => f.at ? [plan(o, f.at)] : f.ring.map(c => plan(o, c)));
+  const xs = all.map(p => p[0]), ys = all.map(p => p[1]), x0 = Math.min(...xs), y0 = Math.min(...ys), x1 = Math.max(...xs), y1 = Math.max(...ys);
+  if (x1 - x0 > 3000 || y1 - y0 > 3000) { setStatus(`Those shapes spread over ${Math.round(Math.max(x1 - x0, y1 - y0) / 1000)} km. Export just the garden or field from Land App and try again.`, true); return; }
+  const gBefore = JSON.stringify(g), margin = 1;
+  let sx = 0, sy = 0;
+  if (!hadMap) {   /* put the plot on the map: its corner a metre above and left of the shapes */
+    sx = x0 - margin; sy = y0 - margin;
+    const m = MERC.mpp(o.lat, z), [ax, ay] = MERC.px(o.lat, o.lon, z), th = -n, [lat, lon] = MERC.ll(ax + (sx * Math.cos(th) - sy * Math.sin(th)) / m, ay + (sx * Math.sin(th) + sy * Math.cos(th)) / m, z);
+    g.aerial = { lat: +lat.toFixed(7), lon: +lon.toFixed(7), opacity: 0.9 };
+    if (g.lat == null) { g.lat = +lat.toFixed(4); g.lon = +lon.toFixed(4); }
+    const W = Math.ceil(r2(x1 - x0 + 2 * margin) * 2) / 2, D = Math.ceil(r2(y1 - y0 + 2 * margin) * 2) / 2;   // to the half metre above, after rounding off float noise
+    if (empty) { g.width = clamp(W, 1, 2000); g.depth = clamp(D, 1, 2000); } else { g.width = Math.max(g.width, W); g.depth = Math.max(g.depth, D); }
+  }
+  const at = (c, ref = o) => { const [x, y] = plan(ref, c); return [r2(x - sx), r2(y - sy)]; };
+  const nb = [], made = [], places = [];
+  for (const f of feats.filter(f => f.kind === 'poly')) {
+    let pts = f.ring.map(c => at(c)); const a = pts[0], b = pts[pts.length - 1]; if (a[0] === b[0] && a[1] === b[1]) pts.pop();
+    pts = pts.filter((p, i) => !i || p[0] !== pts[i - 1][0] || p[1] !== pts[i - 1][1]);
+    if (pts.length > 400) { const k = Math.ceil(pts.length / 400); pts = pts.filter((_, i) => i % k === 0); }
+    if (pts.length < 3) continue;
+    const bed = { id: uid(), pts, straight: true }, kind = (AREA_BY_NAME.find(([re]) => re.test(f.name)) || [])[1];
+    if (f.name) bed.name = f.name.slice(0, 60);
+    if (kind === 'wood') bed.wood = { h: 12, dens: 'light', leaf: 'deciduous' }; else if (kind) bed.kind = kind;
+    nb.push(bed);
+  }
+  /* trees: one existing species for each name, filled from Plants For A Future when the name is one it knows */
+  const byName = new Map();
+  for (const f of feats.filter(f => f.kind === 'point')) {
+    const nm = (f.name || '').trim() || 'Tree', key = nm.toLowerCase();
+    let p = byName.get(key) || S.plants.find(x => x.existing && (g.palette || []).includes(x.id) && [x.common, x.botanical].some(v => (v || '').toLowerCase() === key));
+    if (!p) {
+      const list = pfafList().list, hit = pfafFind(nm) || list.find(x => x.lc === key) || list.find(x => x.lc.split(/\s*[,;]\s*/).includes(key)) || null, w = hit?.w || 4;
+      const sp = { _new: true, common: hit ? '' : nm, botanical: '', role: w >= 6 ? 'canopy' : w >= 3 ? 'understory' : 'shrub', existing: true, spread: w, height: null, potSpread: null, cost: null, light: ['sun'], moisture: ['moist'] };
+      if (hit) pfafFill(sp, hit);
+      if (!(num(sp.height) > 0)) sp.height = Math.min(120, Math.round(w * 1.5 * 10) / 10);
+      delete sp._new; delete sp._touched; delete sp._pfafGot;
+      const id = uid(), body = { ...sp, updatedAt: Date.now() };
+      if (S.online) { try { await S.db.doc('plants/' + id).set(body); } catch (err) { setStatus('Couldn’t save the trees: ' + (err?.message || 'try again'), true); g.aerial = JSON.parse(gBefore).aerial; Object.assign(g, { width: JSON.parse(gBefore).width, depth: JSON.parse(gBefore).depth }); return; } }
+      upsertPlant({ id, ...body }); p = plantById(id); made.push(id);
+    }
+    byName.set(key, p);
+    const [x, y] = at(f.at); places.push(stampPhase({ id: uid(), plantId: p.id, x, y, qty: 1, status: 'retain' }));
+  }
+  if (made.length) g.palette = [...new Set([...(g.palette || [...libIds()]), ...made])];
+  if (nb.length) g.beds = [...beds(), ...nb];
+  g.plantings.push(...places);
+  pushHistory({ plants: made.map(id => ({ id, before: null, after: { ...plantById(id) } })), garden: { id: g.id, before: gBefore, after: JSON.stringify(g) } });
+  const out = [...nb.flatMap(b => b.pts), ...places.map(p => [p.x, p.y])].filter(([x, y]) => x < 0 || y < 0 || x > g.width || y > g.depth).length;
+  S.sel = null; S.multi = []; S.bedSel = null; S.aerHidden = false;
+  saveGarden(); resetView(); renderAll();
+  const what = [nb.length ? plural(nb.length, 'area') : '', places.length ? plural(places.length, 'existing tree') : ''].filter(Boolean).join(' and ');
+  setStatus(S.note = `Imported ${what} from ${file.name || 'the file'}${!hadMap ? `. The plot is ${g.width} × ${g.depth} m and now sits on the aerial map` : ''}${out ? '. Some of it reaches past the plot edge: Site plan → Move on the map… takes it in' : ''}${lines ? `. ${plural(lines, 'line')} left out` : ''}. Ctrl+Z undoes it.`);
+}
+
 /* the box round everything drawn on the plan, with a margin */
 function trimPlot(margin = 0.5) {
   const g = S.g; if (!g) return false;
@@ -13819,6 +13922,12 @@ function openPlantEditor(id) {
   setTimeout(() => (id ? $('sp-common') : $('sp-bot'))?.focus(), 0);
 }
 $('ulImport').addEventListener('click', () => { closeUlMenu(); $('ulFile').click(); });
+$('geoImport').addEventListener('click', () => { closeUlMenu(); $('geoFile').click(); });
+$('geoFile').addEventListener('change', e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) importGeo(f); });
+/* a map file dropped on the plan */
+const isGeoFile = f => /\.(geo)?json$|\.kml$/i.test(f?.name || '') || /geo\+json|kml/.test(f?.type || '');
+$('map').parentElement.addEventListener('dragover', e => { if ([...(e.dataTransfer?.items || [])].some(i => i.kind === 'file')) e.preventDefault(); });
+$('map').parentElement.addEventListener('drop', e => { const f = e.dataTransfer?.files?.[0]; if (!f) return; e.preventDefault(); if (!S.g) return; if (isGeoFile(f)) importGeo(f); else importPlan(f); });
 $('ulFile').addEventListener('change', e => { const f = e.target.files?.[0]; e.target.value = ''; importPlan(f); });
 $('ulScale').addEventListener('click', () => { closeUlMenu(); setTool(S.tool === 'scale' ? 'select' : 'scale'); });
 for (const id of ['cropTool', 'cropTool2']) $(id).addEventListener('click', () => { closeUlMenu(); if (!$('detailsModal').hidden) closeDetails(); if (S.g) setTool(S.tool === 'crop' ? 'select' : 'crop'); });

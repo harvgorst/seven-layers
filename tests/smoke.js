@@ -2063,6 +2063,55 @@ test('Search PFAF: the whole Plants For A Future list, by common name, filtered 
   eq(app.errors, [], 'no errors');
 });
 
+test('Land App map shapes: GeoJSON outlines become areas and points existing trees, at their place on the aerial map; a new garden is put on the map round them; KML too; one undo', async open => {
+  const lat0 = 51.0, lon0 = -0.5, ll = (e, s) => [+(lon0 + e / (111320 * Math.cos(lat0 * Math.PI / 180))).toFixed(8), +(lat0 - s / 111320).toFixed(8)];   // metres east and south of the corner
+  const rect = (e, s, w, d) => [[ll(e, s), ll(e + w, s), ll(e + w, s + d), ll(e, s + d), ll(e, s)]];
+  const geo = { type: 'FeatureCollection', features: [
+    { type: 'Feature', properties: { name: 'Orchard' }, geometry: { type: 'Polygon', coordinates: rect(2, 2, 10, 6) } },
+    { type: 'Feature', properties: { name: 'Old barn' }, geometry: { type: 'Polygon', coordinates: rect(14, 2, 4, 3) } },
+    { type: 'Feature', properties: { name: 'Quercus robur' }, geometry: { type: 'Point', coordinates: ll(5, 12) } },
+    { type: 'Feature', properties: { name: 'Quercus robur' }, geometry: { type: 'Point', coordinates: ll(9, 12) } },
+    { type: 'Feature', properties: { name: 'Boundary' }, geometry: { type: 'LineString', coordinates: [ll(0, 0), ll(5, 0)] } }] };
+  const seed = sample();
+  seed['gardens/g1'].north = 0; seed['gardens/g1'].aerial = { lat: lat0, lon: lon0, opacity: 0.9 };
+  seed['gardens/g2'] = { name: 'Long Field', width: 10, depth: 10, north: 0, updatedAt: 1, areas: [], plantings: [], palette: [] };
+  const app = await open(seed), p = app.page;
+  const area = pts => Math.abs(pts.reduce((t, [x, y], i) => { const [x2, y2] = pts[(i + 1) % pts.length]; return t + x * y2 - x2 * y; }, 0) / 2);
+  // a garden already on the map: shapes land where they are on the ground
+  await p.setInputFiles('#geoFile', { name: 'farm.geojson', mimeType: 'application/geo+json', buffer: Buffer.from(JSON.stringify(geo)) });
+  await p.waitForTimeout(900);
+  let g = await app.store('gardens/g1');
+  const orch = g.beds.find(b => b.name === 'Orchard'), barn = g.beds.find(b => b.name === 'Old barn');
+  ok(orch && Math.abs(area(orch.pts) - 60) < 1.5 && Math.abs(orch.pts[0][0] - 2) < 0.1 && Math.abs(orch.pts[0][1] - 2) < 0.1, 'the orchard is 10 × 6 m, 2 m in from the corner: ' + JSON.stringify(orch?.pts));
+  eq([barn?.kind, orch?.kind, !!barn?.straight], ['building', undefined, true], 'a barn is a building, with straight edges');
+  const oaks = g.plantings.filter(x => x.status === 'retain' && x.id !== 'g');
+  eq(oaks.length, 2, 'two trees');
+  ok(oaks[0].plantId === oaks[1].plantId && Math.abs(oaks[0].x - 5) < 0.1 && Math.abs(oaks[0].y - 12) < 0.1, 'one species, at their place: ' + JSON.stringify(oaks));
+  const oak = await app.store('plants/' + oaks[0].plantId);
+  ok(oak.existing && oak.role === 'canopy' && /Quercus robur/.test(oak.botanical) && g.palette.includes(oaks[0].plantId), 'an existing oak, filled from PFAF, in this garden');
+  ok(/Imported 2 areas and 2 existing trees/.test(await app.status()) && /1 line left out/.test(await app.status()) && /past the plot edge/.test(await app.status()), 'says what came in: ' + await app.status());
+  await p.click('#undoBtn'); await p.waitForTimeout(900);
+  g = await app.store('gardens/g1');
+  ok(!(g.beds || []).length && g.plantings.length === 7 && !(await app.store('plants/' + oaks[0].plantId)), 'one undo takes it all back');
+  // a new, empty garden with no map: the plot is put on the map round the shapes
+  await p.selectOption('#gardenSel', 'g2'); await p.waitForTimeout(400);
+  const kml = `<?xml version="1.0"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document><Placemark><name>Field pond</name><Polygon><outerBoundaryIs><LinearRing><coordinates>${rect(20, 30, 8, 5)[0].map(c => c.join(',') + ',0').join(' ')}</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark>
+    <Placemark><name>Hedge</name><Polygon><outerBoundaryIs><LinearRing><coordinates>${rect(20, 40, 30, 1)[0].map(c => c.join(',')).join(' ')}</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark></Document></kml>`;
+  await p.setInputFiles('#geoFile', { name: 'field.kml', mimeType: 'application/vnd.google-earth.kml+xml', buffer: Buffer.from(kml) });
+  await p.waitForTimeout(900);
+  g = await app.store('gardens/g2');
+  eq([g.width, g.depth], [32, 13], 'the plot fits the shapes with a metre round them');
+  ok(g.aerial && Math.abs(g.aerial.lat - (lat0 - 29 / 111320)) < 0.00002 && Math.abs(g.aerial.lon - ll(19, 0)[0]) < 0.00002, 'and sits on the map: ' + JSON.stringify(g.aerial));
+  const pond = g.beds.find(b => b.name === 'Field pond');
+  ok(pond?.kind === 'water' && Math.abs(area(pond.pts) - 40) < 1 && Math.abs(pond.pts[0][0] - 1) < 0.1 && Math.abs(pond.pts[0][1] - 1) < 0.1, 'a pond, 8 × 5 m, a metre in: ' + JSON.stringify(pond?.pts));
+  eq(g.beds.find(b => b.name === 'Hedge')?.kind, 'hedge', 'a hedge');
+  // grid coordinates are turned away with a reason
+  await p.setInputFiles('#geoFile', { name: 'bng.geojson', mimeType: 'application/geo+json', buffer: Buffer.from(JSON.stringify({ type: 'FeatureCollection', crs: { type: 'name', properties: { name: 'urn:ogc:def:crs:EPSG::27700' } }, features: [] })) });
+  await p.waitForTimeout(300);
+  ok(/EPSG 27700/.test(await app.status()) && /WGS84/.test(await app.status()), 'British National Grid is explained: ' + await app.status());
+  eq(app.errors, [], 'no errors');
+});
+
 test('ticking On site keeps the species as an existing plant in this garden only', async open => {
   const app = await open(sample()), p = app.page;
   await p.click('#lib [data-edit=p0]'); await p.waitForTimeout(200);
