@@ -26,7 +26,7 @@
   --bed: #E6D6BE; --lawn: #DEE5CA; --pathc: #E6E0D4; --struct: #D6CFC2; --water: #CADDE1; --tree: #C0CCAC;
   --sun: #D9A93F; --shade: #7D8FA6; --wet: #5F93AA;
   --warn: #A06C1E; --crit: #A8402F;
-  --r-canopy: #2F5A3C; --r-understory: #4B807B; --r-shrub: #7E9A55; --r-herbaceous: #9C5378; --r-ground: #A39543; --r-tuber: #B97B42; --r-climber: #5D6FA3; --bar-edge: rgba(47, 43, 37, 0.2); --bar-pale: rgba(47, 43, 37, 0.5); --label: #000000; --exist: #7B7266;
+  --r-canopy: #2F5A3C; --r-understory: #4B807B; --r-shrub: #7E9A55; --r-herbaceous: #9C5378; --r-ground: #A39543; --r-tuber: #B97B42; --r-climber: #5D6FA3; --bar-edge: rgba(47, 43, 37, 0.2); --bar-pale: rgba(47, 43, 37, 0.5); --label: #000000; --exist: #3B6B4A;
   --f-display: "Cormorant Garamond", "Iowan Old Style", Georgia, serif;
   --f-body: "Source Serif 4", "Iowan Old Style", Georgia, serif;
   --f-mono: "Source Serif 4", Georgia, serif;
@@ -101,6 +101,9 @@ input[type=number] { font-variant-numeric: tabular-nums; }
 .pv i { color: var(--ink); }
 .insp .acts { display: flex; gap: 6px; margin-left: auto; padding-left: 8px; position: sticky; right: 0; background: var(--paper); box-shadow: -14px 0 10px -4px var(--paper); }   /* the actions stay in reach when the fields run past the edge */
 .insp .confirm-inline { flex-wrap: nowrap; }
+.props:has(.insp.wrap:not([hidden])) { height: auto; min-height: 48px; padding-top: 6px; padding-bottom: 6px; }
+.insp.wrap { flex-wrap: wrap; row-gap: 6px; height: auto; overflow: visible; }
+.insp.wrap .acts { position: static; box-shadow: none; }
 
 /* work area */
 .work { display: grid; grid-template-columns: minmax(0, 1fr) 14px var(--side-w, 360px); gap: 0; min-height: 0; }
@@ -151,7 +154,7 @@ html[data-skin=xp] .libchips button { border-radius: 0; }
   --accent: #667D5E; --accent-ink: #FFFDF8; --accent-soft: #E5E9DA; --crit: #A8402F; --warn: #A06C1E;
   --ground: #F1EBDF; --grid: #E3DACA; --grid-major: #D2C6B1; --bed: #E6D6BE;
   --r-canopy: #2F5A3C; --r-understory: #4B807B; --r-shrub: #7E9A55; --r-herbaceous: #9C5378; --r-ground: #A39543; --r-tuber: #B97B42; --r-climber: #5D6FA3;
-  --label: #000000; --exist: #7B7266; --shade: #1F2A44; }
+  --label: #000000; --exist: #3B6B4A; --shade: #1F2A44; }
 #map.panning, #map.panning * { cursor: grabbing !important; }
 #map { flex: 1; width: 100%; min-height: 0; display: block; touch-action: none; user-select: none; -webkit-user-select: none; }
 /* one face for every word on the plan, on screen, in the booklet and in the PDF (which embeds it), so all three match */
@@ -527,7 +530,7 @@ html[data-skin=drafting] {
   --paper: #ECEEE8; --panel: #F8F9F5; --ink: #1F2B26; --muted: #5F6964; --line: #CCD2CA; --line-soft: #DFE3DC;
   --accent: #2F5A3C; --accent-ink: #F8F9F5; --accent-soft: #DDE6DC;
   --ground: #F3F5F0; --grid: #E2E6DF; --grid-major: #CCD2CA;
-  --warn: #93641A; --crit: #A23A2C; --bar-edge: rgba(31, 43, 38, 0.2); --exist: #6B7570;
+  --warn: #93641A; --crit: #A23A2C; --bar-edge: rgba(31, 43, 38, 0.2); --exist: #3B6B4A;
   --f-display: "IBM Plex Sans Condensed", "Arial Narrow", "Roboto Condensed", sans-serif;
   --f-body: "IBM Plex Sans Condensed", "Arial Narrow", "Roboto Condensed", sans-serif; }
 html[data-skin=drafting] body { font-size: 14.5px; font-variant-numeric: tabular-nums; }
@@ -758,7 +761,7 @@ html[data-skin=root] .modal .card { box-shadow: 0 0 0 1px var(--accent), 0 18px 
 html[data-skin=root] .mapwrap { color-scheme: dark; color: #CFE3BC;
   --panel: #0F120E; --paper: #141812; --ink: #CFE3BC; --muted: #6F8462; --line: #263022; --line-soft: #1A2117;
   --accent: #9BE86A; --accent-ink: #0C0E0B; --accent-soft: #1C2A15; --crit: #FF6B5E; --warn: #E8C46A;
-  --ground: #1A2016; --grid: #232C1F; --grid-major: #2F3B29; --bed: #1C2618; --label: #E6F4D6; --exist: #8A9A80; --shade: #000000; }
+  --ground: #1A2016; --grid: #232C1F; --grid-major: #2F3B29; --bed: #1C2618; --label: #E6F4D6; --exist: #7FAF85; --shade: #000000; }
 html[data-skin=root] #map image.ul { filter: invert(1) hue-rotate(180deg); }
 html[data-skin=root] #map .sunwash { fill-opacity: 0.2; }
 html[data-skin=root] #map #shadows { opacity: 0.62; }
@@ -9851,7 +9854,7 @@ function applyTheme(t) {
   if (href && !document.querySelector(`link[data-theme-font="${t}"]`)) { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = href; l.dataset.themeFont = t; document.head.appendChild(l); }
 }
 (() => { let t = null; try { t = localStorage.getItem('gpm.theme'); } catch {} applyTheme(t); })();
-const ROLE_DEFAULTS = { canopy: '#2F5A3C', understory: '#4B807B', shrub: '#7E9A55', herbaceous: '#9C5378', ground: '#A39543', tuber: '#B97B42', climber: '#5D6FA3', existing: '#7B7266' };
+const ROLE_DEFAULTS = { canopy: '#2F5A3C', understory: '#4B807B', shrub: '#7E9A55', herbaceous: '#9C5378', ground: '#A39543', tuber: '#B97B42', climber: '#5D6FA3', existing: '#3B6B4A' };
 function applyRoleColours() {
   const rc = S.prefs.roleColors || {}, mw = document.querySelector('.mapwrap'), sr = document.querySelector('.sheetref');
   for (const k of Object.keys(ROLE_DEFAULTS)) {
@@ -9932,7 +9935,7 @@ const cultivarOf = p => (String(p?.cultivar || '').trim() || (String(p?.botanica
 function codeBase(p) {
   const b = latinOf(p).replace(/['"‘’“”×]/g, '').split(/\s+/).filter(Boolean), cv = cultivarOf(p);
   if (b.length < 2 && b.length && cv) return b[0].slice(0, 3) + ' ' + cv.replace(/[^\p{L}]/gu, '').slice(0, 3).toLowerCase();   // a genus and cultivar only: Rosa 'Olivia Rose Austin' is Ros oli
-  const base = b.length >= 2 ? b[0].slice(0, 3) + ' ' + b[1].slice(0, 3).toLowerCase() : (p.common || b[0] || '?').slice(0, 6);
+  const base = b.length >= 2 ? b[0].slice(0, 3) + ' ' + b[1].slice(0, 3).toLowerCase() : p.common === UNNAMED_EX ? 'Unnamed' : (p.common || b[0] || '?').slice(0, 6);
   return cv ? base + ' ' + cv[0].toUpperCase() : base;
 }
 let CODES = null;
@@ -9984,6 +9987,9 @@ function speciesStyle(p) {
   if (!p) return { col: '#999999', pat: 'solid' };
   let idx = S.g?.colors?.[p.id];
   if (idx == null) { let h = 0; for (const ch of String(p.id)) h = (h * 31 + ch.charCodeAt(0)) >>> 0; idx = h % (SPECIES_COLS.length * PAT_KEYS.length); }
+  if (p.existing && !/^#[0-9a-f]{6}$/i.test(p.planColor || '')) {   // plants already on site default to one dark green (Preferences → Existing plants)
+    const c = S.prefs?.roleColors?.existing; return { col: /^#[0-9a-f]{6}$/i.test(c || '') ? c : ROLE_DEFAULTS.existing, pat: PATTERNS[p.planPattern] ? p.planPattern : 'solid' };
+  }
   const col = /^#[0-9a-f]{6}$/i.test(p.planColor || '') ? p.planColor : SPECIES_COLS[idx % SPECIES_COLS.length];
   const pat = kindOf(p) === 'bulb' ? 'solid' : PATTERNS[p.planPattern] ? p.planPattern : idx < SPECIES_COLS.length ? 'solid' : PAT_KEYS[1 + (Math.floor(idx / SPECIES_COLS.length) - 1) % (PAT_KEYS.length - 1)];   // flat colour first; a pattern only once all 18 colours are in use
   return { col, pat };
@@ -10766,12 +10772,12 @@ function driftDotsCalc(a) {
 /* phases: each planting and drift is planted in phase 1, 2 or 3 (1 when unset). Viewing one phase hides later ones and
    shows earlier ones faint, as context; the presentation and plan sheet draw a phase the same way through S.print.phase */
 function phaseOf(x) { return clamp(Math.round(num(x?.phase, 1)), 1, 3); }
-function phased(g = S.g) { return !!g && (g.plantings.some(x => phaseOf(x) > 1) || g.areas.some(a => a.plantId && phaseOf(a) > 1)); }
+function phased(g = S.g) { return !!g && (g.plantings.some(x => phaseOf(x) > 1 && !plantById(x.plantId)?.existing) || g.areas.some(a => a.plantId && phaseOf(a) > 1)); }
 function phaseName(k, g = S.g) { return String(g?.phaseNames?.[k - 1] || '').trim(); }
 function phaseTitle(k, g = S.g) { const n = phaseName(k, g); return 'Phase ' + k + (n ? ': ' + n : ''); }
 function planPhases(g = S.g) { return phased(g) ? [...new Set([...g.plantings, ...g.areas.filter(a => a.plantId)].map(phaseOf))].sort() : [0]; }
 function phaseView() { return S.print ? (S.print.phase || 0) : (S.phaseView || 0); }
-function phaseState(x, v = phaseView()) { if (!v) return ''; const k = phaseOf(x); return k > v ? 'hide' : k < v ? 'faint' : ''; }
+function phaseState(x, v = phaseView()) { if (!v || x?.plantId && plantById(x.plantId)?.existing) return '';   /* existing plants are there from the start */ const k = phaseOf(x); return k > v ? 'hide' : k < v ? 'faint' : ''; }
 function stampPhase(o, from) { const k = from ? phaseOf(from) : (S.phaseView || 1); if (k > 1) o.phase = k; return o; }
 function phaseField(list) {
   const ks = new Set(list.map(phaseOf)), v = ks.size === 1 ? [...ks][0] : 0;
@@ -11923,7 +11929,7 @@ function speciesBar(p) {
 }
 function renderInspector() {
   paintOudolfBtn();
-  const el = $('inspector'), hint = $('hint');
+  const el = $('inspector'), hint = $('hint'); el.classList.remove('wrap');
   if (S.confirm === 'underlay') {
     hint.hidden = true; el.hidden = false;
     el.innerHTML = `<span class="confirm-inline"><span>Remove <i>${esc(S.g?.underlay?.name || 'the plan')}</i> from this garden? Your plants stay where they are. This can’t be undone.</span><button class="btn sm danger" type="button" data-act="ulRemoveYes">Remove plan</button><button class="btn sm" type="button" data-act="ulRemoveNo">Keep it</button></span>`;
@@ -11986,8 +11992,8 @@ function renderInspector() {
     hint.hidden = true; el.hidden = false;
     el.innerHTML = `<span class="pk">Existing plant</span>
       <label class="pf"><span>What it is</span><select id="ex-pick" aria-label="Which existing plant">${ex.map(p => `<option value="${p.id}"${S.exPick === p.id ? ' selected' : ''}>${esc(withCultivar(p.common || p.botanical || 'Unnamed', p))}</option>`).join('')}<option value=""${S.exPick ? '' : ' selected'}>A new one…</option></select></label>
-      ${S.exPick ? '' : `<label class="pf"><span>Name</span><input id="ex-name" type="text" list="ex-pfaf" placeholder="e.g. Oak, or Quercus robur" value="${esc(S.exName || '')}" autocomplete="off" style="width:15em"></label><datalist id="ex-pfaf"></datalist><button class="btn sm quiet" type="button" id="exPfafBtn">Find in PFAF…</button>`}
-      <span class="pv">Press at the trunk or centre and drag out to the edge of its spread.${S.exPick ? '' : ' A name the PFAF list knows fills in its layer and height.'}</span>`;
+      ${S.exPick ? '' : `<label class="pf"><span>Name</span><input id="ex-name" type="text" list="ex-pfaf" placeholder="Optional, e.g. Oak" value="${esc(S.exName || '')}" autocomplete="off" style="width:15em"></label><datalist id="ex-pfaf"></datalist><button class="btn sm quiet" type="button" id="exPfafBtn">Find in PFAF…</button>`}
+      <span class="pv" title="A name the PFAF list knows fills in its layer and height. With no name, it goes in as an unnamed tree or shrub to name later.">Drag from the trunk out to the edge of its spread.</span>`;
     return;
   }
   if (S.tool === 'plant' && S.activePlant && !S.sel && !S.multi.length) {
@@ -12038,7 +12044,7 @@ function renderInspector() {
       const bits = [plants && plural(plants, 'plant'), drifts && plural(drifts, 'drift'), beds && plural(beds, 'bed outline')].filter(Boolean).join(', ');
       const pls = items.every(m => m.kind === 'planting') ? items.map(m => m.it).filter(x => plantById(x.plantId)) : [];
       const one = pls.length && pls.every(x => x.plantId === pls[0].plantId) ? plantById(pls[0].plantId) : null;
-      el.innerHTML = `<span class="pk">${one ? plantSwatch(one, 14) + esc(one.common || 'Plant') + ' · ' : ''}${items.length} selected</span>${pls.length === items.length ? ownSize(pls, 'Size') : ''}${items.every(m => m.it.plantId) ? phaseField(items.map(m => m.it)) : ''}<span class="pv">${esc(bits)} · drag any of them to move them together, Shift-click to add or remove</span><span class="acts">${one && pls.length < S.g.plantings.filter(x => x.plantId === one.id).length ? `<button class="btn sm" type="button" data-act="selSpecies">Select all ${esc(one.common || 'of this species')}</button>` : ''}${pls.length ? `<button class="btn sm" type="button" data-act="editSpeciesBatch" title="Change the layer, size, interest or supply of the species themselves, wherever they’re used">${one ? 'Edit this species…' : 'Edit these species…'}</button>` : ''}<button class="btn sm" type="button" data-act="duplicate" title="Duplicate (Ctrl+D)">Duplicate</button><button class="btn sm" type="button" data-act="deselect">Deselect</button><button class="btn sm danger" type="button" data-act="delete">Remove all</button></span>`;
+      el.innerHTML = `<span class="pk">${one ? plantSwatch(one, 14) + esc(one.common || 'Plant') + ' · ' : ''}${items.length} selected</span>${pls.length === items.length ? ownSize(pls, 'Size') : ''}${items.every(m => m.it.plantId) && !items.every(m => plantById(m.it.plantId)?.existing) ? phaseField(items.map(m => m.it)) : ''}<span class="pv">${esc(bits)} · drag any of them to move them together, Shift-click to add or remove</span><span class="acts">${one && pls.length < S.g.plantings.filter(x => x.plantId === one.id).length ? `<button class="btn sm" type="button" data-act="selSpecies">Select all ${esc(one.common || 'of this species')}</button>` : ''}${pls.length ? `<button class="btn sm" type="button" data-act="editSpeciesBatch" title="Change the layer, size, interest or supply of the species themselves, wherever they’re used">${one ? 'Edit this species…' : 'Edit these species…'}</button>` : ''}<button class="btn sm" type="button" data-act="duplicate" title="Duplicate (Ctrl+D)">Duplicate</button><button class="btn sm" type="button" data-act="deselect">Deselect</button><button class="btn sm danger" type="button" data-act="delete">Remove all</button></span>`;
       return;
     }
   }
@@ -12050,16 +12056,17 @@ function renderInspector() {
   if (S.sel.kind === 'planting') {
     const p = plantById(it.plantId);
     const fl = p ? (interestText(p).replace(/^./, c => c.toLowerCase()) || 'no interest months set') : '';
+    el.classList.toggle('wrap', !!p?.existing);   // an existing plant's fields wrap onto a second line rather than run under the buttons
     el.innerHTML = `<span class="pk">${plantSwatch(p, 14)}${esc(p?.common || 'Missing species')}${p?.existing ? '<span class="ex exist">Existing</span>' : ''}</span>
       <label class="pf"><span>Species</span><select id="pl-species" data-f="plantId">${speciesOpts(it.plantId)}</select></label>
       ${p && !p.existing ? speciesBar(p) : ''}
-      <label class="pf"><span>Qty</span><input id="pl-qty" class="n" type="number" min="1" max="500" step="1" data-f="qty" value="${it.qty || 1}"></label>
-      ${p ? phaseField([it]) : ''}
+      ${p?.existing ? '' : `<label class="pf"><span>Qty</span><input id="pl-qty" class="n" type="number" min="1" max="500" step="1" data-f="qty" value="${it.qty || 1}"></label>`}
+      ${p && !p.existing ? phaseField([it]) : ''}
       ${p?.existing ? `<label class="pf"><span>Status</span><select id="pl-status" data-f="status">${opt(STATUS, it.status || 'retain')}</select></label>` : ''}
       ${p ? ownSize([it], p.existing ? 'Measured' : 'This plant') : ''}
       ${p?.existing ? `<label class="pf"><span>Note</span><input id="pl-note" type="text" data-f="note" value="${esc(it.note)}" placeholder="e.g. crown lift, reduce by a third"></label>` : ''}
       ${p && !p.existing ? `<span class="pv"><i>${esc(p.botanical)}</i> · ${num(p.height).toFixed(1)} × ${num(p.spread).toFixed(1)} m · ${fl}${p.cost == null || p.cost === '' ? '' : ' · ' + money(num(p.cost)) + ' each'}</span>` : p ? `<span class="pv"><i>${esc(p.botanical)}</i></span>` : ''}
-      ${acts(p ? `<button class="btn sm" type="button" data-act="selSpecies" title="Select every ${esc(p.common || 'plant')} on this plan, to change them together">Select all ${esc(p.common || 'of this species')}</button><button class="btn sm" type="button" data-act="editSpecies">Edit species</button>` : '')}`;
+      ${acts(p?.existing ? '<button class="btn sm" type="button" data-act="editSpecies">Edit species</button>' : p ? `<button class="btn sm" type="button" data-act="selSpecies" title="Select every ${esc(p.common || 'plant')} on this plan, to change them together">Select all ${esc(p.common || 'of this species')}</button><button class="btn sm" type="button" data-act="editSpecies">Edit species</button>` : '')}`;
     return;
   }
   const smooth = `<label class="pf"><input type="checkbox" id="a-smooth" data-f="smooth"${it.smooth ? ' checked' : ''}><span>Curved</span></label>`;
@@ -12616,18 +12623,19 @@ function cropPlot(box, how = 'Cropped') {
 }
 /* the Existing plants tool: a plant already on site, drawn from its trunk or centre out to its spread. A new name makes an
    on-site species for this garden only (filled from PFAF where the name is known); the size dragged is that plant's own */
+const UNNAMED_EX = 'Unnamed tree or shrub';
 async function placeExisting(c, r) {
   const g = S.g; if (!g) return;
   if (!inPlot(c.x, c.y)) { setStatus('Put the trunk or centre inside the plot', true); renderMap(); return; }
   const q = toPlot({ x: snap(c.x), y: snap(c.y) }), spread = r != null && r * pxPerM() >= 4 ? clamp(Math.round(2 * r * 10) / 10, 0.3, 60) : null;
   let p = S.exPick ? plantById(S.exPick) : null; if (p && !p.existing) p = null;
   const gBefore = JSON.stringify(g), pl = { id: uid(), plantId: '', x: q.x, y: q.y, qty: 1, status: 'retain' }; let made = null;
+  const name = (S.exName || '').trim();
+  if (!p && !name) p = [...libIds()].map(plantById).find(x => x?.existing && x.common === UNNAMED_EX) || null;   // unnamed ones share one species, each at its own size
   if (!p) {
-    const name = (S.exName || '').trim();
-    if (!name) { setStatus('Type what the plant is first, such as Oak or Quercus robur', true); renderMap(); $('ex-name')?.focus(); return; }
-    const lc = name.toLowerCase(), list = pfafList().list, hit = pfafFind(name) || list.find(x => x.lc === lc) || list.find(x => x.lc.split(/\s*[,;]\s*/).includes(lc)) || null;
+    const lc = name.toLowerCase(), list = pfafList().list, hit = !name ? null : pfafFind(name) || list.find(x => x.lc === lc) || list.find(x => x.lc.split(/\s*[,;]\s*/).includes(lc)) || null;
     const w = spread || hit?.w || 4;
-    made = { id: uid(), _new: true, _touched: { spread: true }, common: hit ? '' : name, botanical: '', role: w >= 6 ? 'canopy' : w >= 3 ? 'understory' : 'shrub', existing: true, spread: w, height: null, potSpread: null, cost: null, light: ['sun'], moisture: ['moist'] };
+    made = { id: uid(), _new: true, _touched: { spread: true }, common: hit ? '' : name || UNNAMED_EX, botanical: '', role: w >= 6 ? 'canopy' : w >= 3 ? 'understory' : 'shrub', existing: true, spread: w, height: null, potSpread: null, cost: null, light: ['sun'], moisture: ['moist'] };
     if (hit) pfafFill(made, hit);
     if (!(num(made.height) > 0)) made.height = Math.min(120, Math.round(w * 1.5 * 10) / 10);
     delete made._new; delete made._touched; delete made._pfafGot;
@@ -12638,11 +12646,11 @@ async function placeExisting(c, r) {
   } else if (spread && Math.abs(spread - num(p.spread)) >= 0.05) {
     pl.spread = spread; if (num(p.height) > 0 && num(p.spread) > 0) pl.height = Math.round(clamp(num(p.height) * spread / num(p.spread), 0.1, 120) * 10) / 10;
   }
-  pl.plantId = p.id; g.plantings.push(stampPhase(pl));
+  pl.plantId = p.id; g.plantings.push(pl);
   pushHistory(made ? { plants: [{ id: made.id, before: null, after: { ...plantById(made.id) } }], garden: { id: g.id, before: gBefore, after: JSON.stringify(g) } } : gBefore);
   S.exPick = p.id; S.exName = ''; S.sel = { kind: 'planting', id: pl.id }; S.multi = [];
   saveGarden(); renderLibrary(); renderInspector(); refreshDerived();
-  setStatus(`${p.common || 'Existing plant'} added, ${num(plantAt(pl).spread).toFixed(1)} m across${made ? ' (a new existing plant in this garden only)' : ''}. Drag again for another; press E to choose a different one. Ctrl+Z undoes it.`);
+  setStatus(`${p.common || 'Existing plant'} added, ${num(plantAt(pl).spread).toFixed(1)} m across${made ? ' (a new existing plant in this garden only)' : ''}${p.common === UNNAMED_EX ? '; Edit species names it' : ''}. Drag again for another; press E to choose a different one. Ctrl+Z undoes it.`);
 }
 /* ---------- map shapes from Land App (or anything that exports GeoJSON or KML) ----------
    Outlines become areas and points become existing trees, at their real place on the ground: through the garden's
@@ -12731,7 +12739,7 @@ async function importGeo(file) {
       upsertPlant({ id, ...body }); p = plantById(id); made.push(id);
     }
     byName.set(key, p);
-    const [x, y] = at(f.at); places.push(stampPhase({ id: uid(), plantId: p.id, x, y, qty: 1, status: 'retain' }));
+    const [x, y] = at(f.at); places.push({ id: uid(), plantId: p.id, x, y, qty: 1, status: 'retain' });
   }
   if (made.length) g.palette = [...new Set([...(g.palette || [...libIds()]), ...made])];
   if (nb.length) g.beds = [...beds(), ...nb];

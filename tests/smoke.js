@@ -2343,9 +2343,19 @@ test('existing plants tool: drag out a tree’s spread, name a new one, a trunk 
   for (let i = 0; i < 3; i++) { await p.click('#undoBtn'); await p.waitForTimeout(500); }
   await p.waitForTimeout(500);
   ok((await app.store('gardens/g1')).plantings.length === 7 && !(await app.store('plants/' + pl.plantId)), 'undo takes them all back, species too');
-  // with no name and nothing chosen, it asks
-  await p.keyboard.press('e'); await p.selectOption('#ex-pick', ''); await app.dragPlan(5, 5, 6, 5); await p.waitForTimeout(300);
-  ok(/Type what the plant is/.test(await app.status()), 'asks for a name first, got ' + await app.status());
+  // with no name and nothing chosen, it goes in unnamed; a second unnamed one shares that species at its own size
+  await p.keyboard.press('e'); await p.selectOption('#ex-pick', ''); await app.dragPlan(5, 5, 6, 5); await p.waitForTimeout(900);
+  g = await app.store('gardens/g1'); const u1 = g.plantings[g.plantings.length - 1], us = await app.store('plants/' + u1.plantId);
+  ok(us?.existing && us.common === 'Unnamed tree or shrub' && Math.abs(us.spread - 2) < 0.2, 'drawn without a name, got ' + JSON.stringify(us) + ' ' + await app.status());
+  await p.keyboard.press('e'); await p.selectOption('#ex-pick', ''); await app.dragPlan(8, 6, 10, 6); await p.waitForTimeout(900);
+  g = await app.store('gardens/g1'); const u2 = g.plantings[g.plantings.length - 1];
+  ok(u2.plantId === u1.plantId && Math.abs(u2.spread - 4) < 0.2, 'a second unnamed one shares the species at its own size, got ' + JSON.stringify(u2));
+  // the selected plant's bar: no qty or phase, and its fields are not covered by the buttons, even on a narrower window
+  ok(!(await p.$('#pl-qty')) && !(await p.$('#inspector [data-phase]')) && !(await p.$('#inspector [data-act=selSpecies]')), 'no qty, phase or select all for an existing plant');
+  await p.setViewportSize({ width: 900, height: 800 }); await p.waitForTimeout(200);
+  const acts = await p.locator('#inspector .acts').boundingBox();
+  for (const id of ['#pl-status', '#pl-note']) { const b = await p.locator(id).boundingBox(); ok(b && await p.isVisible(id) && (b.x + b.width <= acts.x + 1 || acts.x + acts.width <= b.x + 1 || b.y + b.height <= acts.y + 1 || acts.y + acts.height <= b.y + 1), id + ' is not under the buttons'); }
+  ok(u1.phase == null && u2.phase == null, 'existing plants have no phase');
   eq(app.errors, [], 'no errors');
 });
 
