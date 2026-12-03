@@ -1002,6 +1002,11 @@ test('aerial photo: find the garden on the map, frame it, draw over it; the key 
   const zs = await app.page.$$eval('#map .aer image', im => [...new Set(im.map(i => +i.getAttribute('href').match(/\/tile\/(\d+)\//)[1]))]);
   eq(zs, [19], 'uses the most detailed level that has a real photo (Esri has none at 20 here)');
   ok((await app.page.textContent('#map')).includes('Powered by Esri'), 'Esri credited on the plan');
+  { const t = await app.page.$$eval('#map .aer image', im => im.map(i => ({ x: +i.getAttribute('x'), y: +i.getAttribute('y'), w: +i.getAttribute('width') })));
+    const vs = [...new Set([...t.map(a => a.x), ...t.map(a => a.y)].map(v => v.toFixed(2)))].map(Number).sort((a, b) => a - b), step = Math.min(...t.map(a => vs.find(v => v > a.x + 1) - a.x).filter(Number.isFinite));
+    ok(t.every(a => a.w >= step * 257 / 256), 'each photo tile runs under its neighbour, so no seams show, tile ' + t[0]?.w + ' step ' + step); }
+  { const [c, i] = await app.page.evaluate(() => [document.querySelector('[data-kind=north] circle:nth-of-type(2)'), document.querySelector('#map .planinfo')].map(e => { const r = e.getBBox(); return [r.x, r.x + r.width, r.y, r.y + r.height]; }));
+    ok(c[0] >= i[1] || c[3] <= i[2], 'the north arrow keeps clear of the plot size line, ' + c + ' / ' + i); }
   // planting still works on top
   await app.page.click('#lib [data-pid=p0]'); await app.clickPlan(3, 3); await app.page.waitForTimeout(1200);
   { const n = (await app.store('gardens/g1')).plantings.length; ok(n === 8, 'plants go on as usual, got ' + n + ' · ' + await app.status() + ' · hit ' + await app.page.evaluate(() => { const p = document.querySelector('#map').createSVGPoint(); return 'tool:' + document.querySelector('[data-tool][aria-pressed=true]')?.dataset.tool; })); }

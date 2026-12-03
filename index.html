@@ -10470,7 +10470,7 @@ function aerialLayer(W, D, pad, px, pr) {
   const z = clamp(Math.round(Math.log2(156543.03392 * Math.cos(lat * Math.PI / 180) / Math.max(want, 1e-4))), 1, aerialReady(a).z);
   const tiles = aerialTiles(a, { x0: 0, y0: 0, x1: W, y1: D }, z);
   /* trimmed to the plot, so the rulers and labels round it stay on plain paper */
-  return `<clipPath id="aerclip"><rect x="0" y="0" width="${W}" height="${D}"/></clipPath><g clip-path="url(#aerclip)" pointer-events="none"><g class="aer" transform="rotate(${num(S.g.north, 0)})" opacity="${clamp(num(a.opacity, 0.9), 0.1, 1)}">${tiles.map(t => `<image class="aert" href="${esc(t.href)}" x="${t.x}" y="${t.y}" width="${t.s + 0.002}" height="${t.s + 0.002}" preserveAspectRatio="none"/>`).join('')}</g></g>`;
+  return `<clipPath id="aerclip"><rect x="0" y="0" width="${W}" height="${D}"/></clipPath><g clip-path="url(#aerclip)" pointer-events="none"><g class="aer" transform="rotate(${num(S.g.north, 0)})" opacity="${clamp(num(a.opacity, 0.9), 0.1, 1)}">${tiles.map(t => `<image class="aert" href="${esc(t.href)}" x="${t.x}" y="${t.y}" width="${+(t.s * 129 / 128).toFixed(4)}" height="${+(t.s * 129 / 128).toFixed(4)}" preserveAspectRatio="none"/>`).join('')}</g></g>`;
 }
 
 
@@ -11430,9 +11430,12 @@ function spreadLabels(html, LBL, halo, ls, pr, edge) {
 }
 /* the north arrow sits just after the scale bar under the plan, where the bottom row of labels already keeps clear and no
    canopy or leader line reaches; sized to the margin so the N, wherever it turns, stays clear of the plan's edge */
+const planInfo = (W, D) => `Plot ${+W.toFixed(1)} × ${+D.toFixed(1)} m   ·   ${fitScaleText()}`;
 function northAt(W, D, pad, fs) {
   const M = Math.max(W, D), sb = M > 20 ? 5 : 2, u = Math.max(fs * 0.4, Math.min(fs * 0.85, (pad * 0.9 - fs * 0.2) / 4.5));
-  const nx = sb + fs * 2.4 + u * 2.3, ny = D + fs * 0.2 + u * 2.25;
+  /* on screen it also keeps clear of the plot size and print scale written under the scale bar */
+  const info = S.print ? 0 : planInfo(W, D).replace(/\s+/g, " ").length * fs * 0.8 * 0.6 + fs * 0.5;   // allows for a wider fallback font
+  const nx = Math.max(sb + fs * 2.4 + u * 2.3, info + u * 2.6), ny = D + fs * 0.2 + u * 2.25;
   return { nx, ny, u, end: nx + u * 2.4 };
 }
 function renderMapSoon() { if (rafPending) return; rafPending = true; requestAnimationFrame(() => { rafPending = false; renderMap(); }); }
@@ -11490,7 +11493,10 @@ function renderMap() {
   if (S.prefs.showRulers) parts.push(`<text x="${W}" y="${-fs * 0.7}" dx="${fs * 1.2}" font-size="${fs * 0.9}" style="fill:var(--muted)" pointer-events="none">m</text>`);
   const ls = lfs * num(S.prefs.labelSize, 1), showL = S.prefs.showLabels;
   const NAME = ls * 0.68, NUM = NAME;   // every plant label on the plan, name, number or code, is one size
-  if (aerialOn()) parts.push(`<text x="${W}" y="${D + fs * 1.25}" font-size="${fs * 0.5}" text-anchor="end" style="fill:var(--muted)" pointer-events="none">${esc(ESRI_ATTR)}</text>`);
+  if (aerialOn()) {   // the photo's credit in its bottom corner, on a pale strip, as maps do, so the row under the plan stays clear for the scale bar and north arrow
+    const cf = fs * 0.5, cw = ESRI_ATTR.length * cf * 0.47 + cf * 0.8;
+    parts.push(`<g pointer-events="none"><rect x="${W - cw}" y="${D - cf * 1.5}" width="${cw}" height="${cf * 1.5}" style="fill:var(--panel)" fill-opacity="0.8"/><text x="${W - cf * 0.4}" y="${D - cf * 0.42}" font-size="${cf}" text-anchor="end" style="fill:var(--ink)">${esc(ESRI_ATTR)}</text></g>`);
+  }
   if (S.sun.on && !pr) parts.push(sunLayer(W, D, M, pad, fs, px, halo));
   {
     const edit = S.tool === 'bed' && !pr;
@@ -11745,7 +11751,7 @@ function renderMap() {
   }
   parts.push(`<rect x="0" y="0" width="${W}" height="${D}" fill="none" style="stroke:var(--ink)" stroke-opacity="${showUl ? 0.35 : 1}" stroke-width="${showUl ? 1 : 2}" vector-effect="non-scaling-stroke" pointer-events="none"/>`);
   const sb = M > 20 ? 5 : 2, sy = D + pad * 0.55;
-  if (showScale) parts.push(`<g pointer-events="none"><rect x="0" y="${sy - fs * 0.25}" width="${sb / 2}" height="${fs * 0.5}" style="fill:var(--ink)"/><rect x="${sb / 2}" y="${sy - fs * 0.25}" width="${sb / 2}" height="${fs * 0.5}" style="fill:var(--panel);stroke:var(--ink)" stroke-width="1" vector-effect="non-scaling-stroke"/><text x="${sb + fs * 0.5}" y="${sy + fs * 0.35}" font-size="${fs * 0.9}" style="fill:var(--muted)">${sb} m</text>${S.print ? '' : `<text x="0" y="${sy + fs * 1.6}" font-size="${fs * 0.8}" style="fill:var(--muted)">Plot ${+W.toFixed(1)} × ${+D.toFixed(1)} m   ·   ${fitScaleText()}</text>`}</g>`);
+  if (showScale) parts.push(`<g pointer-events="none"><rect x="0" y="${sy - fs * 0.25}" width="${sb / 2}" height="${fs * 0.5}" style="fill:var(--ink)"/><rect x="${sb / 2}" y="${sy - fs * 0.25}" width="${sb / 2}" height="${fs * 0.5}" style="fill:var(--panel);stroke:var(--ink)" stroke-width="1" vector-effect="non-scaling-stroke"/><text x="${sb + fs * 0.5}" y="${sy + fs * 0.35}" font-size="${fs * 0.9}" style="fill:var(--muted)">${sb} m</text>${S.print ? '' : `<text x="0" y="${sy + fs * 1.6}" font-size="${fs * 0.8}" style="fill:var(--muted)" class="planinfo">${planInfo(W, D)}</text>`}</g>`);
   if (showScale) {
     const { nx, ny, u } = northAt(W, D, pad, fs), deg = num(g.north, 0), rad = deg * Math.PI / 180, isN = S.drag?.north;
     const lx = nx + Math.sin(rad) * u * 1.9, ly = ny - Math.cos(rad) * u * 1.9;
