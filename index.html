@@ -14576,8 +14576,11 @@ async function init() {
   S.assets = assets; S.db = db; S.online = true; S.persistent = persistent; setStatus('Loading…');
   let gotPlants = false, gotGardens = false;
   const ready = () => { if (gotPlants && gotGardens && !S.loaded) { S.loaded = true; setStatus(persistent ? 'Saved' : 'Not saved: this browser is blocking storage' + (S.storageError ? ' (' + S.storageError + ')' : ''), !persistent); renderAll(); } };
+  let prefSeen;
   db.doc('settings/prefs').onSnapshot(snap => {
     if (prefTimer) return;
+    const seen = snap.exists ? JSON.stringify(snap.data()) : '';   // every save wakes this; only a real change to the preferences redraws (or a half-typed name would lose its focus)
+    if (seen === prefSeen) return; prefSeen = seen;
     const first = !S.prefsLoaded; S.prefsLoaded = true; S.prefsExist = !!snap.exists;
     S.prefs = { ...PREF_DEFAULTS, ...(snap.exists ? snap.data() : {}) };
     if (snap.exists && !snap.data().themeV && S.prefs.theme === 'eiderdown') S.prefs.theme = 'drafting';   // saved before Drafting table existed, when Eiderdown was simply the default

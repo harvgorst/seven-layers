@@ -1035,6 +1035,11 @@ test('beds can be named and coloured', async open => {
   seed['gardens/g1'].beds = [{ id: 'bA', pts: [[1, 1], [6, 1], [6, 4], [1, 4]], ox: 3.5, oy: 2.5 }];
   const app = await open(seed);
   await app.page.keyboard.press('b'); await app.clickPlan(3.5, 2.5);
+  // typing slowly: the saves in between don't redraw the bar under the cursor
+  await app.page.click('#bed-name');
+  for (const ch of 'Front') { await app.page.keyboard.type(ch); await app.page.waitForTimeout(350); }
+  await app.page.waitForTimeout(900); await app.page.keyboard.type(' border');
+  eq(await app.page.evaluate(() => [document.activeElement?.id, document.activeElement?.value]), ['bed-name', 'Front border'], 'the name box keeps its focus while saving');
   await app.page.fill('#bed-name', 'Front border');
   await app.page.$eval('#bed-col', el => { el.value = '#c98a5a'; el.dispatchEvent(new Event('input', { bubbles: true })); });
   await app.page.waitForTimeout(900);
