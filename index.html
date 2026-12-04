@@ -11192,6 +11192,9 @@ function edgeEx(fs, pad, numbered) {
     const p = plantById(id); if (!p) continue;
     n = Math.max(n, isNum ? String(paletteNumber(p.id) || code(p)).length + (p.existing ? 8 : 0) : (S.prefs.labelQty ? 4 : 0) + plantLabel(p).length + (p.existing ? 8 : 0));
   }
+  /* a guild's or plant list's list dragged to the side needs room for its longest line */
+  for (const gd of guildRows()) { const b = gd.b; if (b.lx == null || b.ly == null || b.lhide) continue; const [cx, cy] = bedCentre(b), x = cx + b.lx, y = cy + b.ly;
+    if (x < 0 || x > S.g.width || y < 0 || y > S.g.depth) for (const r of gd.items) n = Math.max(n, String(r.qty).length + 2 + withCultivar(r.p.common || r.p.botanical || 'Plant', r.p).length); }
   return n ? Math.max(0, pad * 0.8 + n * size * 0.52 * planWk() + fs * 0.6 - pad) : 0;
 }
 /* Labels in a column down each side of the plan, in the order of what they label, each joined to its plants by a fine line
@@ -11209,9 +11212,11 @@ function leadPatch(pts, dist) {
 }
 function edgeLayout(LBL, halo, e) {
   const { W, D, pad, fs, NAME, NUM } = e, gx = pad * 0.8, out = [], extra = [], f = v => +v.toFixed(3), groups = new Map();
+  const blocks = [];
   LBL.forEach((l, i) => {
     if (l.raw) { out[i] = l.raw; return; }
     out[i] = '';
+    if (l.blk) { blocks.push({ blk: l.blk, n: 1, slots: l.blk.n, at: i, l, side: l.blk.side, ay: l.blk.y, pin: true, pts: [[l.ax, l.ay]], jp: [] }); return; }   // a planting list dragged to the side
     const k = (l.pid ?? 'x' + i) + '|' + (l.name ?? l.txt);
     if (!groups.has(k)) groups.set(k, { n: 0, pts: [] });
     const gp = groups.get(k); gp.n += l.n ?? 1; gp.pts.push({ ax: l.ax, ay: l.ay, n: l.n ?? 1, i, l });
@@ -11288,6 +11293,8 @@ function edgeLayout(LBL, halo, e) {
     if (r) { const lead = leadPatch(gp.pts, endD); Object.assign(gp, { ax: lead.ax, ay: lead.ay, at: lead.i, l: lead.l, lead, deep: T.deep, cx: T.ax + 1e-6 * rows[r].length }); rows[r].push(gp); continue; }
     place(gp);   // the other is labelled on the plan: this one goes where it would anyway
   }
+  all.push(...blocks);
+  const slots = gp => gp.slots || 1, rowsOf = items => items.reduce((t, it) => t + slots(it), 0);
   const pitch0 = NAME * 1.42, top = -pad * 0.6, bot = D + pad * 0.6, cap = Math.max(1, Math.floor((bot - top) / pitch0));
   const side = c => all.filter(gp => gp.side === c);
   /* keep the two columns about even: if one side is full, the labels nearest the middle cross over */
@@ -11301,27 +11308,27 @@ function edgeLayout(LBL, halo, e) {
   for (const c of ['L', 'R']) {
     const col = side(c).sort((p, q) => p.ay - q.ay || p.ax - q.ax);
     if (!col.length) continue;
-    const pitch = Math.min(pitch0, (bot - top) / col.length), k = pitch / pitch0;
+    const pitch = Math.min(pitch0, (bot - top) / rowsOf(col)), k = pitch / pitch0;
     /* pack the column: each label as near level with its plants as it can be, clusters spreading evenly about their middle */
     const cl = [];
     for (const gp of col) {
       cl.push({ items: [gp], y0: gp.ay - pitch / 2 });
       while (cl.length > 1) {
         const b = cl[cl.length - 1], a = cl[cl.length - 2];
-        if (a.y0 + a.items.length * pitch <= b.y0 + 1e-9) break;
+        if (a.y0 + rowsOf(a.items) * pitch <= b.y0 + 1e-9) break;
         const items = [...a.items, ...b.items];
-        cl.splice(-2, 2, { items, y0: items.reduce((t, it, j) => t + it.ay - pitch / 2 - j * pitch, 0) / items.length });
+        let off = 0; cl.splice(-2, 2, { items, y0: items.reduce((t, it) => { const v = t + it.ay - pitch / 2 - off * pitch; off += slots(it); return v; }, 0) / items.length });
       }
     }
     let lo = top;
-    for (const c2 of cl) { c2.y0 = Math.max(lo, c2.y0); lo = c2.y0 + c2.items.length * pitch; }
+    for (const c2 of cl) { c2.y0 = Math.max(lo, c2.y0); lo = c2.y0 + rowsOf(c2.items) * pitch; }
     let hi = bot;
-    for (let j = cl.length - 1; j >= 0; j--) { const c2 = cl[j]; c2.y0 = Math.min(c2.y0, hi - c2.items.length * pitch); hi = c2.y0; }
-    for (const c2 of cl) c2.items.forEach((gp, j) => {
-      const l = gp.l, isN = !!l.o.bold, size = (isN ? NUM : NAME) * Math.max(0.55, k), yc = c2.y0 + j * pitch + pitch / 2;
-      const txt = qtyTxt(l, gp.n);
+    for (let j = cl.length - 1; j >= 0; j--) { const c2 = cl[j]; c2.y0 = Math.min(c2.y0, hi - rowsOf(c2.items) * pitch); hi = c2.y0; }
+    for (const c2 of cl) { let off = 0; c2.items.forEach(gp => {
+      const l = gp.l, isN = !!l.o?.bold, size = (isN ? NUM : NAME) * Math.max(0.55, k), yc = c2.y0 + off * pitch + pitch / 2; off += slots(gp);
       const x = c === 'L' ? -gx : W + gx, sx = c === 'L' ? x + size * 0.3 : x - size * 0.3, edge = c === 'L' ? 0 : W;
-      out[gp.at] = halo(f(x), f(yc + size * 0.34), f(size), txt, { ...l.o, anchor: c === 'L' ? 'end' : 'start', ...skey(l, gp) });
+      if (gp.blk) out[gp.at] = gp.blk.draw(f(x), f(yc - pitch / 2), pitch, size, c === 'L' ? 'end' : 'start');
+      else out[gp.at] = halo(f(x), f(yc + size * 0.34), f(size), qtyTxt(l, gp.n), { ...l.o, anchor: c === 'L' ? 'end' : 'start', ...skey(l, gp) });
       for (const [ax, ay] of [...gp.pts, ...gp.jp]) {
         const dy = ay - yc, ad = Math.abs(dy), sg = Math.sign(dy);
         const xk = c === 'L' ? Math.max(edge, ax - ad) : Math.min(edge, ax + ad), run = Math.abs(ax - xk);
@@ -11329,7 +11336,7 @@ function edgeLayout(LBL, halo, e) {
         lines.push(`M${pts.map(q => f(q[0]) + ' ' + f(q[1])).join('L')}`);
         lines.push(`M${f(ax)} ${f(ay)}m${f(-fs * 0.1)} 0a${f(fs * 0.1)} ${f(fs * 0.1)} 0 1 0 ${f(fs * 0.2)} 0a${f(fs * 0.1)} ${f(fs * 0.1)} 0 1 0 ${f(-fs * 0.2)} 0`);
       }
-    });
+    }); }
   }
   /* the rows along the top and bottom: each label as near above (or below) its plants as it can be, within the plan's width
      (clear of the scale bar along the bottom); if a row is full, the species deepest in go on the plan instead */
@@ -11551,7 +11558,7 @@ function renderMap() {
      m.ax/m.ay is what the label belongs to (a leader line runs back to it if the label had to move far);
      m.fixed keeps a label where it is (one the designer dragged); m.pri decides who keeps their spot first */
   const LBL = [];
-  const tag = (x, y, size, txt, o = {}, m = {}) => { LBL.push({ x, y, size, txt, o, ax: m.ax ?? x, ay: m.ay ?? y, fixed: !!m.fixed, pri: m.pri || 0, raw: m.raw, wk: m.wk, len: m.len, w: m.w, h: m.h, noLeader: m.noLeader, pid: m.pid, n: m.n, name: m.name, plid: m.plid }); return `\u0001${LBL.length - 1}\u0001`; };
+  const tag = (x, y, size, txt, o = {}, m = {}) => { LBL.push({ x, y, size, txt, o, ax: m.ax ?? x, ay: m.ay ?? y, fixed: !!m.fixed, pri: m.pri || 0, raw: m.raw, wk: m.wk, len: m.len, w: m.w, h: m.h, noLeader: m.noLeader, pid: m.pid, n: m.n, name: m.name, plid: m.plid, blk: m.blk }); return `\u0001${LBL.length - 1}\u0001`; };
   let px = (M / 900) / S.zoom;
   if (S.cx == null) { S.cx = W / 2; S.cy = D / 2; }
   S.cx = clamp(S.cx, -pad, W + pad); S.cy = clamp(S.cy, -pad, D + pad);
@@ -11766,11 +11773,24 @@ function renderMap() {
   /* an area's name and what it is, as one unit: measured in the plan face (capitals tracked 0.08em), placed at the widest point inside the area,
      and free to move off it (with the other labels) when a plant's name is already there */
   const capW = t => textW(t, 400) + t.length * 0.08;
+  const sideOut = (x, y) => x < 0 || x > W || y < 0 || y > D;
   const areaTag = (x, y, nm, s1, sub, s2, at, b) => {
     /* on screen the name can be dragged (and hidden or put back) like a plant's label; it stays where it was put */
     const mv = b && b.lx != null && b.ly != null, x1 = mv ? +(x + b.lx).toFixed(3) : x, y1 = mv ? +(y + b.ly).toFixed(3) : y;
     const live = b && !pr ? ` data-kind="lbl" data-lk="b${esc(b.id)}" data-bx="${x}" data-by="${y}"` : '', pe = live ? 'auto' : 'none';
     ({ x, y } = { x: x1, y: y1 });
+    /* a guild's or plant list's name dragged off the plot, to the side: it heads a list of what is in it and how many. With the
+       plant names down the sides it joins that column, the names making room for it; otherwise it stays where it was put */
+    const gd = mv && sideOut(x, y) && guildRows().find(g => g.b.id === b.id);
+    if (gd && gd.items.length) {
+      const rows = gd.items.map(r => [r.qty, withCultivar(r.p.common || r.p.botanical || 'Plant', r.p)]), lk = live;
+      const draw = (x0, y0, pitch, size, anc) => `<text x="${x0}" y="${+(y0 + pitch / 2 + size * 0.34).toFixed(3)}"${lk} font-size="${+size.toFixed(4)}" text-anchor="${anc}" style="fill:var(--label);letter-spacing:0.08em;font-weight:600" pointer-events="${pe}">${esc(nm)}</text>`
+        + rows.map(([q, t], i) => `<text x="${x0}" y="${+(y0 + (i + 1.5) * pitch + size * 0.3).toFixed(3)}" font-size="${+(size * 0.92).toFixed(4)}" text-anchor="${anc}" style="fill:var(--label)" pointer-events="none"><tspan font-weight="600">${q}</tspan>  ${esc(t)}</text>`).join('');
+      const blk = { side: x < W / 2 ? 'L' : 'R', y, n: rows.length + 1, draw, w: Math.max(capW(nm) * 1.05, ...rows.map(([q, t]) => textW(q + '  ' + t, 400) * 0.92)) };
+      if (edgeLabels()) return tag(x, y, s1, '', {}, { pri: 1000, blk, ax: at[0], ay: at[1] });
+      const pitch = s1 * 1.4, anc = x < W / 2 ? 'end' : 'start', w = blk.w * s1 * 1.04, h = blk.n * pitch;
+      return tag(anc === 'end' ? +(x - w / 2).toFixed(3) : +(x + w / 2).toFixed(3), +(y + h / 2 - pitch / 2).toFixed(3), s1, '', {}, { pri: 1000, raw: draw(x, y - pitch / 2, pitch, s1, anc), w, h, ax: at[0], ay: at[1], fixed: true, noLeader: true });
+    }
     const w = Math.max(capW(nm) * s1, sub ? textW(sub, 400) * s2 * 1.05 : 0) * 1.04, h = s1 * 1.15 + (sub ? s2 * 1.6 : 0);
     const raw = `<text x="${x}" y="${y}"${live} font-size="${+s1.toFixed(4)}" text-anchor="middle" style="fill:var(--label);letter-spacing:0.08em" pointer-events="${pe}">${esc(nm)}</text>`
       + (sub ? `<text x="${x}" y="${+(y + s2 * 1.5).toFixed(3)}"${live} font-size="${+s2.toFixed(4)}" text-anchor="middle" style="fill:var(--label);font-style:italic" pointer-events="${pe}">${esc(sub)}</text>` : '');
@@ -11779,6 +11799,7 @@ function renderMap() {
   const bedNames = showL ? beds().filter(b => (areaKind(b) !== 'bed' || (b.name || '').trim()) && areaKind(b) !== 'line' && !b.lhide).map(b => { const P = bedPoly(b);
     if (areaKind(b) !== 'bed' && areaKind(b) !== 'guild') {   // woodland, buildings, paths and water are named in their middle, with what they are beneath
       const [cx, cy] = innerPoint(P).map(v => +v.toFixed(3)), nm = ((b.name || '').trim() || areaDefault(b)).toUpperCase(), sub = S.g?.areaInfo ? areaSub(b) : listTotal(b) ? plural(listTotal(b), 'plant') : '',   /* heights and surfaces only when asked for (Layers menu); a plant list's count always */ s1 = ls * 0.85, s2 = ls * 0.62;
+      if (areaKind(b) === 'hedge' && b.lx != null && b.ly != null && sideOut(cx + b.lx, cy + s2 * 0.35 + b.ly) && listItems(b).length) return areaTag(cx, +(cy + s2 * 0.35).toFixed(3), nm, s1, '', s2, [cx, cy], b);
       if (areaKind(b) === 'hedge') { const y0 = +(cy + s2 * 0.35).toFixed(3), mv = b.lx != null && b.ly != null, x = mv ? +(cx + b.lx).toFixed(3) : cx, y = mv ? +(y0 + b.ly).toFixed(3) : y0;
         const live = !pr ? ` data-kind="lbl" data-lk="b${esc(b.id)}" data-bx="${cx}" data-by="${y0}"` : '';
         return tag(x, y, s2, '', {}, { pri: 1000, w: (capW(nm) + textW('  ' + sub, 400)) * s2 * 1.04, ax: mv ? x : cx, ay: mv ? y : cy, fixed: mv, noLeader: true, raw: `<text x="${x}" y="${y}"${live} font-size="${+s2.toFixed(4)}" text-anchor="middle" style="fill:var(--label)" pointer-events="${live ? 'auto' : 'none'}"><tspan style="letter-spacing:0.08em">${esc(nm)}</tspan>  <tspan style="font-style:italic">${esc(sub)}</tspan></text>` }); }
@@ -13092,6 +13113,8 @@ svg.addEventListener('pointerdown', e => {
   dblSnap = { t: now, x: e.clientX, y: e.clientY, g: JSON.stringify(S.g), h: S.history.length, k0 };
 }, true);
 function pickUnder(e, snap) {
+  /* already in Select over something it selects: leave the press alone, so a click then a quick drag still moves it */
+  if (S.tool === 'select' && document.elementsFromPoint(e.clientX, e.clientY).some(el => ['planting', 'over', 'region', 'area', 'block'].includes(el.closest?.('#map [data-kind]')?.dataset.kind))) return false;
   if (JSON.stringify(S.g) !== snap.g) { restoreGarden(snap.g); S.history.length = Math.min(S.history.length, snap.h); updateUndo(); saveGarden(); }
   S.drag = null; renderMap();
   const kinds = ['planting', 'over', 'region', 'area', 'block'], hit = document.elementsFromPoint(e.clientX, e.clientY).map(el => el.closest?.('#map [data-kind]')).find(el => el && kinds.includes(el.dataset.kind));
