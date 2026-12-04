@@ -2,7 +2,7 @@
 
 SevenLayers is a planting-only design tool for garden designers. Import an existing site plan, place plants over it at true scale, study sun and shade, and get a costed plant schedule, supplier order lists, an interest calendar, a client booklet and a scaled plan sheet.
 
-SevenLayers is a single HTML file. Download `index.html` and open it in a browser (Chrome, Edge, Firefox or Safari); there is nothing to install and no account. It can also be served from any static web host.
+SevenLayers runs in the browser (Chrome, Edge, Firefox or Safari), with nothing to install and no account. Use it online, or download `sevenlayers.html` from the latest [release](https://github.com/harvgorst/plantingdesigntool/releases): the whole app in one file, to open from your own computer. The source can also be served from any static web host as it is; there is no build step.
 
 ## What it does
 
@@ -37,7 +37,11 @@ root, the crop planner for vegetable plots and allotments, is built on the same 
 
 ## Files
 
-- `index.html`: the whole app (HTML, CSS and JavaScript in one file).
+- `index.html`: the page itself, which loads the rest.
+- `css/app.css`: the look, all themes included.
+- `js/`: the app in plain scripts, loaded in order: `base` (layers, helpers, state), `pfaf` and `pfaf-data` (the built-in plant list), `oudolf-aerial`, `model` (curves, undo, storage, selection, labels), `map` (drawing the plan), `panels`, `import`, `rows-controls`, `presentation` (booklet and PDFs), `events`, `database`, `sun`, `backup` and `start`.
+- `tools/bundle.js`: builds the one-file version (`node tools/bundle.js`, written to `dist/sevenlayers.html`), attached to each release.
+- `CHANGELOG.md`: what changed in each release.
 - `example/example-site-plan.svg`: a made-up site plan used by the tests.
 - `tests/`: automated checks that open the app in a headless browser.
 
@@ -45,7 +49,7 @@ root, the crop planner for vegetable plots and allotments, is built on the same 
 
 Everything is saved in the browser you use, in its IndexedDB storage: gardens, the plant database, supplier availability lists, preferences, imported plans, plant photos and the logo. Nothing is sent to a server. PDFs and backups are ordinary file downloads. Two tabs open on the same copy stay in step.
 
-Because the data lives in that browser, it stays on that computer and in that browser only; clearing the browser's site data deletes it. Use **Preferences → Backup → Download everything** regularly, and to move your work to another computer or browser, then **Restore from a backup** there. Opened from disk (`file://`), the data belongs to that file's location, so keep `index.html` in one place.
+Because the data lives in that browser, it stays on that computer and in that browser only; clearing the browser's site data deletes it. Use **Preferences → Backup → Download everything** regularly, and to move your work to another computer or browser, then **Restore from a backup** there. Opened from disk (`file://`), the data belongs to that file's location, so keep `sevenlayers.html` in one place.
 
 Fonts load from Google Fonts and the PDF, spreadsheet and drawing libraries from cdnjs and jsDelivr, so making PDFs and importing spreadsheets need an internet connection. Everything else works offline.
 
@@ -79,4 +83,4 @@ Most tests keep their data in memory (`tests/mock-runtime.js`), so they never to
 
 ## Plant data
 
-The built-in plant list comes from [Plants For A Future](https://pfaf.org) (pfaf.org), whose plant information is licensed under [Creative Commons Attribution 4.0](https://creativecommons.org/licenses/by/4.0/). It was taken from the [pfaf-data](https://github.com/saulshanabrook/pfaf-data) snapshot of 17 October 2026 and trimmed to the fields SevenLayers uses by `tools/pfaf_extract.py` (`python3 tools/pfaf_extract.py data.sqlite pfaf.txt`). Layers are worked out from PFAF's habit (trees of 10 m or more are canopy, smaller ones understory; low perennials it lists as ground cover are ground cover), and spreads PFAF doesn't give are estimated for trees and shrubs from their height. PFAF's photos are under a different licence and are not used.
+The built-in plant list comes from [Plants For A Future](https://pfaf.org) (pfaf.org), whose plant information is licensed under [Creative Commons Attribution 4.0](https://creativecommons.org/licenses/by/4.0/). It was taken from the [pfaf-data](https://github.com/saulshanabrook/pfaf-data) snapshot of 17 October 2026 and trimmed to the fields SevenLayers uses by `tools/pfaf_extract.py` (`python3 tools/pfaf_extract.py data.sqlite pfaf.txt`; its lines go in `js/pfaf-data.js`). Layers are worked out from PFAF's habit (trees of 10 m or more are canopy, smaller ones understory; low perennials it lists as ground cover are ground cover), and spreads PFAF doesn't give are estimated for trees and shrubs from their height. PFAF's photos are under a different licence and are not used.

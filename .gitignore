@@ -1,1 +1,6 @@
 node_modules/
+# private notes for Claude: kept on this computer only, never on GitHub
+CLAUDE.md
+CLAUDE.local.md
+# the one-file build, attached to releases instead
+dist/

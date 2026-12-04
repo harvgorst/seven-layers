@@ -1,0 +1,733 @@
+'use strict';
+/* ---------- presentation booklet ---------- */
+const BK_DEFAULT = () => ({ subtitle: 'Planting proposal', designer: '', site: '', date: new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }), intro: '',
+  pages: { cover: true, plan: true, palette: true, guilds: true, schedule: true, calendar: true, pricing: true }, numberPlan: true, planLabels: 'names', planOrient: 'landscape',
+  includeSupply: true, prices: 'rough', band: 15, lines: [{ label: 'Planting design fee', amount: 0 }], vat: 0, notes: 'Plant prices are indicative and subject to availability at the time of ordering.' });
+const BK = { plans: null, timer: null, busy: false, localPhotos: {}, localLogo: null };
+const PAPER = { A4: [297, 210], A3: [420, 297], A2: [594, 420], A1: [841, 594] }, SCALES = [10, 20, 25, 50, 100, 200, 250, 500, 1000];
+/* the live plan's note of the scale its plan sheet would print at, from the plan sheet's own layout (the paper chosen there, A3 unless changed) */
+let FIT_MEMO = null;
+const fitScaleText = () => {
+  const k = JSON.stringify([S.g.id, S.g.width, S.g.depth, S.g.sheet, S.prefs.labelMode, S.prefs.labelSize, S.prefs.labelQty, S.prefs.labelPlace, S.g.plantings?.length]);
+  if (FIT_MEMO?.k === k && FIT_MEMO.plants === S.plants) return FIT_MEMO.t;
+  const l = sheetLayout(), f = l.fit, t = f ? `prints at 1:${f.scale} on ${l.o.paper}` : `too big for ${l.o.paper}`;
+  FIT_MEMO = { k, plants: S.plants, t }; return t;
+};
+function bk() { const d = BK_DEFAULT(), b = S.g?.booklet || {}; return { ...d, ...b, pages: { ...d.pages, ...(b.pages || {}) }, lines: Array.isArray(b.lines) ? b.lines : d.lines }; }
+const LAYER_ORDER = Object.keys(ROLES);
+function paletteRows() {
+  return scheduleRows().filter(r => r.p).sort((a, b) => (LAYER_ORDER.indexOf(layerOf(a.p.role)) - LAYER_ORDER.indexOf(layerOf(b.p.role))) || (a.p.botanical || a.p.common || '').localeCompare(b.p.botanical || b.p.common || ''))
+    .map((r, i) => ({ ...r, n: i + 1 }));
+}
+function paletteNumber(id) { const r = paletteRows().find(x => x.id === id); return r ? r.n : 0; }
+function photoUrl(p) { if (!p) return null; if (p.photoId) return blobUrl(p.photoId) || null; return BK.localPhotos[p.id] || null; }
+async function shrinkImage(file, max = 1400) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image(); await new Promise((res, rej) => { img.onload = res; img.onerror = () => rej(new Error('That image could not be read.')); img.src = url; });
+    const k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+    const c = document.createElement('canvas'); c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    return await new Promise(res => c.toBlob(res, 'image/jpeg', 0.86));
+  } finally { URL.revokeObjectURL(url); }
+}
+/* the designer's logo: shared by every garden, kept as a PNG so the PDF can always draw it */
+function logoUrl() { return S.prefs.logoId ? blobUrl(S.prefs.logoId) || null : (BK.localLogo || null); }
+async function setLogo(file) {
+  const url = URL.createObjectURL(file);
+  let blob;
+  try {
+    const img = new Image(); await new Promise((res, rej) => { img.onload = res; img.onerror = () => rej(new Error('That image could not be read.')); img.src = url; });
+    const w0 = img.naturalWidth || 600, h0 = img.naturalHeight || 300, k = Math.min(1, 1000 / Math.max(w0, h0), /svg/i.test(file.type) ? 1000 / Math.max(w0, h0) : 1) || 1;
+    const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w0 * k)); c.height = Math.max(1, Math.round(h0 * k)); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    blob = await new Promise(res => c.toBlob(res, 'image/png'));
+  } finally { URL.revokeObjectURL(url); }
+  if (!blob) throw new Error('That image could not be read.');
+  const old = S.prefs.logoId;
+  if (S.assets) { const r = await S.assets.upload(blob, { type: 'image/png' }); S.prefs.logoId = r.id; savePrefs(); if (old) { try { await S.assets.delete(old); } catch {} } }
+  else { if (BK.localLogo) URL.revokeObjectURL(BK.localLogo); BK.localLogo = URL.createObjectURL(blob); }
+}
+async function uploadPhoto(file) {
+  const blob = await shrinkImage(file);
+  if (S.assets) { const r = await S.assets.upload(blob, { type: 'image/jpeg' }); return { id: r.id }; }
+  return { local: URL.createObjectURL(blob) };
+}
+async function setPlantPhoto(plantId, file) {
+  const p = plantById(plantId); if (!p) return;
+  const r = await uploadPhoto(file);
+  if (r.local) { BK.localPhotos[plantId] = r.local; renderPresentation(); return; }
+  const rec = { ...p, photoId: r.id }; delete rec.photoCredit; const body = { ...rec }; delete body.id;
+  if (S.online) await S.db.doc('plants/' + plantId).set(body);
+  upsertPlant(rec); renderPresentation();
+}
+
+/* ---------- plant photos from Wikimedia Commons ----------
+   Searched by botanical name, cultivar first, then the plain species. Only photos whose licence allows use in a paid
+   piece of work are offered (public domain, CC0, CC BY, CC BY-SA); the one chosen is copied into this garden's storage
+   with its photographer and licence, which the booklet prints with it. */
+const phPlant = id => (S.editPlant && S.editPlant.id === id ? S.editPlant : plantById(id));   // the species being edited may not be saved yet
+const PH = { queue: [], i: 0, results: null, busy: false, q: '', msg: '' };
+const COMMONS = 'https://commons.wikimedia.org/w/api.php';
+const okLicence = l => /^(cc0|cc[- ]?by(-sa)?( [\d.]+)?|public domain|pd\b|pd-)/i.test(l || '') && !/nc|nd/i.test(l || '');
+const plain = h => { const d = document.createElement('div'); d.innerHTML = String(h || ''); return d.textContent.replace(/\s+/g, ' ').trim(); };
+async function commonsSearch(q, n = 10) {
+  const u = COMMONS + '?' + new URLSearchParams({ action: 'query', format: 'json', origin: '*', generator: 'search', gsrsearch: q + ' filetype:bitmap', gsrnamespace: '6', gsrlimit: String(n),
+    prop: 'imageinfo', iiprop: 'url|mime|extmetadata', iiurlwidth: '640', iiextmetadatafilter: 'Artist|LicenseShortName|LicenseUrl' });
+  const r = await fetch(u); if (!r.ok) throw new Error(r.status === 429 ? 'Wikimedia Commons is busy; try again in a minute' : 'Wikimedia Commons didn’t answer');
+  const data = await r.json();
+  return Object.values(data?.query?.pages || {}).sort((a, b) => (a.index || 0) - (b.index || 0)).map(pg => {
+    const ii = pg.imageinfo?.[0] || {}, md = ii.extmetadata || {};
+    return { title: String(pg.title || '').replace(/^File:/, ''), thumb: ii.thumburl || ii.url, page: ii.descriptionurl, mime: ii.mime, by: plain(md.Artist?.value).slice(0, 120) || 'Unknown', licence: plain(md.LicenseShortName?.value), licUrl: md.LicenseUrl?.value || '' };
+  }).filter(x => x.thumb && /^image\/(jpeg|png|webp)$/.test(x.mime || '') && okLicence(x.licence));
+}
+function searchTerms(p) {
+  const full = String(p.botanical || '').replace(/[‘’“”"']/g, '').replace(/\s+/g, ' ').trim(), sp = full.split(' ').slice(0, 2).join(' ');
+  return { full, sp: sp && sp !== full ? sp : '', common: p.common || '' };
+}
+async function findPhotos(p, custom) {
+  PH.busy = true; PH.results = null; PH.msg = ''; renderPhotoPicker();
+  try {
+    const t = searchTerms(p), groups = [];
+    if (custom) groups.push({ label: `Photos for “${custom}”`, items: await commonsSearch(custom, 16) });
+    else {
+      if (t.full) groups.push({ label: `Photos of ${String(p.botanical).trim()}`, items: await commonsSearch(t.full) });
+      if (t.sp && (groups[0]?.items.length || 0) < 6) groups.push({ label: `Photos of the species, ${t.sp}: check they match the cultivar`, items: await commonsSearch(t.sp) });
+      if (!t.full && t.common) groups.push({ label: `Photos for “${t.common}”`, items: await commonsSearch(t.common) });
+    }
+    const seen = new Set(); for (const g of groups) g.items = g.items.filter(x => !seen.has(x.title) && seen.add(x.title));
+    PH.results = groups.filter(g => g.items.length);
+    if (!PH.results.length) PH.msg = 'No photos with a licence that allows use in client work were found. Try different words below, or add your own photo.';
+  } catch (e) { PH.results = []; PH.msg = /fetch|network|load/i.test(e?.message || '') || e instanceof TypeError ? 'Couldn’t reach Wikimedia Commons from this page. Check your connection; some hosted pages block outside sites.' : (e?.message || 'Search failed') + '.'; }
+  PH.busy = false; renderPhotoPicker();
+}
+function openPhotoPicker(ids) {
+  PH.queue = ids.filter(id => phPlant(id)); PH.i = 0; if (!PH.queue.length) return;
+  PH.q = ''; $('photoModal').hidden = false; findPhotos(phPlant(PH.queue[0]));
+}
+function closePhotoPicker() { $('photoModal').hidden = true; PH.queue = []; PH.results = null; if (getPage() === 'presentation') renderPresentation(); if (S.editPlant) renderLibrary(); }
+function nextPhoto() { PH.i++; if (PH.i >= PH.queue.length) { closePhotoPicker(); return; } PH.q = ''; findPhotos(phPlant(PH.queue[PH.i])); }
+function renderPhotoPicker() {
+  const el = $('photoBody'), p = phPlant(PH.queue[PH.i]); if (!el || !p) return;
+  const many = PH.queue.length > 1, cand = PH.results || [];
+  el.innerHTML = `<div class="card-h"><h2 id="photoH">Photo for <i>${esc(p.botanical || p.common)}</i>${many ? ` <span class="pv">${PH.i + 1} of ${PH.queue.length}</span>` : ''}</h2><button class="btn sm" type="button" data-ph="close">Close</button></div>
+    <p class="note" style="margin:0">From Wikimedia Commons. Only photos you may use in client work are shown; the photographer and licence are kept with the photo and printed in the booklet.</p>
+    ${PH.busy ? '<p class="empty">Searching…</p>' : PH.msg ? `<p class="note" style="color:var(--warn)">${esc(PH.msg)}</p>` : ''}
+    ${cand.map((g, gi) => `<div class="pgroup">${esc(g.label)}</div><div class="pgrid">${g.items.map((x, i) => `<button type="button" data-pick="${gi}:${i}" title="${esc(x.title)}"><img src="${esc(x.thumb)}" alt="${esc(x.title)}" loading="lazy"><small>${esc(x.by)} · ${esc(x.licence)}</small></button>`).join('')}</div>`).join('')}
+    <form class="row" data-ph-search style="flex-wrap:nowrap"><input type="text" id="ph-q" value="${esc(PH.q)}" placeholder="Search other words, e.g. ${esc(searchTerms(p).sp || p.common || 'Salvia')} flower" style="flex:1"><button class="btn sm" type="submit">Search</button></form>
+    <div class="row" style="justify-content:flex-end">${many ? `<button class="btn sm" type="button" data-ph="skip">Skip this plant</button>` : ''}<button class="btn sm" type="button" data-ph="close">${many ? 'Stop' : 'Cancel'}</button></div>`;
+}
+async function choosePhoto(x) {
+  const p = phPlant(PH.queue[PH.i]); if (!p) return;
+  PH.busy = true; PH.msg = ''; renderPhotoPicker(); $('photoBody').querySelector('.empty').textContent = 'Saving the photo…';
+  try {
+    const r = await fetch(x.thumb); if (!r.ok) throw new Error('the photo couldn’t be downloaded');
+    const blob = await shrinkImage(await r.blob(), 1000), credit = { by: x.by, licence: x.licence, licUrl: x.licUrl, page: x.page, title: x.title };
+    if (S.editPlant && S.editPlant.id === p.id) { const up = await S.assets.upload(blob, { type: 'image/jpeg' }); S.editPlant.photoId = up.id; S.editPlant.photoCredit = credit; }
+    else {
+      const up = await S.assets.upload(blob, { type: 'image/jpeg' }), before = { ...p }, after = { ...p, photoId: up.id, photoCredit: credit }, entry = { plants: [{ id: p.id, before, after }] };
+      pushHistory(entry); await applyPlantChange(entry, 'after');
+    }
+    PH.busy = false; nextPhoto();
+  } catch (e) { PH.busy = false; PH.msg = 'Couldn’t save that photo: ' + (e?.message || 'try another') + '.'; renderPhotoPicker(); }
+}
+$('photoModal').addEventListener('click', e => {
+  if (e.target.id === 'photoModal') { closePhotoPicker(); return; }
+  const b = e.target.closest('[data-ph]'); if (b) { if (b.dataset.ph === 'close') closePhotoPicker(); else if (b.dataset.ph === 'skip') nextPhoto(); return; }
+  const pk = e.target.closest('[data-pick]'); if (pk && !PH.busy) { const [g, i] = pk.dataset.pick.split(':').map(Number); const x = PH.results?.[g]?.items[i]; if (x) choosePhoto(x); }
+});
+document.addEventListener('click', e => { const f = e.target.closest('[data-findphoto]'); if (f) { e.preventDefault(); openPhotoPicker([f.dataset.findphoto]); } });
+$('photoModal').addEventListener('submit', e => { e.preventDefault(); const q = $('ph-q').value.trim(); if (!q) return; PH.q = q; findPhotos(phPlant(PH.queue[PH.i]), q); });
+const photoCreditText = c => c ? `Photo: ${c.by}${c.licence ? ', ' + c.licence : ''}${c.page ? ', Wikimedia Commons' : ''}` : '';
+/* plants per square metre, set from the bar under the toolbar; kept with the species and undoable */
+function setDensity(id, v) {
+  const p = plantById(id); if (!p || !(v > 0)) return;
+  const before = { ...p }, after = { ...p, density: +clamp(v, 0.1, 200).toFixed(2) }, entry = { plants: [{ id, before, after }] };
+  pushHistory(entry); applyPlantChange(entry, 'after').then(() => { renderMap(); renderInspector(); refreshDerived(); });
+}
+/* the species settings in the bar: a colour previews on the plan as it is dragged, and is kept as one undo step when it is let go */
+let spLive = null;
+function barSpecies() { return S.tool === 'plant' && S.activePlant && !S.sel && !S.multi.length ? plantById(S.activePlant) : plantById(S.multi.length ? selectedItems()[0]?.it.plantId : findSel()?.plantId); }
+function setSpeciesFields(id, patch, before) {
+  const p = plantById(id); if (!p) return;
+  before = before || { ...p }; const after = { ...before, ...patch }, entry = { plants: [{ id, before, after }] };
+  if (JSON.stringify(before) === JSON.stringify(after)) return;
+  pushHistory(entry); applyPlantChange(entry, 'after').then(() => { renderMap(); renderInspector(); refreshDerived(); });
+}
+document.body.addEventListener('input', e => {
+  const t = e.target; if (t.dataset.sp !== 'planColor') return;
+  const p = barSpecies(); if (!p) return;
+  if (!spLive || spLive.id !== p.id) spLive = { id: p.id, before: { ...p } };
+  p.planColor = t.value; renderMapSoon();
+});
+document.body.addEventListener('change', e => {
+  const t = e.target, k = t.dataset.sp; if (!k) return;
+  const p = barSpecies(); if (!p) return;
+  const before = spLive?.id === p.id ? spLive.before : null; spLive = null;
+  const v = k === 'planColor' ? t.value : k === 'planPattern' ? (t.value || null)
+    : k === 'spacing' ? +clamp(num(t.value, spacingOf(p)), 0.05, 2).toFixed(2)
+    : k === 'spread' ? +clamp(num(t.value, num(p.spread, 0.5)), 0.05, 40).toFixed(2) : +clamp(num(t.value, num(p.height)), 0, 60).toFixed(2);
+  setSpeciesFields(p.id, { [k]: v }, before);
+});
+document.body.addEventListener('change', e => {
+  if (e.target.id === 'pt-dens') setDensity(S.activePlant, num(e.target.value));
+  if (e.target.id === 'rg-dens') { const it = selectedItems()[0]?.it; if (it) setDensity(it.plantId, num(e.target.value)); }
+});
+document.body.addEventListener('change', async e => {
+  const t = e.target;
+  if (t.dataset.photoEdit !== undefined && S.editPlant && t.files?.[0]) {
+    const f = t.files[0]; t.value = '';
+    try { const r = await uploadPhoto(f); if (r.local) BK.localPhotos[S.editPlant.id] = r.local; else { S.editPlant.photoId = r.id; S.editPlant.photoCredit = null; } renderLibrary(); }
+    catch (err) { const pe = $('plantErr'); if (pe) pe.textContent = 'Couldn’t add the photo: ' + (err?.message || ''); }
+  }
+  if (t.dataset.logo !== undefined && t.files?.[0]) {
+    const f = t.files[0]; t.value = ''; $('presMsg').textContent = 'Adding your logo…';
+    try { await setLogo(f); $('presMsg').textContent = 'Logo added. It appears on the cover and the plan sheet of every garden.'; } catch (err) { $('presMsg').textContent = 'Couldn’t add the logo: ' + (err?.message || ''); }
+    const keep = $('presMsg').textContent; renderPresSettings(); $('presMsg').textContent = keep; renderPages();
+  }
+  if (t.id === 'bkpSame') { BKP.same = t.value === 'both' ? 'both' : 'replace'; return; }
+  if (t.dataset.restore !== undefined && t.files?.[0]) { const f = t.files[0]; t.value = ''; restoreBackup(f); }
+  if (t.dataset.photoFor && t.files?.[0]) {
+    const f = t.files[0], id = t.dataset.photoFor; t.value = '';
+    $('presMsg').textContent = 'Adding photo…';
+    try { await setPlantPhoto(id, f); $('presMsg').textContent = 'Photo added.'; } catch (err) { $('presMsg').textContent = 'Couldn’t add the photo: ' + (err?.message || ''); }
+  }
+});
+function bookletInput(t) {
+  if (!S.g) return;
+  const b = bk();
+  if (t.dataset.bk !== undefined) { const k = t.dataset.bk; b[k] = t.type === 'checkbox' ? t.checked : t.type === 'number' ? num(t.value, 0) : t.value; }
+  if (t.dataset.bkpage !== undefined) b.pages = { ...b.pages, [t.dataset.bkpage]: t.checked };
+  if (t.dataset.bkline !== undefined) { const i = +t.dataset.bkline; b.lines = b.lines.map((l, j) => j === i ? { ...l, [t.dataset.bkfield]: t.dataset.bkfield === 'amount' ? num(t.value, 0) : t.value } : l); }
+  if (t.dataset.phname !== undefined) { const n = [0, 1, 2].map(i => S.g.phaseNames?.[i] || ''); n[+t.dataset.phname - 1] = t.value.slice(0, 80); S.g.phaseNames = n; BK.plans = null; }
+  S.g.booklet = b; saveGarden();
+  if (t.dataset.bk === 'prices') renderPresSettings();
+  clearTimeout(BK.timer); BK.timer = setTimeout(() => renderPages(), 350);
+}
+/* the presentation's plan pictures: 'clean' for the cover, with no lettering, and 'named' for the plan sheet, every label
+   the common name with its cultivar. Each is drawn once and kept until the design changes */
+async function planImage(mode = 'named', phase = 0) {
+  if (aerialOn()) await aerialReady(S.g.aerial).p;
+  const font = await printFont();
+  const ck = mode + (phase || ''), key = JSON.stringify([phase, font, S.g.id, S.g.updatedAt, mode, bk().planLabels, S.prefs.labelQty, S.prefs.labelSize, S.prefs.labelPlace, S.view, aerialOn(), [...S.layers], S.showExisting, S.plants.length, S.prefs.roleColors, S.prefs.pgridSpace, S.prefs.oudolf, S.g.oudolf, S.plants.map(p => [p.planColor, p.planPattern, p.spacing, p.density].join()).join()]);
+  const C = (BK.plans ||= {});
+  if (C[ck]?.img && C[ck].key === key) return C[ck].img;
+  const save = { zoom: S.zoom, cx: S.cx, cy: S.cy, sel: S.sel, multi: S.multi, mode: S.prefs.labelMode, qty: S.prefs.labelQty, size: S.prefs.labelSize, cv: S.prefs.labelCultivar, show: S.prefs.showLabels, drag: S.drag, cal: S.cal };
+  S.zoom = 1; S.cx = null; S.cy = null; S.sel = null; S.multi = []; S.drag = null; S.cal = null; S.print = { font, img: true, phase };
+  if (mode === 'clean') S.prefs.showLabels = false;
+  else if (bk().planLabels === 'numbers') { S.prefs.showLabels = true; S.prefs.labelMode = 'number'; S.prefs.labelQty = false; S.prefs.labelSize = Math.max(num(save.size, 1), 1.6); }
+  else { S.prefs.showLabels = true; S.prefs.labelMode = 'common'; S.prefs.labelCultivar = true; }
+  let markup; const named = new Set(), coded = new Set();
+  try {
+    renderMap(); markup = svg.innerHTML; var vb = svg.getAttribute('viewBox');
+    /* which species have their name on the plan, and which only a short code (no common name, or a name hidden by hand
+       with its patches still coded), so the sheet's key need list only those */
+    if (mode === 'named') {
+      const texts = [...svg.querySelectorAll('text')].map(t => t.textContent.trim().replace(/^\d+ /, '').replace(/ · prune$/, ''));
+      const have = new Set(texts);
+      for (const p of S.plants) { const l = plantLabel(p); if (have.has(l)) (p.common ? named : coded).add(p.id); else if (have.has(code(p))) coded.add(p.id); }
+    }
+    /* the picture takes in every piece of lettering, so no number is ever cut off at its edge */
+  }
+  finally { S.print = null; Object.assign(S, { zoom: save.zoom, cx: save.cx, cy: save.cy, sel: save.sel, multi: save.multi, drag: save.drag, cal: save.cal }); S.prefs.labelMode = save.mode; S.prefs.labelQty = save.qty; S.prefs.labelSize = save.size; S.prefs.labelCultivar = save.cv; S.prefs.showLabels = save.show; renderMap(); }
+  vb = printBox(markup, vb, font).join(' ');
+  const ref = document.querySelector('.sheetref'), cs = getComputedStyle(ref);
+  markup = markup.replace(/var\((--[\w-]+)\)/g, (m, n) => cs.getPropertyValue(n).trim() || '#999');
+  const hrefs = [...new Set([...markup.matchAll(/href="([^"]+)"/g)].map(m => m[1]))];
+  for (const h of hrefs) {
+    try { const blob = await (await fetch(h.replace(/&amp;/g, '&'))).blob(); const data = await new Promise(res => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.readAsDataURL(blob); }); markup = markup.split(`href="${h}"`).join(`href="${data}"`); } catch {}
+  }
+  const [, , vw, vh] = vb.split(' ').map(Number);
+  const W = 2600, H = Math.round(W * vh / vw);
+  /* line weights are screen pixels; drawn 2600 wide and shrunk onto the page they would all but vanish, so draw each as
+     though the plan were about 1000 pixels across, as it is on screen: outlines as clear and dark as on the plan */
+  markup = vectorise(markup, vw / 1000);
+  /* a picture can't reach the page's fonts, so it carries the plan face with it */
+  const faces = font === GEORGIA ? '' : `<defs><style>${Object.entries(PLEX_DATA).map(([w, b]) => `@font-face{font-family:"${PLEX.family}";font-weight:${w};src:url(data:font/ttf;base64,${b}) format("truetype")}`).join('')}</style></defs>`;
+  const doc = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="${vb}" width="${W}" height="${H}" font-family='${font}' text-rendering="geometricPrecision">${faces}${markup}</svg>`;
+  const url = URL.createObjectURL(new Blob([doc], { type: 'image/svg+xml' }));
+  try {
+    const img = new Image(); await new Promise((res, rej) => { img.onload = res; img.onerror = rej; img.src = url; });
+    const c = document.createElement('canvas'); c.width = W; c.height = H; const ctx = c.getContext('2d');
+    ctx.fillStyle = '#F8F9F5'; ctx.fillRect(0, 0, W, H); ctx.drawImage(img, 0, 0, W, H);
+    C[ck] = { img: c.toDataURL('image/jpeg', 0.92), key, vb: [vw, vh], named, coded };
+  } catch { C[ck] = null; }
+  finally { URL.revokeObjectURL(url); }
+  return C[ck]?.img || null;
+}
+/* the pictures the booklet's pages need: the cover's clean plan and the sheet's named one */
+async function planImages() {
+  const p = bk().pages;
+  const phases = {}; if (p.plan && phased()) for (const k of planPhases()) phases[k] = await planImage('named', k);
+  return { clean: p.cover ? await planImage('clean') : null, named: p.plan && !phased() ? await planImage('named') : null, phases };
+}
+const chunk = (a, n) => { const out = []; for (let i = 0; i < a.length; i += n) out.push(a.slice(i, i + n)); return out; };
+function bookletPages(planImg, forExport) {
+  const b = bk(), g = S.g, title = g.name || 'Planting plan', pal = paletteRows(), exRows = existingRows().filter(r => r.retain + r.prune > 0), woods = woodRows();
+  const pages = [];
+  const head = sec => `<div class="bh"><span>${esc(b.subtitle || 'Planting proposal')} · ${esc(title)}</span><span>${esc(sec)}</span></div>`;
+  const lc = p => `var(--r-${layerOf(p.role)})`, bands = LAYER_ORDER.map(k => `<div style="background:var(--r-${k})"></div>`).join('');
+  if (b.pages.cover) pages.push({ cls: 'bcover', html: `<div class="strata">${bands}</div><div class="cl"><div>${logoUrl() ? `<img class="blogo" src="${esc(logoUrl())}" alt="">` : ''}<div class="eb">${esc(b.subtitle || 'Planting proposal')}</div><h1>${esc(title)}</h1></div>
+      <div style="display:flex;flex-direction:column;gap:22px">${b.intro ? `<div class="intro">${esc(b.intro)}</div>` : ''}
+      <div class="meta">${g.client ? `<span>Client</span><span>${esc(g.client)}</span>` : ''}${b.site ? `<span>Site</span><span>${esc(b.site)}</span>` : ''}${b.designer ? `<span>Designer</span><span>${esc(b.designer)}</span>` : ''}${b.date ? `<span>Date</span><span>${esc(b.date)}</span>` : ''}</div></div></div>
+      <div class="cr">${planImg.clean ? `<img data-plan="clean" src="${planImg.clean}" alt="">` : ''}</div>`, foot: false });
+  const PHT = phaseTotals();
+  if (b.pages.plan) for (const ph of planPhases()) {
+    const pimg = ph ? planImg.phases?.[ph] : planImg.named, palP = ph ? pal.filter(r => PHT.get(ph)?.sp.has(r.id)) : pal;
+    const P = pimg && BK.plans?.[ph ? 'named' + ph : 'named'];
+    /* the plan names every plant itself, so the key lists only those without their name on it (a label hidden by hand, or a plant
+       with no common name, shown by its code), or every plant when the plan is numbered. Names are never cut short: the key takes
+       the first layout whose wrapped lines fit, from a 268 px panel at full size to a wider one in smaller type, then two columns;
+       whatever still won't fit carries on to the next page (numbered) or is left to the plant schedule */
+    const numd = b.planLabels === 'numbers', unl = numd ? palP : P ? palP.filter(r => !P.named.has(r.id)) : [];
+    /* an A4 portrait sheet keeps the key down the right, so a tall plan gets the page's full height; Automatic takes whichever draws the plan larger */
+    const cellFor = pt => pt ? [468 - 44, 1021] : [797 - 44, 692], fitIn = pt => P?.vb ? Math.min(cellFor(pt)[0] / P.vb[0], cellFor(pt)[1] / P.vb[1]) : 0;
+    const port = b.planOrient === 'portrait' || (b.planOrient === 'auto' && fitIn(true) > fitIn(false) * 1.08);
+    const KEYH = 402 - 26 - 21 - 5 - (exRows.length ? 18 : 0) + (port ? 329 : 0),   /* the key cell, less its padding, heading and gaps */ KL = [[268, 1, 11.5], [340, 1, 11], [340, 1, 10], [340, 1, 9], [380, 2, 9], [380, 2, 8]];
+    const rowH = (r, [w, cols, fs]) => { const kn = String(numd ? r.n : P?.coded.has(r.id) ? code(r.p) : ''), colW = (w - 32 - (cols - 1) * 10) / cols;
+      return keyLines(r.p, fs, colW - 15 - 12 - fontW(kn, `600 ${fs}px ${bkFonts(forExport).body}`) - 2, forExport) * fs * 1.2 + (fs > 9 ? 5 : 3); };
+    const keyFit = L => { const hs = unl.map(r => rowH(r, L)), cols = Array(L[1]).fill(0); let n = 0;   // grid rows: each row as tall as its taller entry
+      for (let i = 0; i < hs.length; i += L[1]) { const h = Math.max(...hs.slice(i, i + L[1])); if (cols[0] + h > KEYH + (L[0] >= 380 ? 17 : 0) - (i + L[1] < hs.length ? 18 : 0)) break;   /* the widest panel's title block is shorter */ cols[0] += h; n = Math.min(hs.length, i + L[1]); } return n; };
+    let KLy = KL.find(L => keyFit(L) >= unl.length) || KL[KL.length - 1]; if (!unl.length) KLy = KL[0];
+    const fit = Math.max(1, keyFit(KLy)), unlShown = unl.slice(0, fit), [tbW, keyCols, keyFs] = KLy;
+    /* the plan's scale on the A4 page: the picture fills the plan cell of the sheet (796 × 736 px with the usual panel, less 22 px padding) */
+    const cellW = (port ? 468 : 796) - (tbW - 268), vb = P?.vb, ppm = vb ? Math.min((cellW - 44) / vb[0], (port ? 1021 : 692) / vb[1]) : 0, mmPx = 297 / 1123;
+    const ratio = ppm ? 1000 / (ppm * mmPx) : 0, nice = ratio ? (ratio < 100 ? Math.round(ratio / 5) * 5 : Math.round(ratio / 10) * 10) : 0;
+    const barM = ppm ? [100, 50, 20, 10, 5, 2, 1, 0.5].find(m => m * ppm <= 150) || 0.5 : 0, barW = barM * ppm;
+    const scaleBar = ppm ? `<div class="sb"><svg width="${barW.toFixed(1)}" height="6" viewBox="0 0 ${barW.toFixed(1)} 6"><rect x="0.5" y="0.5" width="${(barW - 1).toFixed(1)}" height="5" fill="none" stroke="#1F2B26" stroke-width="1"/>${[0, 2].map(q => `<rect x="${(q * barW / 4).toFixed(1)}" y="0" width="${(barW / 4).toFixed(1)}" height="6" fill="#1F2B26"/>`).join('')}</svg><div class="sbl" style="width:${barW.toFixed(1)}px"><span>0</span><span>${barM} m</span></div></div>` : '';
+    const north = `<div class="na"><svg width="26" height="26" viewBox="-13 -13 26 26"><circle r="12" fill="none" stroke="#1F2B26" stroke-width="1"/><g transform="rotate(${num(g.north, 0)})"><path d="M0,-10 L4.5,6 L0,3 L-4.5,6 Z" fill="#1F2B26"/></g></svg><span>N</span></div>`;
+    const meta = [['Client', g.client], ['Site', b.site]].filter(([, v]) => v);
+    pages.push({ cls: 'bsheet' + (port ? ' bport' : ''), foot: false, html: `<div class="frame"><div class="bplan">${pimg ? `<img data-plan="named" data-phase="${ph}" src="${pimg}" alt="${ph ? esc(phaseTitle(ph)) : 'Planting plan'}">` : ''}</div>
+      <div class="tb" style="width:${tbW}px"><div class="key">${unl.length ? `<div class="t">${numd ? 'Plant key' : 'Not labelled on the plan'}</div>
+      <div class="unl${keyCols > 1 ? ' two' : ''}${keyFs <= 9 ? ' tiny' : ''}" style="font-size:${keyFs}px">${unlShown.map(r => `<div class="kr">${plantSwatch(r.p, 11)}${numd ? `<span class="kn">${r.n}</span>` : P?.coded.has(r.id) ? `<span class="kn">${esc(code(r.p))}</span>` : '<span></span>'}<span class="kt">${presName(r.p)}</span></div>`).join('')}</div>
+      ${unl.length > unlShown.length ? `<div class="t">and ${unl.length - unlShown.length} more ${numd ? 'on the next page' : 'in the plant schedule'}</div>` : ''}` : ''}${exRows.length ? `<div class="kex"><span class="d"></span>Dashed: existing trees and shrubs</div>` : ''}</div>
+      <div class="tblock"><div class="brand">${logoUrl() ? `<img class="blogo" src="${esc(logoUrl())}" alt="">` : `<div class="mark">${LAYER_ORDER.map(k => `<div style="background:var(--r-${k})"></div>`).join('')}</div><span>${esc(b.designer || '')}</span>`}</div>
+      <div class="proj"><span class="k">Project</span><b>${esc(title)}</b>${meta.map(([k, v]) => `<span>${esc(v)}</span>`).join('')}</div>
+      <div><span class="k">Drawing</span><span>${ph ? esc(phaseTitle(ph)) : 'Planting plan'}</span><span>${ph ? `${PHT.get(ph)?.qty || 0} new plants, ${palP.length} species${ph > 1 ? '; earlier phases faint' : ''}` : `${pal.reduce((t, r) => t + r.qty, 0)} new plants, ${pal.length} species`}</span><span>Plot ${+num(g.width).toFixed(1)} × ${+num(g.depth).toFixed(1)} m</span></div>
+      <div class="cells"><div><span class="k">Scale</span><span>${nice ? `About 1:${nice} at A4` : 'See scale bar'}</span></div><div><span class="k">Date</span><span>${esc(b.date || '–')}</span></div><div><span class="k">Sheet</span><span>{{sheet}}</span></div></div>
+      <div class="nb">${north}${scaleBar}</div></div></div></div>` });
+    /* a numbered list too long for the sheet carries on over a page of its own, in three columns */
+    if (numd && unl.length > unlShown.length) chunk(unl.slice(unlShown.length), 69).forEach((part, i, all) => pages.push({ html: `${head('Planting plan')}<h3>Plant key, continued${all.length > 1 ? ` <span class="pg">${i + 1} / ${all.length}</span>` : ''}</h3><p class="bsub">Numbered as on the plan</p>
+      <div class="bkey">${part.map(r => `<div class="kr">${plantSwatch(r.p, 11)}<span class="kn">${r.n}</span><span class="kt">${presName(r.p)}</span></div>`).join('')}</div>` }));
+  }
+  if (b.pages.palette && pal.length) chunk(pal, 12).forEach((part, i, all) => pages.push({ html: `${head('Plant palette')}<h3>Plant palette${all.length > 1 ? ` <span class="pg">${i + 1} / ${all.length}</span>` : ''}</h3><p class="bsub">Numbered to match the plant schedule</p>
+      <div class="bgrid">${part.map(r => { const u = photoUrl(r.p), ini = (r.p.botanical || r.p.common || '?').replace(/['"‘’“”()×]/g, '').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join(''); return `<div class="bcard"><div class="ph">${u ? `<img src="${esc(u)}" alt="">` : `<div class="ini">${esc(ini)}</div>${forExport ? '' : `<span class="add"><label style="cursor:pointer"><u>Add photo</u><input type="file" accept="image/*" data-photo-for="${r.id}" hidden></label> · <u data-findphoto="${r.id}">Find photo</u></span>`}`}${u && r.p.photoCredit ? `<div class="cr">${esc(photoCreditText(r.p.photoCredit))}</div>` : ''}<div class="num">${r.n}</div></div><div class="bn" style="--lc:${lc(r.p)}">${r.p.common ? esc(withCultivar(r.p.common, r.p)) : `<i>${esc(withCultivar(latinOf(r.p) || r.p.botanical || '', r.p))}</i>`}</div><div class="cn">${r.p.common && latinOf(r.p) ? `<i class="lat">${esc(latinOf(r.p))}</i> · ` : ''}${esc(ROLES[layerOf(r.p.role)] || '')}</div></div>`; }).join('')}</div>` }));
+  if (b.pages.guilds) {
+    /* an area with a planting order gets a page of its own: a short list with how many of each beside the order it goes in;
+       guilds and lists without an order share the table */
+    const all = guildRows().filter(gd => gd.items.length), gr = all.filter(gd => !seqSteps(gd.b).length), sq = all.filter(gd => seqSteps(gd.b).length);
+    const rows = gr.flatMap(gd => gd.items.map((r, i) => `<tr${i ? '' : ' class="gstart"'}><td>${i ? '' : `<b>${esc(gd.name)}</b>`}</td><td><span class="lr" style="background:${lc(r.p)}"></span>${esc(ROLES[layerOf(r.p.role)] || '')}</td><td>${paletteNumber(r.p.id) ? `<span class="lnum">${paletteNumber(r.p.id)}</span>` : ''}${presName(r.p)}${r.p.existing ? ' <span class="cmn">existing</span>' : ''}</td><td class="n">${r.qty}</td></tr>`));
+    // a guild carried over onto the next page gets its name again there
+    const owner = gr.flatMap(gd => gd.items.map(() => gd.name)), cont = (part, i) => part.map((r, j) => i && !j && r.startsWith('<tr>') ? r.replace('<td></td>', `<td><b>${esc(owner[i * 16])}</b> <span class="cmn">cont.</span></td>`) : r);
+    chunk(rows, 16).map((part, i) => cont(part, i)).forEach((part, i, all) => pages.push({ html: `${head(groupsTitle())}<h3>${groupsTitle()}${all.length > 1 ? ` <span class="pg">${i + 1} / ${all.length}</span>` : ''}</h3><p class="bsub">${hasList() ? 'Plants grouped together, from the tallest layer down' : 'Groups of plants that support each other, from the tallest layer down'}</p>
+      <table class="btable"><thead><tr><th>${hasList() ? 'Group' : 'Guild'}</th><th>Layer</th><th>Plant</th><th class="n">Qty</th></tr></thead><tbody>${part.join('')}</tbody></table>` }));
+    for (const gd of sq) {
+      const st = seqSteps(gd.b), items = chunk(gd.items, 16), steps = chunk(st, 48), n = Math.max(items.length, steps.length), tot = gd.items.reduce((t, r) => t + r.qty, 0);
+      const len = areaLength(gd.b), sub = [areaKind(gd.b) === 'hedge' ? `Hedge about ${len.toFixed(1)} m long` : `About ${len.toFixed(1)} m long`, plural(tot, 'plant'), gd.b.seqRepeat ? 'the order repeated along its length' : ''].filter(Boolean).join(', ');
+      for (let i = 0; i < n; i++) pages.push({ html: `${head(groupsTitle())}<h3>${esc(gd.name)}${n > 1 ? ` <span class="pg">${i + 1} / ${n}</span>` : ''}</h3><p class="bsub">${esc(sub[0].toUpperCase() + sub.slice(1))}</p>
+        <div class="bseq"><div>${items[i] ? `<table class="btable bslist"><thead><tr><th>Plant</th><th class="n">Qty</th></tr></thead><tbody>${items[i].map(r => `<tr><td>${plantSwatch(r.p, 10)}${paletteNumber(r.p.id) ? `<span class="lnum">${paletteNumber(r.p.id)}</span>` : ''}${presName(r.p)}</td><td class="n">${r.qty}</td></tr>`).join('')}</tbody>
+          ${i === items.length - 1 ? `<tfoot><tr><td>Plants in all</td><td class="n">${tot}</td></tr></tfoot>` : ''}</table>` : ''}</div>
+        <div>${steps[i] ? `<p class="bsub" style="margin:0 0 6px">Planting order${steps.length > 1 ? (i ? ', continued' : ', continued over the page') : ''}</p>${seqList(gd.b, steps[i], i * 48)}` : ''}</div></div>` });
+    }
+  }
+  const itemised = b.prices === 'itemised';
+  if (b.pages.schedule && (pal.length || exRows.length)) {
+    const rows = pal.map(r => `<tr><td class="no">${r.n}</td><td class="cd">${esc(code(r.p))}</td><td>${plantSwatch(r.p, 11)}${presName(r.p)}</td><td><span class="lr" style="background:${lc(r.p)}"></span>${esc(ROLES[layerOf(r.p.role)] || '')}</td><td>${esc(r.p.supply || '')}</td><td class="n">${r.qty}</td>${itemised ? `<td class="n">${priceOr(r.p, num(r.p.cost))}</td><td class="n">${priceOr(r.p, num(r.p.cost) * r.qty)}</td>` : ''}</tr>`);
+    const total = pal.reduce((t, r) => t + num(r.p.cost) * r.qty, 0), count = pal.reduce((t, r) => t + r.qty, 0);
+    const parts = chunk(rows, 15); if (!parts.length) parts.push([]);
+    const exN = exRows.length || woods.length ? existingRows().length + woods.length : 0, exTable = exN ? `<p class="bsub" style="margin:22px 0 8px">Existing plants</p><table class="btable"><thead><tr><th>Plant</th><th class="n">Retain</th><th class="n">Prune</th><th class="n">Remove</th></tr></thead><tbody>${existingRows().map(r => `<tr><td>${presName(r.p)}</td><td class="n">${r.retain || '–'}</td><td class="n">${r.prune || '–'}</td><td class="n">${r.remove || '–'}</td></tr>`).join('')}${woods.map(w => `<tr><td><i>Existing woodland</i> <span class="cmn">${esc(w.name)}, ${esc(w.desc)}</span></td><td class="n">${Math.round(w.area)} m²</td><td class="n">–</td><td class="n">–</td></tr>`).join('')}</tbody></table>` : '';
+    const exFits = exN && parts[parts.length - 1].length + exN + 4 <= 16;
+    parts.forEach((part, i) => pages.push({ html: `${head('Plant schedule')}<h3>Plant schedule${parts.length > 1 ? ` <span class="pg">${i + 1} / ${parts.length}</span>` : ''}</h3><p class="bsub">New planting</p>
+      <table class="btable"><thead><tr><th class="no">No.</th><th>Code</th><th>Plant</th><th>Layer</th><th>Supply</th><th class="n">Qty</th>${itemised ? '<th class="n">Each</th><th class="n">Total</th>' : ''}</tr></thead><tbody>${part.join('')}</tbody>
+      ${i === parts.length - 1 && pal.length ? `<tfoot>${phased() ? [...PHT].sort((x, y) => x[0] - y[0]).map(([k, r]) => `<tr class="phs"><td></td><td colspan="4">${esc(phaseTitle(k))}</td><td class="n">${r.qty}</td>${itemised ? `<td></td><td class="n">${money(r.cost)}</td>` : ''}</tr>`).join('') : ''}<tr><td></td><td colspan="4">${itemised ? 'Plant supply' + esc(unpricedNote(pal)) : 'Plants in all'}</td><td class="n">${count}</td>${itemised ? `<td></td><td class="n">${money(total)}</td>` : ''}</tr></tfoot>` : ''}</table>
+      ${i === parts.length - 1 && exFits ? exTable : ''}` }));
+    // the existing plants go under the last part of the schedule when they fit there, or on a page of their own
+    if (exTable && !exFits) pages.push({ html: `${head('Plant schedule')}<h3>Plant schedule</h3>${exTable.replace('margin:22px 0 8px', 'margin:0 0 22px')}` });
+  }
+  if (b.pages.calendar) {
+    const firstM = p => showMonths(p)[0] || 99;
+    const list = [...pal.map(r => r.p), ...exRows.map(r => r.p)].filter(p => p && flowerMonths(p).length).sort((a, c) => firstM(a) - firstM(c));
+    /* rows that wrap a long name onto a second line are taller, so fill each page by height, not a fixed count */
+    const calW = p => { const pt = 12.5, w = (t, font) => { MCTX.font = font; return MCTX.measureText(t).width; };
+      return w(withCultivar(p.common || '', p) + ' ', `600 ${pt}px "IBM Plex Sans Condensed", "Arial Narrow", sans-serif`) + w(latinOf(p), `italic 400 ${pt}px "Source Serif 4", Georgia, serif`) + (paletteNumber(p.id) ? 26 : 0) + (p.crop ? 36 : interestOf(p) !== 'flowers' ? 14 + 6 * interestName(p).length : 0); };
+    const calPages = []; let cur = [], used = 0;
+    for (const p of list) { const h = 1 + 0.6 * (Math.ceil(calW(p) / 285) - 1); if (cur.length && used + h > 18) { calPages.push(cur); cur = []; used = 0; } cur.push(p); used += h; }
+    if (cur.length) calPages.push(cur);
+    if (list.length) calPages.forEach((part, i, all) => pages.push({ html: `${head('Interest calendar')}<h3>Through the year${all.length > 1 ? ` <span class="pg">${i + 1} / ${all.length}</span>` : ''}</h3><p class="bsub">When each plant is at its best: flowers, harvest, berries or other interest, in its colour.</p>
+      <div class="bcal"><div></div>${MONTHS.map(m => `<div class="mh">${m}</div>`).join('')}
+      ${part.map((p, ri) => { const row = ri + 2, n = paletteNumber(p.id); return `<div class="nm" style="grid-row:${row}">${n ? `<span class="lnum">${n}</span>` : ''}<span>${presName(p)}</span>${p.crop ? ' <span class="crop">crop</span>' : interestOf(p) !== 'flowers' ? ` <span class="crop">${esc(interestName(p).toLowerCase())}</span>` : ''}</div><div class="tr" style="grid-row:${row}"></div>${runs(showMonths(p)).map(([a, c]) => `<div class="bar${isPale(showCol(p)) ? ' pale' : ''}" style="grid-row:${row};grid-column:${a + 1} / ${c + 2};background:${esc(showCol(p) || '#C9D3B8')}"></div>`).join('')}`; }).join('')}</div>` }));
+  }
+  if (b.pages.pricing && b.prices !== 'none') {
+    const supply = pal.reduce((t, r) => t + num(r.p.cost) * r.qty, 0), count = pal.reduce((t, r) => t + r.qty, 0), rough = !itemised;
+    /* rough: plant supply is a rounded range, the designer's own lines stay exact, and the totals become ranges */
+    const sR = rough ? roughRange(supply, b.band) : [supply, supply];
+    const lines = [...(b.includeSupply ? [{ label: `Plant supply (${count} plants)${rough ? ', estimated' : ''}${unpricedNote(pal)}`, range: sR, supply: true }] : []), ...b.lines.filter(l => l.label || num(l.amount)).map(l => ({ label: l.label, range: [num(l.amount), num(l.amount)] }))];
+    const add = (a, c) => [a[0] + c[0], a[1] + c[1]], sub = lines.reduce((t, l) => add(t, l.range), [0, 0]), rate = num(b.vat) > 0 ? num(b.vat) / 100 : 0, vat = sub.map(v => v * rate);
+    const amt = r => rough && !(r[0] === r[1] && r[0] % 1) ? moneyRange(r) : money(r[0]), wide = rough && sub[0] !== sub[1];
+    const phaseRows = rough && b.includeSupply && phased() ? [...PHT].sort((x, y) => x[0] - y[0]).map(([k, r]) => `<tr class="phs sub"><td>${esc(phaseTitle(k))} <span class="cmn">(${r.qty} plants)</span></td><td class="n">${amt(roughRange(r.cost, b.band))}</td></tr>`).join('') : '';
+    pages.push({ html: `${head('Pricing')}<h3>Pricing</h3><p class="bsub">${esc(b.date || '')}${rough ? `${b.date ? '. ' : ''}Plant supply is a rough estimate, give or take ${clamp(num(b.band, 15), 0, 50)}%, as availability and prices change.` : ''}</p>
+      <div class="bbody"><div style="flex:1;max-width:640px"><table class="btable${wide ? ' rough' : ''}"><thead><tr><th>Item</th><th class="n">${rough ? 'Estimate' : 'Amount'}</th></tr></thead><tbody>${lines.map(l => `<tr><td>${esc(l.label)}</td><td class="n">${amt(l.range)}</td></tr>${l.supply ? phaseRows : ''}`).join('')}</tbody>
+      <tfoot>${rate ? `<tr><td>Subtotal</td><td class="n">${amt(sub)}</td></tr><tr><td style="font-weight:400">VAT at ${num(b.vat)}%</td><td class="n" style="font-weight:400">${amt(vat)}</td></tr>` : ''}<tr class="total"><td>Total</td><td class="n">${amt(add(sub, vat))}</td></tr></tfoot></table></div>
+      ${b.notes ? `<div class="bnotes" style="flex:1">${esc(b.notes)}</div>` : ''}</div>` });
+  }
+  return pages.map((pg, i) => `<div class="bpage ${pg.cls || ''}">${pg.html.replace('{{sheet}}', `${i + 1} of ${pages.length}`)}${pg.foot === false ? '' : `<div class="bf"><span>${esc([b.designer, b.date].filter(Boolean).join(' · '))}</span><span>${i + 1} / ${pages.length}</span></div>`}</div>`);
+}
+function renderPresentation(full) {
+  if (getPage() !== 'presentation') return;
+  const el = $('presSet');
+  if (!S.g) { el.innerHTML = '<p class="empty">Create a garden first.</p>'; $('presPages').innerHTML = ''; return; }
+  if (full || !el.dataset.for || el.dataset.for !== S.g.id) renderPresSettings();
+  renderPages();
+}
+function renderPresSettings() {
+  const b = bk(), el = $('presSet'); el.dataset.for = S.g.id;
+  const pg = (k, l) => `<label class="checks"><input type="checkbox" data-bkpage="${k}"${b.pages[k] ? ' checked' : ''}> ${l}</label>`;
+  el.innerHTML = `<div><span class="lbl">Presentation</span><h2 id="presH">Client booklet</h2></div>
+    <p class="note" style="margin:0">A4 landscape; the planting plan can go portrait. The garden name and client come from Garden details.</p>
+    <label class="field"><span>Heading</span><input type="text" data-bk="subtitle" value="${esc(b.subtitle)}"></label>
+    <label class="field"><span>Site</span><input type="text" data-bk="site" value="${esc(b.site)}" placeholder="Address or site name"></label>
+    <label class="field"><span>Designer</span><input type="text" data-bk="designer" value="${esc(b.designer)}" placeholder="Your name or studio"></label>
+    <label class="field"><span>Date</span><input type="text" data-bk="date" value="${esc(b.date)}"></label>
+    <div class="field"><span>Logo</span><div class="row" style="flex-wrap:nowrap;align-items:center">${logoUrl() ? `<img src="${esc(logoUrl())}" alt="Your logo" style="max-width:96px;max-height:40px;object-fit:contain">` : ''}<label class="btn sm" style="cursor:pointer">${logoUrl() ? 'Replace' : 'Add your logo'}<input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml,.svg" data-logo hidden></label>${logoUrl() ? '<button class="btn sm" type="button" data-logodel>Remove</button>' : ''}</div></div>
+    <label style="display:flex;flex-direction:column;gap:4px"><span class="lbl">Introduction (cover)</span><textarea rows="3" data-bk="intro" placeholder="A short note about the planting concept">${esc(b.intro)}</textarea></label>
+    <label class="field"><span>Plan labels</span><select data-bk="planLabels" aria-label="How plants are labelled on the presentation plan"><option value="names">Plant names</option><option value="numbers"${b.planLabels === 'numbers' ? ' selected' : ''}>Numbers, with the list beside the plan</option></select></label>
+    <label class="field"><span>Plan page</span><select data-bk="planOrient" aria-label="Which way up the planting plan page is">${[['landscape', 'Landscape'], ['portrait', 'Portrait, for a tall plan'], ['auto', 'Whichever draws the plan larger']].map(([v, l]) => `<option value="${v}"${b.planOrient === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
+    <fieldset><legend>Pages</legend><div class="pageopts">${pg('cover', 'Cover')}${pg('plan', 'Planting plan')}${pg('palette', 'Plant palette')}${pg('guilds', 'Guilds and planting lists')}${pg('schedule', 'Plant schedule')}${pg('calendar', 'Interest calendar')}${pg('pricing', 'Pricing')}</div></fieldset>
+    <fieldset><legend>Pricing</legend>
+      <label class="field"><span>Prices</span><select data-bk="prices" aria-label="How prices show in the booklet">${[['none', 'None'], ['rough', 'Rough estimate'], ['itemised', 'Itemised']].map(([v, l]) => `<option value="${v}"${b.prices === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
+      ${b.prices === 'rough' ? `<label class="field"><span>Give or take %</span><input type="number" min="0" max="50" step="5" data-bk="band" value="${num(b.band, 15)}"></label>` : ''}
+      <p class="note" style="margin:0">${b.prices === 'itemised' ? 'The schedule shows each plant’s price and the pricing page the exact total.' : b.prices === 'rough' ? 'The schedule shows no prices; the pricing page gives plant supply as a rounded range.' : 'No prices anywhere in the booklet. The Plant schedule tab still shows them to you.'}</p>
+      <label class="checks"><input type="checkbox" data-bk="includeSupply"${b.includeSupply ? ' checked' : ''}> Include plant supply from the schedule</label>
+      ${b.lines.map((l, i) => `<div class="bkline"><input type="text" data-bkline="${i}" data-bkfield="label" value="${esc(l.label)}" placeholder="e.g. Site survey" aria-label="Item"><input type="number" step="0.01" data-bkline="${i}" data-bkfield="amount" value="${num(l.amount) || ''}" placeholder="0.00" aria-label="Amount"><button class="btn sm" type="button" data-bkdel="${i}" aria-label="Remove line">×</button></div>`).join('')}
+      <button class="btn sm" type="button" data-bkadd style="align-self:flex-start">Add line</button>
+      <label class="field"><span>VAT %</span><input type="number" min="0" max="50" step="0.5" data-bk="vat" value="${num(b.vat) || ''}" placeholder="None"></label>
+      <label style="display:flex;flex-direction:column;gap:4px"><span class="lbl">Notes</span><textarea rows="3" data-bk="notes">${esc(b.notes)}</textarea></label></fieldset>
+    <button class="btn primary" type="button" id="presPdf">Download booklet PDF</button>
+    ${phased() ? `<fieldset><legend>Phases</legend><p class="note" style="margin:0">Each phase gets its own plan page, with earlier phases faint, and a subtotal in the schedule.</p>
+      ${[1, 2, 3].map(k => `<label class="field"><span>Phase ${k}</span><input type="text" data-phname="${k}" value="${esc(phaseName(k))}" placeholder="e.g. ${['Structure and hedging', 'Year 2 planting', 'Underplanting'][k - 1]}"></label>`).join('')}</fieldset>` : ''}
+    <fieldset><legend>Scaled plan sheet</legend>
+      <p class="note" style="margin:0">The plan on its own at a true scale, with a title block and plant key, for setting out on site.</p>
+      <label class="field"><span>Paper</span><select data-sheet="paper">${Object.keys(PAPER).map(k => `<option${sheetOpts().paper === k ? ' selected' : ''}>${k}</option>`).join('')}</select></label>
+      <label class="field"><span>Orientation</span><select data-sheet="orient">${[['auto', 'Whichever fits best'], ['landscape', 'Landscape'], ['portrait', 'Portrait']].map(([v, l]) => `<option value="${v}"${sheetOpts().orient === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
+      <label class="field"><span>Scale</span><select data-sheet="scale"><option value="0">Largest that fits</option>${[20, 25, 50, 100, 200, 250, 500].map(n => `<option value="${n}"${sheetOpts().scale === n ? ' selected' : ''}>1:${n}</option>`).join('')}</select></label>
+      ${phased() || sheetOpts().phase ? `<label class="field"><span>Phase</span><select data-sheet="phase"><option value="0">All phases</option>${[1, 2, 3].map(k => `<option value="${k}"${sheetOpts().phase === k ? ' selected' : ''}>${esc(phaseTitle(k))}</option>`).join('')}</select></label>` : ''}
+      <label class="checks"><input type="checkbox" data-sheet="numbered"${sheetOpts().numbered ? ' checked' : ''}> Number plants to match the schedule</label>
+      <p class="note" id="sheetNote" style="margin:0">${esc(sheetNote())}</p>
+      <button class="btn" type="button" id="sheetPdf" style="align-self:flex-start">Download plan sheet</button></fieldset>
+    <button class="btn" type="button" id="findMissing" style="align-self:flex-start"${paletteRows().some(r => !photoUrl(r.p)) ? '' : ' disabled'}>Find missing photos online</button>
+    <p class="note" id="presMsg" style="margin:0" aria-live="polite">Click “Add photo” on a plant in the palette to use your own close-up, or “Find photo” to choose one from Wikimedia Commons.</p>`;
+}
+$('presSet').addEventListener('click', e => {
+  if (!S.g) return;
+  if (e.target.id === 'findMissing') { openPhotoPicker(paletteRows().filter(r => !photoUrl(r.p)).map(r => r.id)); return; }
+  const b = bk();
+  if (e.target.closest('[data-bkadd]')) { b.lines = [...b.lines, { label: '', amount: 0 }]; S.g.booklet = b; saveGarden(); renderPresSettings(); renderPages(); return; }
+  const del = e.target.closest('[data-bkdel]'); if (del) { b.lines = b.lines.filter((_, i) => i !== +del.dataset.bkdel); S.g.booklet = b; saveGarden(); renderPresSettings(); renderPages(); return; }
+  if (e.target.closest('[data-logodel]')) { const old = S.prefs.logoId; delete S.prefs.logoId; savePrefs(); if (BK.localLogo) { URL.revokeObjectURL(BK.localLogo); BK.localLogo = null; } if (old && S.assets) S.assets.delete(old).catch(() => {}); renderPresSettings(); renderPages(); return; }
+  if (e.target.id === 'presPdf') exportPdf();
+  if (e.target.id === 'sheetPdf') exportSheet();
+});
+let pagesGen = 0;
+async function renderPages() {
+  if (getPage() !== 'presentation' || !S.g) return;
+  const gen = ++pagesGen, wrap = $('presPages');
+  const img = await planImages();
+  if (gen !== pagesGen) return;
+  await plexFiles();   // the booklet is set in Plex whatever the app theme
+  if (gen !== pagesGen) return;
+  const pages = bookletPages(img, false);
+  const w = Math.min(wrap.clientWidth - 12, 1123), k = Math.max(0.3, w / 1123);
+  wrap.innerHTML = pages.length ? pages.map(h => `<div class="pwrap" style="width:${(/^<div class="bpage [^"]*\bbport\b/.test(h) ? 794 : 1123) * k}px;height:${(/^<div class="bpage [^"]*\bbport\b/.test(h) ? 1123 : 794) * k}px">${h.replace('<div class="bpage', `<div style="transform:scale(${k})" class="bpage`)}</div>`).join('') : '<p class="empty">Turn on at least one page.</p>';
+}
+window.addEventListener('resize', () => { clearTimeout(BK.timer); BK.timer = setTimeout(() => renderPages(), 200); });
+/* ---------- PDFs: the plan as true vector lines, a scaled plan sheet, and the booklet ---------- */
+const pdfText = s => String(s ?? '').replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/[–—]/g, '-').replace(/×/g, 'x').replace(/€/g, 'EUR ').replace(/[^\x00-\xFF]/g, '');
+async function loadPdfLibs() {
+  const base = 'https://cdnjs.cloudflare.com/ajax/libs/';
+  if (!window.jspdf) await loadScript(base + 'jspdf/2.5.1/jspdf.umd.min.js');
+  if (!window.jspdf.jsPDF.API.svg) { try { await loadScript('https://cdn.jsdelivr.net/npm/svg2pdf.js@2.2.4/dist/svg2pdf.umd.min.js'); } catch {} }
+  return !!window.jspdf.jsPDF.API.svg;
+}
+/* the plan face, embedded in a PDF (once per document): 400, 500 and 600, with 600 also standing in for bold */
+function pdfPlex(pdf) {
+  if (!PLEX_DATA) return false;
+  if (pdf.__plex) return true;
+  try {
+    for (const [w, b] of Object.entries(PLEX_DATA)) { pdf.addFileToVFS(`plex-${w}.ttf`, b); pdf.addFont(`plex-${w}.ttf`, 'plexcond', 'normal', +w); }
+    pdf.addFont('plex-600.ttf', 'plexcond', 'bold'); pdf.addFont('plex-400.ttf', 'plexcond', 'normal'); pdf.addFont('plex-500.ttf', 'plexcondmed', 'normal');
+    return (pdf.__plex = true);
+  } catch { return false; }
+}
+/* on screen, line weights are in pixels whatever the zoom; in a PDF they have to be real widths, so convert them. lw is the plan length that one screen pixel of line should print as */
+function vectorise(markup, lw) {
+  return markup.replace(/<title>[^<]*<\/title>/g, '').replace(/<circle[^>]*fill="transparent"[^>]*>(<\/circle>)?/g, '')
+    .replace(/<[a-z]+\b[^>]*vector-effect="non-scaling-stroke"[^>]*>/g, tag => {
+      let t = tag.replace(/\s*vector-effect="non-scaling-stroke"/, '');
+      t = /stroke-width="/.test(t) ? t.replace(/stroke-width="([\d.]+)"/, (m, n) => `stroke-width="${+(n * lw).toFixed(5)}"`) : t.replace(/^<([a-z]+)/, `<$1 stroke-width="${+lw.toFixed(5)}"`);
+      return t.replace(/stroke-dasharray="([^"]+)"/, (m, v) => `stroke-dasharray="${v.trim().split(/[ ,]+/).map(n => +(n * lw).toFixed(5)).join(' ')}"`);
+    });
+}
+async function underlayPicture(u, bg) {
+  const img = new Image(); await new Promise((res, rej) => { img.onload = res; img.onerror = rej; img.src = ulUrl(u); });
+  const long = Math.max(u.natW, u.natH), k = u.kind === 'svg' ? 3000 / long : Math.min(1, 3000 / long);
+  const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(u.natW * k)); c.height = Math.max(1, Math.round(u.natH * k));
+  const ctx = c.getContext('2d'); ctx.fillStyle = bg; ctx.fillRect(0, 0, c.width, c.height); ctx.globalAlpha = clamp(num(u.opacity, 0.6), 0.1, 1); ctx.drawImage(img, 0, 0, c.width, c.height);
+  return c.toDataURL('image/jpeg', 0.88);
+}
+/* a booklet plan is cut to what is drawn: the plot and every piece of lettering (rulers, labels, the scale bar), not the
+   margin kept for the longest name either side, so a tall plan fills a tall page and no number is cut off at the edge */
+function printBox(markup, vb, font) {
+  const W = num(S.g.width), D = num(S.g.depth), m = Math.max(W, D) * 0.01, V = (Array.isArray(vb) ? vb : String(vb).split(' ')).map(Number);
+  let x0 = -m, y0 = -m, x1 = W + m, y1 = D + m, seen = 0;
+  /* the live plan is hidden on the presentation page, so the lettering is measured in an unseen copy of the drawing */
+  const host = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  host.setAttribute('viewBox', V.join(' ')); host.setAttribute('font-family', font || 'sans-serif');
+  host.style.cssText = 'position:fixed;left:0;top:0;width:1200px;height:1200px;visibility:hidden;pointer-events:none';
+  host.innerHTML = markup; document.body.appendChild(host);
+  try {
+    const inv = host.getScreenCTM()?.inverse(); if (!inv) return V;
+    for (const t of host.querySelectorAll('text')) { if (!t.textContent.trim()) continue; const r = t.getBoundingClientRect(); if (!r.width) continue;
+      const a = new DOMPoint(r.left, r.top).matrixTransform(inv), c = new DOMPoint(r.right, r.bottom).matrixTransform(inv); seen++;
+      x0 = Math.min(x0, a.x - m); y0 = Math.min(y0, a.y - m); x1 = Math.max(x1, c.x + m); y1 = Math.max(y1, c.y + m); }
+  } finally { host.remove(); }
+  return seen || !host.querySelector('text') ? [x0, y0, x1 - x0, y1 - y0].map(v => +v.toFixed(4)) : V;
+}
+async function planVectorMarkup(o) {
+  if (aerialOn()) await aerialReady(S.g.aerial).p;
+  const font = await printFont();
+  const save = { zoom: S.zoom, cx: S.cx, cy: S.cy, sel: S.sel, multi: S.multi, mode: S.prefs.labelMode, qty: S.prefs.labelQty, size: S.prefs.labelSize, cv: S.prefs.labelCultivar, show: S.prefs.showLabels, drag: S.drag, cal: S.cal };
+  S.zoom = 1; S.cx = null; S.cy = null; S.sel = null; S.multi = []; S.drag = null; S.cal = null; S.print = { vector: true, fs: o.fs, pad: o.pad, sheet: o.sheet, noEdge: o.noEdge, font, phase: o.phase || 0 };
+  if (o.numbered) { S.prefs.labelMode = 'number'; S.prefs.labelQty = false; S.prefs.labelSize = Math.max(num(save.size, 1), 1.5); }
+  if (o.mode === 'clean') S.prefs.showLabels = false;   // the presentation's two plans, as planImage draws them
+  if (o.mode === 'named') { S.prefs.showLabels = true; if (bk().planLabels === 'numbers') { S.prefs.labelMode = 'number'; S.prefs.labelQty = false; } else { S.prefs.labelMode = 'common'; S.prefs.labelCultivar = true; } }
+  let markup, vb;
+  try { renderMap(); markup = svg.innerHTML; vb = svg.getAttribute('viewBox').split(' ').map(Number); if (!o.sheet) vb = printBox(markup, vb, font); }
+  finally { S.print = null; Object.assign(S, { zoom: save.zoom, cx: save.cx, cy: save.cy, sel: save.sel, multi: save.multi, drag: save.drag, cal: save.cal }); S.prefs.labelMode = save.mode; S.prefs.labelQty = save.qty; S.prefs.labelSize = save.size; S.prefs.labelCultivar = save.cv; S.prefs.showLabels = save.show; renderMap(); }
+  const cs = getComputedStyle(document.querySelector('.sheetref')), bg = cs.getPropertyValue('--ground').trim() || '#F1EBDF';
+  markup = pdfText(vectorise(markup.replace(/var\((--[\w-]+)\)/g, (m, n) => cs.getPropertyValue(n).trim() || '#999'), o.lw));
+  for (const h of [...new Set([...markup.matchAll(/<image class="aert" href="([^"]+)"/g)].map(m => m[1]))]) {
+    try { const blob = await (await fetch(h.replace(/&amp;/g, '&'))).blob(); const data = await new Promise(res => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.readAsDataURL(blob); }); markup = markup.split(`href="${h}"`).join(`href="${data}"`); } catch {}
+  }
+  const tag = markup.match(/<image class="ul"[^>]*>(<\/image>)?/);
+  if (tag) { let data = null; try { data = await underlayPicture(S.g.underlay, bg); } catch {} markup = markup.replace(tag[0], data ? tag[0].replace(/href="[^"]*"/, `href="${data}"`).replace(/\sopacity="[^"]*"/, '') : ''); }
+  return { markup, vb, font };
+}
+async function drawPlanVector(pdf, v, x, y, w, h) {
+  const fam = v.font && v.font !== GEORGIA && pdfPlex(pdf) ? 'plexcond' : 'times';
+  const doc = new DOMParser().parseFromString(`<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="${v.vb.join(' ')}" font-family="${fam}">${v.markup}</svg>`, 'image/svg+xml');
+  if (doc.querySelector('parsererror')) throw new Error('the plan could not be drawn');
+  await pdf.svg(doc.documentElement, { x, y, width: w, height: h });
+}
+/* ----- scaled plan sheet ----- */
+function sheetOpts() { const s = S.g?.sheet || {}; return { paper: PAPER[s.paper] ? s.paper : 'A3', scale: SCALES.includes(+s.scale) ? +s.scale : 0, numbered: !!s.numbered, phase: [1, 2, 3].includes(+s.phase) ? +s.phase : 0, orient: ['landscape', 'portrait'].includes(s.orient) ? s.orient : 'auto' }; }
+function sheetLayout(o = sheetOpts()) {
+  const g = S.g, [long, short] = PAPER[o.paper], tb = clamp(long * 0.2, 60, 100), m = 10, gap = 4;
+  const tryFit = (pw, ph, scale, ne) => { const band = ph > pw, tbH = band ? clamp(ph * 0.17, 52, 110) : 0, fs = 3.4 * scale / 1000, pad = fs * 5.5, needW = (g.width + 2 * pad + 2 * (ne ? 0 : edgeEx(fs, pad, o.numbered))) * 1000 / scale, needH = (g.depth + 2 * pad) * 1000 / scale, availW = pw - 2 * m - (band ? 0 : tb + gap), availH = ph - 2 * m - (band ? tbH + gap : 0); return { ok: needW <= availW && needH <= availH, pw, ph, scale, fs, pad, availW, availH, band, tbH, noEdge: !!ne }; };
+  const sides = o.orient === 'landscape' ? [[long, short]] : o.orient === 'portrait' ? [[short, long]] : [[long, short], [short, long]];
+  const pick = scale => sides.map(([pw, ph]) => tryFit(pw, ph, scale)).find(f => f.ok) || sides.map(([pw, ph]) => tryFit(pw, ph, scale, true)).find(f => f.ok) || null;   // at the scale asked for, labels go on the plan before the scale changes
+  const wanted = o.scale ? pick(o.scale) : null, best = SCALES.map(pick).find(Boolean) || null;
+  return { o, fit: wanted || best, fell: !!o.scale && !wanted, tb, m, gap };
+}
+function sheetNote() {
+  if (!S.g) return '';
+  const l = sheetLayout(), f = l.fit; if (!f) return `This garden is too large to draw on ${l.o.paper}${l.o.orient === 'auto' ? '' : ' ' + l.o.orient}. Pick a larger sheet${l.o.orient === 'auto' ? '' : ' or the other orientation'}.`;
+  const how = `${l.o.paper} ${f.pw > f.ph ? 'landscape' : 'portrait'}`;
+  return l.fell ? `Too large for ${l.o.orient === 'auto' ? l.o.paper : how} at 1:${l.o.scale}, so it will print at 1:${f.scale} on ${how}. Pick a larger sheet to keep 1:${l.o.scale}.` : `Prints at 1:${f.scale} on ${how}. Print at 100% (actual size) for the scale to be true.${f.noEdge && edgeLabels() ? ' There isn’t room around the plan for the label columns at this scale, so the labels sit on the plan.' : ''}`;
+}
+function sheetInput(t) {
+  if (!S.g) return; const k = t.dataset.sheet;
+  S.g.sheet = { ...sheetOpts(), [k]: k === 'numbered' ? t.checked : k === 'scale' || k === 'phase' ? +t.value : t.value }; saveGarden();
+  const n = $('sheetNote'); if (n) n.textContent = sheetNote();
+}
+async function imageData(url) {
+  const img = new Image(); await new Promise((res, rej) => { img.onload = res; img.onerror = rej; img.src = url; });
+  const c = document.createElement('canvas'); c.width = img.naturalWidth; c.height = img.naturalHeight; c.getContext('2d').drawImage(img, 0, 0);
+  return { data: c.toDataURL('image/png'), w: c.width, h: c.height };
+}
+async function exportSheet() {
+  if (BK.busy || !S.g) return;
+  const msg = $('presMsg'), btn = $('sheetPdf'), g = S.g, b = bk();
+  BK.busy = true; btn.disabled = true; msg.textContent = 'Drawing the plan sheet…';
+  try {
+    if (!(await loadPdfLibs(false))) throw new Error('the drawing library could not be loaded. Check your connection and try again.');
+    const lay = sheetLayout(), f = lay.fit; if (!f) throw new Error(`this garden is too large to draw on ${lay.o.paper}.`);
+    const pdf = new window.jspdf.jsPDF({ orientation: f.pw > f.ph ? 'landscape' : 'portrait', unit: 'mm', format: lay.o.paper.toLowerCase(), compress: true });
+    const mmPerM = 1000 / f.scale, m = lay.m;
+    const v = await planVectorMarkup({ numbered: lay.o.numbered, phase: lay.o.phase, fs: f.fs, pad: f.pad, sheet: true, lw: 0.18 / mmPerM, noEdge: f.noEdge });
+    const F = pdfPlex(pdf) ? 'plexcond' : 'helvetica';   // the house face, if its files loaded
+    const w = v.vb[2] * mmPerM, h = v.vb[3] * mmPerM;
+    await drawPlanVector(pdf, v, m + (f.availW - w) / 2, m + (f.availH - h) / 2, w, h);
+    /* frame and title block: a strip down the right on a landscape sheet, a band along the bottom on a portrait one,
+       with the details on the left of the band and the plant key beside them */
+    const band = f.band, bandTop = f.ph - m - (f.tbH || 0), infoW = band ? Math.min(95, (f.pw - 2 * m) * 0.36) : lay.tb;
+    const tx = band ? m : f.pw - m - lay.tb, x0 = tx + 5, tw = infoW - 10, bottom = f.ph - m;
+    pdf.setDrawColor(31, 43, 38); pdf.setLineWidth(0.35); pdf.rect(m, m, f.pw - 2 * m, f.ph - 2 * m);
+    if (band) { pdf.line(m, bandTop, f.pw - m, bandTop); pdf.line(m + infoW, bandTop, m + infoW, bottom); } else pdf.line(tx, m, tx, bottom);
+    let y = band ? bandTop + 7 : m + 7;
+    const rule = () => { pdf.setLineWidth(0.15); pdf.setDrawColor(204, 210, 202); pdf.line(tx, y, tx + infoW, y); y += 5; };
+    const small = t => { pdf.setFont(F, 'normal'); pdf.setFontSize(6.8); pdf.setTextColor(95, 105, 100); pdf.text(pdfText(t), x0, y); y += 3.6; };
+    const para = (t, size, style = 'normal') => { pdf.setFont(F, style === 'bold' ? 'bold' : 'normal'); pdf.setFontSize(size); pdf.setTextColor(31, 43, 38); const lines = pdf.splitTextToSize(pdfText(t), tw); pdf.text(lines, x0, y); y += lines.length * size * 0.42 + 1.6; };
+    if (logoUrl()) { try { const im = await imageData(logoUrl()), k = Math.min(tw / im.w, 18 / im.h); pdf.addImage(im.data, 'PNG', x0, y - 2, im.w * k, im.h * k); y += im.h * k + 5; } catch {} }
+    { const cs0 = getComputedStyle(document.querySelector('.sheetref')); LAYER_ORDER.forEach((k, i) => { pdf.setFillColor(cs0.getPropertyValue('--r-' + k).trim() || '#999999'); pdf.rect(x0, y - 2.5 + i * 0.85, 6, 0.5, 'F'); }); y += 8; }
+    para(g.name || 'Planting plan', 13, 'bold'); if (g.client) para(g.client, 9);
+    para((lay.o.phase ? phaseTitle(lay.o.phase) : 'Planting plan') + (lay.o.numbered ? ', numbered' : ''), 9.5, 'bold'); y += 1; rule();
+    const meta = [['Scale', `1:${f.scale} at ${lay.o.paper}`], ['Date', b.date], ['Drawn by', b.designer], ['Site', b.site], ['Plants shown', S.view === 'planted' ? 'Trees and shrubs as planted (pot size)' : 'Trees and shrubs at mature spread']].filter(([, v]) => v);
+    if (band) { for (const [k, val] of meta) { pdf.setFont(F, 'normal'); pdf.setFontSize(6.8); pdf.setTextColor(95, 105, 100); pdf.text(pdfText(k), x0, y); pdf.setFontSize(8); pdf.setTextColor(31, 43, 38); pdf.text(pdfText(val), x0 + 24, y); y += 4; } }
+    else { for (const [k, val] of meta) { small(k); para(val, 8.5); y += 0.6; } rule(); }
+    // plant key: under the details on a landscape sheet; beside them, in up to two columns, on a portrait one
+    const rows = paletteRows(), ex = existingRows().filter(r => r.retain + r.prune > 0), cs = getComputedStyle(document.querySelector('.sheetref'));
+    const keyX = band ? m + infoW + 5 : x0, keyW = band ? f.pw - 2 * m - infoW - 10 : tw;
+    if (band) y = bandTop + 7;
+    const sm = t => { pdf.setFont(F, 'normal'); pdf.setFontSize(6.8); pdf.setTextColor(95, 105, 100); pdf.text(pdfText(t), keyX, y); y += 3.6; };
+    sm(`Plant key · ${rows.reduce((t, r) => t + r.qty, 0)} plants`); y += 1;
+    const keyTop = y, noteH = band ? 8 : 16, room = bottom - noteH - y - (ex.length ? 6 : 0), cols = band && rows.length * 3.7 > room ? 2 : 1, colW = (keyW - (cols - 1) * 6) / cols;
+    let rh = 3.7, size = 7; if (rows.length * rh > room * cols) { const k = Math.max(0.68, room * cols / (rows.length * rh)); rh *= k; size *= k; }
+    const fitN = Math.max(0, Math.floor(room / rh) * cols), shown = rows.length > fitN ? rows.slice(0, Math.max(0, fitN - 1)) : rows, lblW = lay.o.numbered ? 6 : 13, perCol = Math.ceil(shown.length / cols);
+    let x0k = keyX;
+    for (const [ri, r] of shown.entries()) {
+      if (ri && ri % perCol === 0) { x0k += colW + 6; y = keyTop; }
+      const x0 = x0k, tw = colW;
+      { const sw = new DOMParser().parseFromString(plantSwatch(r.p, 12).replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" '), 'image/svg+xml').documentElement; const z = size * 0.42; try { await pdf.svg(sw, { x: x0 + 1 - z / 2, y: y - size * 0.12 - z / 2, width: z, height: z }); } catch {} }
+      pdf.setTextColor(31, 43, 38); pdf.setFontSize(size); pdf.setFont(F, 'bold'); pdf.text(pdfText(lay.o.numbered ? String(r.n) : code(r.p)), x0 + 3.2, y);
+      /* the common name and cultivar first, then the Latin name in faint italics, cut short to fit */
+      const maxW = tw - lblW - 3.2 - 8, fit = (t, w) => { let n = t; while (n.length > 4 && pdf.getTextWidth(n) > w) n = n.slice(0, -2); return n === t ? t : n.replace(/\s+$/, '') + '.'; };
+      const cm = r.p.common ? pdfText(withCultivar(r.p.common, r.p)) : '', lat = pdfText(r.p.common ? latinOf(r.p) : withCultivar(latinOf(r.p) || r.p.botanical || '', r.p));
+      let nx = x0 + 3.2 + lblW;
+      if (cm) { pdf.setFont(F, 'bold'); const t = fit(cm, maxW); pdf.text(t, nx, y); nx += pdf.getTextWidth(t + ' '); }
+      if (lat) { pdf.setFont('times', 'italic'); const room = x0 + 3.2 + lblW + maxW - nx; if (room > 6) { pdf.setTextColor(cm ? 120 : 31, cm ? 128 : 43, cm ? 124 : 38); pdf.text(fit(lat, room), nx, y); pdf.setTextColor(31, 43, 38); } }
+      pdf.setFont(F, 'normal'); pdf.text(String(r.qty), x0 + tw, y, { align: 'right' }); y += rh;
+    }
+    if (shown.length < rows.length) { pdf.setFont('times', 'italic'); pdf.setFontSize(size); pdf.text(`and ${rows.length - shown.length} more species: see the plant schedule`, x0k, y); y += rh; }
+    if (ex.length) { y += 1.5; pdf.setFont(F, 'normal'); pdf.setFontSize(6.5); pdf.setTextColor(95, 105, 100); pdf.text(`Dashed outlines: ${plural(ex.reduce((t, r) => t + r.retain + r.prune, 0), 'existing plant')} kept`, keyX, y); }
+    pdf.setFont(F, 'normal'); pdf.setFontSize(6.8); pdf.setTextColor(95, 105, 100);
+    pdf.text(pdf.splitTextToSize(`Print at 100% (actual size) on ${lay.o.paper} for the scale to be true. Check all dimensions on site.`, band ? keyW : tw), band ? keyX : x0, bottom - noteH + (band ? 3.5 : 5));
+    const blob = pdf.output('blob'), name = `${(g.name || 'Planting plan').replace(/[\\/:*?"<>|]+/g, '').trim()} - planting plan 1-${f.scale} ${lay.o.paper}.pdf`;
+    await saveFile(name, blob);
+    msg.textContent = `Plan sheet saved at 1:${f.scale} on ${lay.o.paper}.`;
+  } catch (e) { msg.textContent = 'Couldn’t make the plan sheet: ' + (e?.message || 'try again'); }
+  finally { BK.busy = false; btn.disabled = false; }
+}
+/* ----- booklet ----- */
+/* ----- booklet pages drawn straight into the PDF ----------
+   The page is laid out by the browser exactly as on screen (in Times, which the PDF has built in), then each piece is
+   drawn into the PDF in its place: coloured blocks and rules as shapes, words as real text, photos cropped to fill
+   their frame, swatches as vector shapes. Nothing is turned into a picture, so it's quick, sharp, and searchable. */
+async function paintPage(pdf, page) {
+  const box = page.getBoundingClientRect(), k = 297 / 1123, X = v => (v - box.left) * k, Y = v => (v - box.top) * k;
+  const rgba = c => { const m = /rgba?\(([^)]+)\)/.exec(c || ''); if (!m) return null; const v = m[1].split(/[\s,/]+/).filter(Boolean).map(Number); const a = v.length > 3 ? v[3] : 1; return a > 0.02 ? { r: v[0], g: v[1], b: v[2], a } : null; };
+  const opacity = a => { try { pdf.setGState(new pdf.GState({ opacity: a })); } catch {} };
+  const range = document.createRange();
+  /* the nearest box that hides what overflows it, for clipped and "…" text */
+  const clipOf = el => { for (let a = el; a && a !== page; a = a.parentElement) { const cs = getComputedStyle(a); if (cs.overflow !== 'visible') return { r: a.getBoundingClientRect(), dots: cs.textOverflow === 'ellipsis' }; } return null; };
+  /* Plex is embedded (it has no italic, so italic Plex sets upright; botanical names are in the serif); the rest map to the PDF's own Times and Helvetica */
+  const plex = pdfPlex(pdf), wt = cs => parseInt(cs.fontWeight, 10) || 400;
+  const fontOf = cs => { const ff = cs.fontFamily.replace(/sans-serif/gi, ''); return /plex/i.test(ff) && plex ? (wt(cs) >= 500 && wt(cs) < 600 ? 'plexcondmed' : 'plexcond') : /serif|times|georgia|garamond/i.test(ff) ? 'times' : 'helvetica'; };
+  const styleOf = cs => fontOf(cs).startsWith('plex') ? (wt(cs) >= 600 ? 'bold' : 'normal') : (wt(cs) >= 600 ? 'bold' : '') + (cs.fontStyle === 'italic' ? 'italic' : '') || 'normal';
+  function words(node, cs) {
+    const size = parseFloat(cs.fontSize) || 12, col = rgba(cs.color); if (!col) return;
+    const up = cs.textTransform === 'uppercase', clip = clipOf(node.parentElement);
+    pdf.setFont(fontOf(cs), styleOf(cs)); pdf.setFontSize(size * k / 0.352778); pdf.setTextColor(col.r, col.g, col.b);
+    let line = null, cut = false;
+    const flush = () => {
+      if (!line) return; let s = line.words.join(' '); if (up) s = s.toUpperCase(); if (line.dots) s += '...'; s = pdfText(s);
+      const nat = pdf.getTextWidth(s), want = (line.right - line.left) * k;
+      if (col.a < 1) opacity(col.a);
+      try { pdf.text(s, X(line.left), Y(line.bottom - size * 0.24), { horizontalScale: nat > 0 && !line.dots ? clamp(want / nat, 0.7, 1.4) : 1 }); } catch {}
+      if (col.a < 1) opacity(1); line = null;
+    };
+    /* a word broken across two lines (at a hyphen) is split where the line breaks */
+    const pieces = [];
+    for (const m of node.nodeValue.matchAll(/\S+/g)) {
+      range.setStart(node, m.index); range.setEnd(node, m.index + m[0].length);
+      if (range.getClientRects().length < 2) { pieces.push([m[0], range.getBoundingClientRect()]); continue; }
+      let st = 0, top = null;
+      for (let i = 0; i <= m[0].length; i++) {
+        let t = null; if (i < m[0].length) { range.setStart(node, m.index + i); range.setEnd(node, m.index + i + 1); t = range.getBoundingClientRect().top; }
+        if (i === m[0].length || (top != null && Math.abs(t - top) > 2)) { range.setStart(node, m.index + st); range.setEnd(node, m.index + i); pieces.push([m[0].slice(st, i), range.getBoundingClientRect()]); st = i; }
+        if (t != null) top = t;
+      }
+    }
+    for (const m of pieces.map(([w, r]) => Object.assign([w], { r }))) {
+      if (cut) break;
+      const r = m.r; if (!r.width) continue;
+      if (clip && (r.right > clip.r.right + 0.5 || r.bottom > clip.r.bottom + 2)) { if (line && clip.dots) line.dots = true; cut = true; continue; }
+      if (line && Math.abs(r.top - line.top) < size * 0.5) { line.words.push(m[0]); line.right = r.right; }
+      else { flush(); line = { words: [m[0]], left: r.left, right: r.right, top: r.top, bottom: r.bottom }; }
+    }
+    flush();
+  }
+  async function picture(el, r) {
+    const nw = el.naturalWidth, nh = el.naturalHeight; if (!nw || !nh || !r.width || !r.height) return;
+    const fit = getComputedStyle(el).objectFit; let sx = 0, sy = 0, sw = nw, sh = nh, dx = r.left, dy = r.top, dw = r.width, dh = r.height;
+    if (fit === 'cover') { const sc = Math.max(r.width / nw, r.height / nh); sw = r.width / sc; sh = r.height / sc; sx = (nw - sw) / 2; sy = (nh - sh) / 2; }
+    else if (fit === 'contain' || fit === 'scale-down') { const sc = Math.min(r.width / nw, r.height / nh, fit === 'scale-down' ? 1 : Infinity); dw = nw * sc; dh = nh * sc; dx = r.left + (r.width - dw) / 2; dy = r.top + (r.height - dh) / 2; }
+    const png = /^data:image\/png|\.png($|\?)/i.test(el.currentSrc || el.src) || el.classList.contains('blogo');
+    const out = Math.min(1, (dw * 3) / sw), c = document.createElement('canvas'); c.width = Math.max(1, Math.round(sw * out)); c.height = Math.max(1, Math.round(sh * out));
+    const cx = c.getContext('2d'); if (!png) { cx.fillStyle = '#FFFFFF'; cx.fillRect(0, 0, c.width, c.height); }
+    try { cx.drawImage(el, sx, sy, sw, sh, 0, 0, c.width, c.height); pdf.addImage(c.toDataURL(png ? 'image/png' : 'image/jpeg', 0.88), png ? 'PNG' : 'JPEG', X(dx), Y(dy), dw * k, dh * k, undefined, 'FAST'); } catch {}
+  }
+  async function walk(el) {
+    const cs = getComputedStyle(el); if (cs.display === 'none' || cs.visibility === 'hidden') return;
+    const r = el.getBoundingClientRect(), w = r.width * k, h = r.height * k;
+    const bg = rgba(cs.backgroundColor), rad = Math.min(parseFloat(cs.borderTopLeftRadius) || 0, r.width / 2, r.height / 2) * k;
+    if (bg && w > 0 && h > 0) { if (bg.a < 1) opacity(bg.a); pdf.setFillColor(bg.r, bg.g, bg.b); if (rad > 0.15) pdf.roundedRect(X(r.left), Y(r.top), w, h, rad, rad, 'F'); else pdf.rect(X(r.left), Y(r.top), w, h, 'F'); if (bg.a < 1) opacity(1); }
+    if (el.classList.contains('tr') && el.parentElement?.classList.contains('bcal')) {   // the month lines of the interest calendar
+      pdf.setDrawColor(223, 227, 220); pdf.setLineWidth(1 * k); for (let i = 0; i < 12; i++) { const x = X(r.left + r.width * i / 12); pdf.line(x, Y(r.top), x, Y(r.bottom)); }
+    }
+    const sides = ['Top', 'Right', 'Bottom', 'Left'].map(sd => ({ sd, w: cs[`border${sd}Style`] === 'none' ? 0 : parseFloat(cs[`border${sd}Width`]) || 0, c: rgba(cs[`border${sd}Color`]) }));
+    if (sides.every(b => b.w > 0 && b.c) && rad > 0.15) { const b = sides[0]; if (b.c.a < 1) opacity(b.c.a); pdf.setDrawColor(b.c.r, b.c.g, b.c.b); pdf.setLineWidth(b.w * k); pdf.roundedRect(X(r.left) + b.w * k / 2, Y(r.top) + b.w * k / 2, w - b.w * k, h - b.w * k, rad, rad, 'S'); if (b.c.a < 1) opacity(1); }
+    else for (const b of sides) {
+      if (!(b.w > 0 && b.c)) continue; const t = b.w * k; pdf.setDrawColor(b.c.r, b.c.g, b.c.b); pdf.setLineWidth(t); if (b.c.a < 1) opacity(b.c.a);
+      if (b.sd === 'Top') pdf.line(X(r.left), Y(r.top) + t / 2, X(r.right), Y(r.top) + t / 2);
+      if (b.sd === 'Bottom') pdf.line(X(r.left), Y(r.bottom) - t / 2, X(r.right), Y(r.bottom) - t / 2);
+      if (b.sd === 'Left') pdf.line(X(r.left) + t / 2, Y(r.top), X(r.left) + t / 2, Y(r.bottom));
+      if (b.sd === 'Right') pdf.line(X(r.right) - t / 2, Y(r.top), X(r.right) - t / 2, Y(r.bottom));
+      if (b.c.a < 1) opacity(1);
+    }
+    if (el.tagName === 'IMG') { await picture(el, r); return; }
+    if (el.tagName.toLowerCase() === 'svg') {
+      if (pdf.svg && w > 0 && h > 0) { const c = el.cloneNode(true); c.setAttribute('xmlns', 'http://www.w3.org/2000/svg'); try { await pdf.svg(c, { x: X(r.left), y: Y(r.top), width: w, height: h }); } catch {} }
+      return;
+    }
+    for (const ch of el.childNodes) { if (ch.nodeType === 3) { if (ch.nodeValue.trim()) words(ch, cs); } else if (ch.nodeType === 1) await walk(ch); }
+  }
+  await walk(page);
+}
+async function exportPdf() {
+  if (BK.busy || !S.g) return;
+  const msg = $('presMsg'), btn = $('presPdf');
+  BK.busy = true; btn.disabled = true; msg.textContent = 'Preparing the PDF…';
+  const host = document.createElement('div'); host.className = 'pdfhost'; host.style.cssText = 'position:fixed;left:-20000px;top:0;width:1123px;';
+  try {
+    const canVector = await loadPdfLibs(false);
+    const img = await planImages();
+    if (!(await plexFiles())) host.classList.add('noplex');
+    BK.noplex = host.classList.contains('noplex'); host.innerHTML = bookletPages(img, true).join(''); BK.noplex = false; document.body.appendChild(host);
+    await Promise.all([...host.querySelectorAll('img')].map(im => im.complete ? 0 : new Promise(r => { im.onload = im.onerror = r; })));
+    await document.fonts?.ready;
+    const els = [...host.children], k = 297 / 1123, orient = el => el.classList.contains('bport') ? 'portrait' : 'landscape';
+    const pdf = new window.jspdf.jsPDF({ orientation: orient(els[0]), unit: 'mm', format: 'a4', compress: true });
+    const vecs = {};   // the plan as vector lines, drawn over the page picture where the plan image sits: one for each kind of plan
+    for (let i = 0; i < els.length; i++) {
+      msg.textContent = `Building page ${i + 1} of ${els.length}…`;
+      const pim = canVector ? els[i].querySelector('img[data-plan]') : null; let spot = null;
+      if (pim) {
+        try {
+          const pb = els[i].getBoundingClientRect(), r = pim.getBoundingClientRect(), bw = r.width * k;
+          const mode = pim.dataset.plan || 'named', ph = +pim.dataset.phase || 0; let vec = vecs[mode + ph];
+          if (!vec || Math.abs(vec.forW - bw) > 20) { const M = Math.max(S.g.width, S.g.depth); vec = vecs[mode + ph] = await planVectorMarkup({ mode, phase: ph, lw: 0.13 / (bw / (M * 1.14)) }); vec.forW = bw; }
+          const asp = vec.vb[2] / vec.vb[3], w = Math.min(r.width, r.height * asp) * k, h = w / asp;
+          spot = { vec, x: (r.left - pb.left) * k + (r.width * k - w) / 2, y: (r.top - pb.top) * k + (r.height * k - h) / 2, w, h }; pim.style.visibility = 'hidden';
+        } catch { spot = null; pim.style.visibility = ''; }
+      }
+      if (i) pdf.addPage('a4', orient(els[i]));
+      await paintPage(pdf, els[i]);
+      if (spot) { pdf.setFillColor('#F8F9F5'); pdf.rect(spot.x, spot.y, spot.w, spot.h, 'F'); await drawPlanVector(pdf, spot.vec, spot.x, spot.y, spot.w, spot.h); }
+    }
+    const blob = pdf.output('blob'), name = `${(S.g.name || 'Planting plan').replace(/[\\/:*?"<>|]+/g, '').trim()} - planting proposal.pdf`;
+    await saveFile(name, blob);
+    msg.textContent = 'PDF saved.';
+  } catch (e) {
+    msg.textContent = 'Couldn’t make the PDF: ' + (e?.message || 'try again');
+  } finally { host.remove(); BK.busy = false; btn.disabled = false; }
+}
+

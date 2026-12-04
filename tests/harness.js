@@ -33,8 +33,11 @@ async function open(seed = {}, opts = {}) {
     }, [seed, svg, PIXEL.toString('base64')]);
   }
   if (opts.theme) await page.addInitScript(t => { try { localStorage.setItem('gpm.theme', t); } catch {} }, opts.theme);
-  const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  const html = fs.readFileSync(process.env.SL_HTML || path.join(ROOT, 'index.html'), 'utf8');   // SL_HTML: test another build, e.g. the single-file bundle
   await page.route('http://app.test/', r => r.fulfill({ contentType: 'text/html', body: html }));
+  // the app's own stylesheet and scripts, read from the working copy
+  await page.route(/^http:\/\/app\.test\/(css|js)\//, r => { const f = path.join(ROOT, decodeURIComponent(new URL(r.request().url()).pathname));
+    return fs.existsSync(f) ? r.fulfill({ path: f, contentType: f.endsWith('.css') ? 'text/css' : 'text/javascript' }) : r.fulfill({ status: 404, body: '' }); });
   await page.route('https://fonts.googleapis.com/**', r => r.fulfill({ body: '', contentType: 'text/css' }));
   // Wikimedia Commons stand-in, in the API's own response format; never the real site
   await page.route('https://commons.wikimedia.org/**', r => {
