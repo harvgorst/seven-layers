@@ -2614,9 +2614,20 @@ test('plant lists: a planting order along the hedge, with gaps, repeated; shown 
   ok(b.seqRepeat, 'repeated along its length');
   await app.go('schedule');
   const t = await p.textContent('#guildT');
-  ok(/Planting order, repeated along its length:\s*\d*\s*Rose[\s\S]*Geranium[\s\S]*Rose[\s\S]*gap 2 m/.test(t), 'the schedule shows the order, got ' + t);
+  ok(/Planting order, repeated along its length/.test(t), 'the schedule shows the order, got ' + t);
+  eq(await p.$$eval('#guildT .seqol li', l => l.map(x => x.textContent.replace(/^\d+/, '').trim())), ['Rose ‘Olivia Rose Austin’', 'Geranium ‘Rozanne’', 'Rose ‘Olivia Rose Austin’', 'gap 2 m'], 'as a numbered list, one step a line');
   await app.go('presentation'); await p.waitForSelector('.bpage');
-  ok(/Planting order[\s\S]*gap 2 m/.test(await p.textContent('body')), 'and the presentation');
+  ok(await p.$$eval('.bpage h3', l => l.some(h => /Planting order · Foraging hedge/.test(h.textContent))), 'and its own page in the presentation');
+  eq(await p.$$eval('.bpage .seqol li', l => l.length), 4, 'listed there step by step');
+  // a long order with long names: split over pages, numbered on from one page to the next, never into the footer
+  await app.go('plan'); await p.click('[data-tool=bed]'); await app.clickPlan(5, 7.7); await p.click('[data-act=bedList]');
+  for (let i = 0; i < 66; i++) { if (i % 9 === 8) await p.click('[data-sgapadd]'); else await p.selectOption('#seq-add', i % 2 ? 'p4' : 'p2'); }
+  await p.keyboard.press('Escape'); await p.waitForTimeout(300);
+  await app.go('presentation'); await p.waitForSelector('.bpage');
+  const pages = await p.$$eval('.bpage', l => l.filter(pg => pg.querySelector('.seqol')).map(pg => { const f = pg.querySelector('.bf')?.getBoundingClientRect(), o = pg.querySelector('.seqol'), last = [...o.querySelectorAll('li')].pop().getBoundingClientRect();
+    return { start: +o.getAttribute('start'), n: o.children.length, clear: !f || last.bottom <= f.top + 1, right: last.right <= pg.getBoundingClientRect().right + 1 }; }));
+  eq(pages.map(x => [x.start, x.n]), [[1, 60], [61, 10]], 'two pages, the second numbered on from 61');
+  ok(pages.every(x => x.clear && x.right), 'clear of the footer and the page edge, got ' + JSON.stringify(pages));
   // taking a plant off the list takes it out of the order
   await app.go('plan'); await p.click('[data-tool=bed]'); await app.clickPlan(5, 7.7); await p.click('[data-act=bedList]'); await p.click('[data-ldel="1"]'); await p.waitForTimeout(100);
   ok(!/Geranium/.test(await p.textContent('.seqlist')), 'a plant taken off the list leaves the order');

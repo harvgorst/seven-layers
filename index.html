@@ -144,10 +144,11 @@ html[data-skin=xp] .libchips button { border-radius: 0; }
 @keyframes nudge { 0%, 100% { transform: none; } 30% { transform: scale(1.012); box-shadow: 0 0 0 3px var(--accent); } }
 .modal .card.nudge { animation: nudge 0.42s ease; }
 @media (prefers-reduced-motion: reduce) { .modal .card.nudge { animation: none; box-shadow: 0 0 0 3px var(--accent); } }
-.seq { display: inline; line-height: 1.9; font-size: 0.95em; }
-.seq .seqp { white-space: nowrap; } .seq .seqp .sw, .seq .seqp svg { margin-right: 4px; vertical-align: -1px; } .seq .lnum { margin-right: 3px; }
-.seq .seqa { color: var(--muted); margin: 0 6px; }
-.seq .seqgap { white-space: nowrap; font-style: italic; color: var(--muted); border: 1px dashed currentColor; border-radius: 4px; padding: 0 6px; }
+.seqol { columns: 3 14em; column-gap: 22px; margin: 4px 0 0; padding-left: 2.2em; font-size: 0.95em; line-height: 1.35; }
+.seqol li { break-inside: avoid; padding: 1px 0; } .seqol li::marker { color: var(--muted); font-variant-numeric: tabular-nums; font-size: 0.9em; }
+.seqol li > .sw, .seqol li > svg { margin-right: 5px; vertical-align: -1px; } .seqol .lnum { margin-right: 5px; font-weight: 600; color: inherit; }
+.bpage .seqol { font-size: 12px; columns: 3; line-height: 1.6; } .bpage .seqol .lnum { color: var(--bk-ink, inherit); } .bpage .seqol li::marker { color: var(--bk-muted); } .bpage .seqol .seqgap { color: var(--bk-muted); }
+.seqol .seqgap { white-space: nowrap; font-style: italic; color: var(--muted); border: 1px dashed currentColor; border-radius: 4px; padding: 0 6px; }
 .seqlist { margin: 0; padding-left: 1.6em; display: flex; flex-direction: column; gap: 4px; }
 .seqlist li > span { display: inline-flex; align-items: center; gap: 6px; }
 @media (hover: hover) {   /* Edit and Duplicate float over the row's end when you point at it, so names keep their room */
@@ -10084,11 +10085,12 @@ function listItems(b) {
 const listTotal = b => listItems(b).reduce((t, r) => t + r.qty, 0);
 /* the order the listed plants go in along the line, with gaps (a gateway, room for a tree later), once or repeated */
 function seqSteps(b) { const ok = new Set(listItems(b).map(r => r.pid)); return (Array.isArray(b?.seq) ? b.seq : []).filter(st => st && (st.gap > 0 || ok.has(st.pid))); }
-function seqHtml(b) {
-  const st = seqSteps(b); if (!st.length) return '';
-  const parts = st.map(x => x.gap > 0 ? `<span class="seqgap">gap ${+(+x.gap).toFixed(2)} m</span>` : (p => `<span class="seqp">${plantSwatch(p, 10)}${paletteNumber(p.id) ? `<span class="lnum">${paletteNumber(p.id)}</span>` : ''}${esc(withCultivar(p.common || p.botanical || 'Plant', p))}</span>`)(plantById(x.pid)));
-  return `<span class="seq"><b>Planting order${b.seqRepeat ? ', repeated along its length' : ''}:</b> ${parts.join('<span class="seqa">→</span>')}</span>`;
+/* the planting order as a numbered list, read down each column; from step `from` (0-based) for a page carried over */
+function seqList(b, steps = seqSteps(b), from = 0) {
+  return `<ol class="seqol" start="${from + 1}">${steps.map(x => x.gap > 0 ? `<li class="g"><span class="seqgap">gap ${+(+x.gap).toFixed(2)} m</span></li>`
+    : (p => `<li>${plantSwatch(p, 10)}${paletteNumber(p.id) ? `<span class="lnum">${paletteNumber(p.id)}</span>` : ''}<span class="sn">${esc(withCultivar(p.common || p.botanical || 'Plant', p))}</span></li>`)(plantById(x.pid))).join('')}</ol>`;
 }
+const seqHead = b => `Planting order${b.seqRepeat ? ', repeated along its length' : ''}`;
 const hasList = () => beds().some(b => listItems(b).length);
 /* what each guild holds, and each area's plant list, listed from the tallest layer down */
 function guildRows() {
@@ -12277,7 +12279,7 @@ function renderSchedule() {
   const woods = woodRows(), guilds = guildRows();
   $('guildWrap').hidden = !guilds.length;
   $('guildH').textContent = groupsTitle();
-  const seqRow = gd => seqSteps(gd.b).length ? `<tr><td></td><td colspan="3">${seqHtml(gd.b)}</td></tr>` : '';
+  const seqRow = gd => seqSteps(gd.b).length ? `<tr><td></td><td colspan="3"><b>${seqHead(gd.b)}</b>${seqList(gd.b)}</td></tr>` : '';
   $('guildT').innerHTML = guilds.length ? `<thead><tr><th>${hasList() ? 'Group' : 'Guild'}</th><th>Layer</th><th>Plant</th><th class="n">Qty</th></tr></thead><tbody>${guilds.map(gd => gd.items.length ? gd.items.map((r, i) => `<tr><td>${i ? '' : `<b>${esc(gd.name)}</b>`}</td><td>${esc(ROLES[layerOf(r.p.role)] || '')}</td><td><i>${esc(r.p.botanical || '')}</i> ${esc(r.p.common || '')}${r.p.existing ? ' <span class="note">existing</span>' : ''}</td><td class="n">${r.qty}</td></tr>`).join('') + seqRow(gd) : `<tr><td><b>${esc(gd.name)}</b></td><td colspan="3" class="note">Nothing planted in it yet</td></tr>`).join('')}</tbody>` : '';
   $('existingWrap').hidden = !exRows.length && !woods.length;
   $('existingT').innerHTML = exRows.length || woods.length ? `<thead><tr><th>Species</th><th>Botanical name</th><th class="n">Retain</th><th class="n">Prune</th><th class="n">Remove</th><th>Notes</th></tr></thead><tbody>${exRows.map(r => `<tr><td>${esc(r.p?.common || '')}</td><td><i>${esc(r.p?.botanical || '')}</i></td><td class="n">${r.retain || '–'}</td><td class="n">${r.prune || '–'}</td><td class="n"${r.remove ? ' style="color:var(--crit)"' : ''}>${r.remove || '–'}</td><td>${esc([...r.notes].join('; '))}</td></tr>`).join('')}${woods.map(w => `<tr><td>${esc(w.name)}</td><td><i>Existing woodland, ${esc(w.desc)}</i></td><td class="n">${Math.round(w.area)} m²</td><td class="n">–</td><td class="n">–</td><td>Kept; not counted as plants</td></tr>`).join('')}</tbody>` : '';
@@ -13653,11 +13655,14 @@ function bookletPages(planImg, forExport) {
   if (b.pages.palette && pal.length) chunk(pal, 12).forEach((part, i, all) => pages.push({ html: `${head('Plant palette')}<h3>Plant palette${all.length > 1 ? ` <span class="pg">${i + 1} / ${all.length}</span>` : ''}</h3><p class="bsub">Numbered to match the plant schedule</p>
       <div class="bgrid">${part.map(r => { const u = photoUrl(r.p), ini = (r.p.botanical || r.p.common || '?').replace(/['"‘’“”()×]/g, '').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join(''); return `<div class="bcard"><div class="ph">${u ? `<img src="${esc(u)}" alt="">` : `<div class="ini">${esc(ini)}</div>${forExport ? '' : `<span class="add"><label style="cursor:pointer"><u>Add photo</u><input type="file" accept="image/*" data-photo-for="${r.id}" hidden></label> · <u data-findphoto="${r.id}">Find photo</u></span>`}`}${u && r.p.photoCredit ? `<div class="cr">${esc(photoCreditText(r.p.photoCredit))}</div>` : ''}<div class="num">${r.n}</div></div><div class="bn" style="--lc:${lc(r.p)}">${r.p.common ? esc(withCultivar(r.p.common, r.p)) : `<i>${esc(withCultivar(latinOf(r.p) || r.p.botanical || '', r.p))}</i>`}</div><div class="cn">${r.p.common && latinOf(r.p) ? `<i class="lat">${esc(latinOf(r.p))}</i> · ` : ''}${esc(ROLES[layerOf(r.p.role)] || '')}</div></div>`; }).join('')}</div>` }));
   if (b.pages.guilds) {
-    const gr = guildRows().filter(gd => gd.items.length), rows = gr.flatMap(gd => [...gd.items.map((r, i) => `<tr${i ? '' : ' class="gstart"'}><td>${i ? '' : `<b>${esc(gd.name)}</b>`}</td><td><span class="lr" style="background:${lc(r.p)}"></span>${esc(ROLES[layerOf(r.p.role)] || '')}</td><td>${paletteNumber(r.p.id) ? `<span class="lnum">${paletteNumber(r.p.id)}</span>` : ''}${presName(r.p)}${r.p.existing ? ' <span class="cmn">existing</span>' : ''}</td><td class="n">${r.qty}</td></tr>`), ...(seqSteps(gd.b).length ? [`<tr><td></td><td colspan="3">${seqHtml(gd.b)}</td></tr>`] : [])]);
+    const gr = guildRows().filter(gd => gd.items.length), rows = gr.flatMap(gd => [...gd.items.map((r, i) => `<tr${i ? '' : ' class="gstart"'}><td>${i ? '' : `<b>${esc(gd.name)}</b>`}</td><td><span class="lr" style="background:${lc(r.p)}"></span>${esc(ROLES[layerOf(r.p.role)] || '')}</td><td>${paletteNumber(r.p.id) ? `<span class="lnum">${paletteNumber(r.p.id)}</span>` : ''}${presName(r.p)}${r.p.existing ? ' <span class="cmn">existing</span>' : ''}</td><td class="n">${r.qty}</td></tr>`), ...(seqSteps(gd.b).length ? [`<tr><td></td><td colspan="3"><span class="cmn">Planting order: ${plural(seqSteps(gd.b).length, 'step')}, set out on ${seqSteps(gd.b).length > 60 ? 'the pages' : 'the page'} after this</span></td></tr>`] : [])]);
     // a guild carried over onto the next page gets its name again there
     const owner = gr.flatMap(gd => [...gd.items.map(() => gd.name), ...(seqSteps(gd.b).length ? [gd.name] : [])]), cont = (part, i) => part.map((r, j) => i && !j && r.startsWith('<tr>') ? r.replace('<td></td>', `<td><b>${esc(owner[i * 16])}</b> <span class="cmn">cont.</span></td>`) : r);
     chunk(rows, 16).map((part, i) => cont(part, i)).forEach((part, i, all) => pages.push({ html: `${head(groupsTitle())}<h3>${groupsTitle()}${all.length > 1 ? ` <span class="pg">${i + 1} / ${all.length}</span>` : ''}</h3><p class="bsub">${hasList() ? 'Plants grouped together, from the tallest layer down' : 'Groups of plants that support each other, from the tallest layer down'}</p>
       <table class="btable"><thead><tr><th>${hasList() ? 'Group' : 'Guild'}</th><th>Layer</th><th>Plant</th><th class="n">Qty</th></tr></thead><tbody>${part.join('')}</tbody></table>` }));
+    // each planting order on a page of its own, numbered down three columns of 20
+    for (const gd of gr) { const st = seqSteps(gd.b); if (st.length) chunk(st, 60).forEach((part, i, all) => pages.push({ html: `${head(groupsTitle())}<h3>Planting order · ${esc(gd.name)}${all.length > 1 ? ` <span class="pg">${i + 1} / ${all.length}</span>` : ''}</h3>
+      <p class="bsub">${gd.b.seqRepeat ? `The order the plants go in along the line, repeated along its length (about ${areaLength(gd.b).toFixed(1)} m)` : 'The order the plants go in along the line'}, with the numbers from the plant schedule</p>${seqList(gd.b, part, i * 60)}` })); }
   }
   const itemised = b.prices === 'itemised';
   if (b.pages.schedule && (pal.length || exRows.length)) {
@@ -15150,7 +15155,7 @@ function renderList() {
     <div class="row"><select id="seq-add" data-lf="seqadd" aria-label="Add the next plant in the order"><option value="">Add the next plant…</option>${items.map(r => `<option value="${r.pid}">${esc(withCultivar(r.p.common || r.p.botanical || 'Plant', r.p))}</option>`).join('')}</select>
       <button class="btn sm" type="button" data-sgapadd="1">Add a gap</button>
       <label class="checks"><input type="checkbox" id="seq-rep"${b.seqRepeat ? ' checked' : ''}> Repeat along its length</label></div>
-    ${steps.length ? `<p class="note" style="margin:0">${seqHtml(b)}</p>` : ''}` : ''}`;
+    ${steps.length ? `<div class="note" style="margin:0"><b>${seqHead(b)}</b>${seqList(b, steps)}</div>` : ''}` : ''}`;
   if (focus) { const el = $('listBody').querySelector(`[data-lf="${focus}"]`) || $(focus); el?.focus(); }
 }
 $('listModal').addEventListener('click', e => {
