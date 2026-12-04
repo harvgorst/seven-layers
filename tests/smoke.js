@@ -2500,6 +2500,27 @@ test('a new garden goes to the map next, with a way to skip; the plot is drawn, 
   eq(app.errors, [], 'no errors');
 });
 
+test('a boundary line: an area that is just its outline, picked on its line, with areas drawn inside it', async open => {
+  const seed = sample(); seed['gardens/g1'].underlay = null; seed['gardens/g1'].plantings = [];
+  seed['gardens/g1'].beds = [{ id: 'bL', pts: [[1, 1], [11, 1], [11, 7.5], [1, 7.5]], straight: true, name: 'Site' }];
+  const app = await open(seed), p = app.page;
+  await p.keyboard.press('b'); await app.clickPlan(1, 4); await p.waitForTimeout(100);
+  await p.selectOption('#bed-type', 'line'); await p.waitForTimeout(900);
+  eq((await app.store('gardens/g1')).beds[0].kind, 'line', 'saved as a boundary line');
+  const look = await p.evaluate(() => { const g = document.querySelector('[data-kind=bed][data-id=bL]'); return { fills: [...g.querySelectorAll('path')].map(x => getComputedStyle(x).fill), text: document.querySelector('#map').textContent.includes('SITE') }; });
+  ok(look.fills.every(f => f === 'none'), 'no fill, just the line, got ' + look.fills);
+  ok(!look.text, 'and no name on the plan');
+  // a click inside picks nothing; a rectangle drawn inside it is a new area
+  await p.click('[data-act=bedNew]'); await p.click('[data-bedshape=rect]'); await app.dragPlan(3, 3, 6, 5); await p.waitForTimeout(900);
+  const bs = (await app.store('gardens/g1')).beds; eq(bs.length, 2, 'a rectangle drawn inside it');
+  eq(JSON.stringify(bs[0].pts), JSON.stringify([[1, 1], [11, 1], [11, 7.5], [1, 7.5]]), 'the boundary untouched');
+  await p.keyboard.press('Escape'); await app.clickPlan(8, 4); await p.waitForTimeout(100);
+  ok(!(await p.$('#bed-type')), 'a click inside the boundary does not pick it');
+  await app.clickPlan(11, 4); await p.waitForTimeout(100);
+  eq(await p.inputValue('#bed-type'), 'line', 'a click on its line does');
+  eq(app.errors, [], 'no errors');
+});
+
 test('an area turns: drag its round handle (snapping square), or the turn buttons; plants inside turn with it; one undo each', async open => {
   const seed = sample(); seed['gardens/g1'].underlay = null; seed['gardens/g1'].plantings = [{ id: 'gp', plantId: 'p3', x: 7.5, y: 4, qty: 1 }];
   seed['gardens/g1'].beds = [{ id: 'bR', pts: [[4, 3], [8, 3], [8, 5], [4, 5]], straight: true }];
