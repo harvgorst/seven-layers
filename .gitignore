@@ -4,3 +4,4 @@ CLAUDE.md
 CLAUDE.local.md
 # the one-file build, attached to releases instead
 dist/
+CHANGELOG.md
