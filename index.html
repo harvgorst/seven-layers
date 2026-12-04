@@ -10098,11 +10098,25 @@ function areaLength(b) {   // the long side of the smallest box round the area
 }
 const listRowsOf = b => clamp(Math.round(num(b.listRows, 1)), 1, 6);
 function listMixTotal(b) { const per = num(b.listPer, 0); return per > 0 ? Math.round(areaLength(b) * per * listRowsOf(b)) : 0; }
+/* how many of each plant the planting order puts in: each plant takes the spacing (plants per metre, else its own spacing),
+   each gap its metres; once through, or repeated until the area's length is used up; times the rows */
+function seqCounts(b, ok) {
+  const steps = (Array.isArray(b?.seq) ? b.seq : []).filter(st => st && (st.gap > 0 || ok.has(st.pid))), m = new Map();
+  if (!steps.some(st => !(st.gap > 0))) return m;
+  const per = num(b.listPer, 0), pitch = st => st.gap > 0 ? +st.gap : per > 0 ? 1 / per : spacingOf(plantById(st.pid)) || 0.5, rows = listRowsOf(b);
+  if (!b.seqRepeat) { for (const st of steps) if (!(st.gap > 0)) m.set(st.pid, (m.get(st.pid) || 0) + rows); return m; }
+  const L = areaLength(b); let pos = 0;
+  for (let i = 0; i < 200000; i++) { const st = steps[i % steps.length], w = pitch(st);
+    if (!(st.gap > 0)) { if (pos + w / 2 > L + 1e-6) break; m.set(st.pid, (m.get(st.pid) || 0) + rows); } else if (pos + w > L + 1e-6) break;
+    pos += w; }
+  return m;
+}
 function listItems(b) {
   const L = (Array.isArray(b?.list) ? b.list : []).filter(it => plantById(it.pid)); if (!L.length) return [];
-  const total = listMixTotal(b), pct = L.reduce((t, it) => t + Math.max(0, num(it.pct, 0)), 0);
-  return L.map(it => { const share = Math.max(0, num(it.pct, 0)), auto = total && pct && share ? Math.max(1, Math.round(total * share / pct)) : 0, set = it.qty != null && it.qty !== '';
-    return { pid: it.pid, p: plantById(it.pid), qty: set ? Math.max(0, Math.round(num(it.qty, 0))) : auto, auto, pct: share, set }; });
+  const total = listMixTotal(b), pct = L.reduce((t, it) => t + Math.max(0, num(it.pct, 0)), 0), ord = seqCounts(b, new Set(L.map(it => it.pid)));
+  return L.map(it => { const share = Math.max(0, num(it.pct, 0)), set = it.qty != null && it.qty !== '',
+      auto = ord.size ? ord.get(it.pid) || 0 : total && pct && share ? Math.max(1, Math.round(total * share / pct)) : 0;
+    return { pid: it.pid, p: plantById(it.pid), qty: set ? Math.max(0, Math.round(num(it.qty, 0))) : auto, auto, pct: share, set, ord: ord.has(it.pid) }; });
 }
 const listTotal = b => listItems(b).reduce((t, r) => t + r.qty, 0);
 /* the order the listed plants go in along the line, with gaps (a gateway, room for a tree later), once or repeated */
@@ -11194,7 +11208,7 @@ function edgeEx(fs, pad, numbered) {
   }
   /* a guild's or plant list's list dragged to the side needs room for its longest line */
   for (const gd of guildRows()) { const b = gd.b; if (b.lx == null || b.ly == null || b.lhide) continue; const [cx, cy] = bedCentre(b), x = cx + b.lx, y = cy + b.ly;
-    if (x < 0 || x > S.g.width || y < 0 || y > S.g.depth) for (const r of gd.items) n = Math.max(n, String(r.qty).length + 2 + withCultivar(r.p.common || r.p.botanical || 'Plant', r.p).length); }
+    if (x < 0 || x > S.g.width || y < 0 || y > S.g.depth) for (const r of gd.items) n = Math.max(n, String(r.qty).length + 3 + withCultivar(r.p.common || r.p.botanical || 'Plant', r.p).length); }
   return n ? Math.max(0, pad * 0.8 + n * size * 0.52 * planWk() + fs * 0.6 - pad) : 0;
 }
 /* Labels in a column down each side of the plan, in the order of what they label, each joined to its plants by a fine line
@@ -11785,8 +11799,8 @@ function renderMap() {
     if (gd && gd.items.length) {
       const rows = gd.items.map(r => [r.qty, withCultivar(r.p.common || r.p.botanical || 'Plant', r.p)]), lk = live;
       const draw = (x0, y0, pitch, size, anc) => `<text x="${x0}" y="${+(y0 + pitch / 2 + size * 0.34).toFixed(3)}"${lk} font-size="${+size.toFixed(4)}" text-anchor="${anc}" style="fill:var(--label);letter-spacing:0.08em;font-weight:600" pointer-events="${pe}">${esc(nm)}</text>`
-        + rows.map(([q, t], i) => `<text x="${x0}" y="${+(y0 + (i + 1.5) * pitch + size * 0.3).toFixed(3)}" font-size="${+(size * 0.92).toFixed(4)}" text-anchor="${anc}" style="fill:var(--label)" pointer-events="none"><tspan font-weight="600">${q}</tspan>  ${esc(t)}</text>`).join('');
-      const blk = { side: x < W / 2 ? 'L' : 'R', y, n: rows.length + 1, draw, w: Math.max(capW(nm) * 1.05, ...rows.map(([q, t]) => textW(q + '  ' + t, 400) * 0.92)) };
+        + rows.map(([q, t], i) => `<text x="${x0}" y="${+(y0 + (i + 1.5) * pitch + size * 0.3).toFixed(3)}" font-size="${+(size * 0.92).toFixed(4)}" text-anchor="${anc}" style="fill:var(--label)" pointer-events="none">${esc(t)}<tspan style="font-variant-numeric:tabular-nums"> × ${q}</tspan></text>`).join('');
+      const blk = { side: x < W / 2 ? 'L' : 'R', y, n: rows.length + 1, draw, w: Math.max(capW(nm) * 1.05, ...rows.map(([q, t]) => textW(t + ' × ' + q, 400) * 0.92)) };
       if (edgeLabels()) return tag(x, y, s1, '', {}, { pri: 1000, blk, ax: at[0], ay: at[1] });
       const pitch = s1 * 1.4, anc = x < W / 2 ? 'end' : 'start', w = blk.w * s1 * 1.04, h = blk.n * pitch;
       return tag(anc === 'end' ? +(x - w / 2).toFixed(3) : +(x + w / 2).toFixed(3), +(y + h / 2 - pitch / 2).toFixed(3), s1, '', {}, { pri: 1000, raw: draw(x, y - pitch / 2, pitch, s1, anc), w, h, ax: at[0], ay: at[1], fixed: true, noLeader: true });
@@ -15257,14 +15271,14 @@ function renderList() {
     <p class="note" style="margin:0">Plants for this area that aren’t placed one by one on the plan. They’re counted in the schedule and listed under “${esc(name)}” in the presentation. Type how many of each, or give each a share of a mix and set the spacing: the numbers are worked out from its length, about ${L.toFixed(1)} m.</p>
     <div class="row" style="gap:16px"><label class="pf"><span>Plants per metre</span><input id="lst-per" data-lf="per" class="n" type="number" min="0" max="50" step="0.5" value="${num(b.listPer, 0) || ''}" placeholder="–"></label>
       <label class="pf"><span>Rows</span><input id="lst-rows" data-lf="rows" class="n" type="number" min="1" max="6" step="1" value="${listRowsOf(b)}"></label>
-      <span class="pv">${mix ? `${mix} plants in the mix` : 'No spacing: type the numbers'}</span></div>
+      <span class="pv">${seqCounts(b, new Set(items.map(r => r.pid))).size ? `Counted from the planting order below${b.seqRepeat ? `, repeated along ${L.toFixed(1)} m` : ''}` : mix ? `${mix} plants in the mix` : 'No spacing: type the numbers, or set a planting order'}</span></div>
     ${items.length ? `<table class="sched"><thead><tr><th>Plant</th><th class="n">Mix %</th><th class="n">Qty</th><th></th></tr></thead><tbody>${items.map((r, i) => `<tr><td>${plantSwatch(r.p, 12)} ${esc(withCultivar(r.p.common || r.p.botanical || 'Plant', r.p))} <i class="note">${esc(r.p.botanical || '')}</i></td>
       <td class="n"><input data-lpct="${i}" data-lf="pct${i}" id="lst-pct${i}" class="n" type="number" min="0" max="100" step="1" value="${r.pct || ''}" placeholder="–" aria-label="Share of the mix, per cent" style="width:4.5em"></td>
       <td class="n"><input data-lqty="${i}" data-lf="qty${i}" id="lst-qty${i}" class="n" type="number" min="0" max="100000" step="1" value="${r.set ? r.qty : ''}" placeholder="${r.auto || 0}" aria-label="How many" style="width:5.5em"></td>
       <td><button class="btn sm quiet" type="button" data-ldel="${i}" aria-label="Take ${esc(r.p.common || 'it')} off the list">Remove</button></td></tr>`).join('')}</tbody>
       <tfoot><tr><td><b>Total</b></td><td></td><td class="n"><b>${listTotal(b)}</b></td><td></td></tr></tfoot></table>` : '<p class="note" style="margin:0">Nothing on the list yet.</p>'}
     <div class="row"><button class="btn sm" type="button" id="lst-add" data-lf="add">Add plants…</button></div>
-    <p class="note" style="margin:0">A typed quantity overrides the mix. Clear it to go back to the worked-out number.</p>
+    <p class="note" style="margin:0">A typed quantity overrides the worked-out one. Clear it to go back. With a planting order, each plant is counted from it: plants per metre sets the spacing (else each plant’s own), times the rows.</p>
     ${items.length ? `<h3 style="margin:6px 0 0">Planting order</h3>
     <p class="note" style="margin:0">The order the plants go in along the line, with any gaps, such as a gateway or room for a tree later. It’s shown with the list in the schedule and presentation.</p>
     ${steps.length ? `<ol class="seqlist">${steps.map((x, i) => `<li><span>${x.gap > 0 ? `<span class="pv">Gap</span><input data-sgap="${i}" data-lf="sgap${i}" id="seq-gap${i}" class="n" type="number" min="0.1" max="100" step="0.1" value="${+(+x.gap).toFixed(2)}" aria-label="Gap in metres" style="width:5em"><span class="pv">m</span>` : (p => `${plantSwatch(p, 12)} ${esc(withCultivar(p.common || p.botanical || 'Plant', p))}`)(plantById(x.pid))}

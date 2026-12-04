@@ -2680,23 +2680,23 @@ test('plant lists: a foraging hedge drawn as one area, its plants typed in or wo
   ok(!((await app.store('gardens/g1')).beds || []).some(b => b.list), 'one undo takes the list away');
   eq(app.errors, [], 'no errors');
 });
-test('plant lists: dragging a hedge’s name off the plot lists its plants and quantities beside the plan, under its name', async open => {
+test('plant lists: dragging a hedge’s name off the plot lists its plants and quantities beside the plan, under its name; untyped quantities counted from the planting order', async open => {
   const seed = sample(); seed['gardens/g1'].underlay = null;
-  seed['gardens/g1'].beds = [{ id: 'h1', name: 'Foraging hedge', kind: 'hedge', straight: true, pts: [[0.5, 7.4], [10.5, 7.4], [10.5, 8], [0.5, 8]], list: [{ pid: 'p2', qty: 20 }, { pid: 'p4', qty: 10 }, { pid: 'p1', qty: 12 }] }];
+  seed['gardens/g1'].beds = [{ id: 'h1', name: 'Foraging hedge', kind: 'hedge', straight: true, pts: [[0.5, 7.4], [10.5, 7.4], [10.5, 8], [0.5, 8]], list: [{ pid: 'p2' }, { pid: 'p4', qty: 10 }, { pid: 'p1', qty: 12 }], listPer: 2, seqRepeat: true, seq: [{ pid: 'p2' }, { gap: 0.5 }] }];   // roses counted from the order: one every metre along 10 m
   const app = await open(seed, { viewport: { width: 1300, height: 900 } }), p = app.page;
   await p.waitForTimeout(400);
   const lines = () => p.$$eval('#map text', ts => ts.map(t => t.textContent.trim()));
-  ok(!(await lines()).some(t => /^20\s+Rose/.test(t)), 'inside the plot the hedge shows just its name');
+  ok(!(await lines()).some(t => /^Rose.*× 10$/.test(t)), 'inside the plot the hedge shows just its name');
   const drag = async (x, y) => { const lab = await p.locator('#map [data-lk=bh1]').last().boundingBox(), to = await app.planXY(x, y);
     await p.mouse.move(lab.x + lab.width / 2, lab.y + lab.height / 2); await p.mouse.down(); await p.mouse.move(to.x, to.y, { steps: 8 }); await p.mouse.up(); await p.waitForTimeout(900); };
   await drag(-1.2, 6.6);
   const b = (await app.store('gardens/g1')).beds[0];
   ok(b.lx != null, 'the moved name is kept');
   const t = await lines();
-  for (const re of [/^20\s+Rose/, /^10\s+Geranium/, /^12\s+Salvia/]) ok(t.some(x => re.test(x)), 'beside the plan it lists ' + re);
+  for (const re of [/^Rose.*× 10$/, /^Geranium.*× 10$/, /^Salvia.*× 12$/]) ok(t.some(x => re.test(x)), 'beside the plan it lists ' + re);
   // the list sits in the side column, left of the plot, and its lines don't overlap each other
   const boxes = await p.evaluate(() => { const map = document.querySelector('#map');
-    const r = [...map.querySelectorAll('text')].filter(t => /^(20\s+Rose|10\s+Geranium|12\s+Salvia)/.test(t.textContent.trim())).map(t => ({ x: +t.getAttribute('x'), y: +t.getAttribute('y'), fs: +t.getAttribute('font-size'), a: t.getAttribute('text-anchor') }));
+    const r = [...map.querySelectorAll('text')].filter(t => /^(Rose.*× 10|Geranium.*× 10|Salvia.*× 12)$/.test(t.textContent.trim())).map(t => ({ x: +t.getAttribute('x'), y: +t.getAttribute('y'), fs: +t.getAttribute('font-size'), a: t.getAttribute('text-anchor') }));
     return { r, head: !!map.querySelector('[data-kind=lbl][data-lk=bh1]') }; });
   ok(boxes.r.length === 3 && boxes.r.every(q => q.x < 0 && q.a === 'end'), 'the list is right-aligned in the column left of the plot, got ' + JSON.stringify(boxes.r));
   const ys = boxes.r.map(q => q.y).sort((a, b) => a - b);
@@ -2704,7 +2704,7 @@ test('plant lists: dragging a hedge’s name off the plot lists its plants and q
   ok(boxes.head, 'the heading can still be picked up');
   // dragged back inside, it is just the name again
   await drag(5, 6.6);
-  ok(!(await lines()).some(x => /^20\s+Rose/.test(x)), 'back inside the plot the list goes');
+  ok(!(await lines()).some(x => /^Rose.*× 10$/.test(x)), 'back inside the plot the list goes');
   eq(app.errors, [], 'no errors');
 });
 
