@@ -1472,6 +1472,25 @@ test('season: each plant is Flowers or Crop, with one set of months and one colo
   eq(await app.page.locator('.bcal .bar.thin, .bcal .bar.ever').count(), 0, 'the booklet shows one bar per plant');
 });
 
+test('interest calendar: dragging a bar moves the season, its end stretches it, an empty row sets one; the species is saved and Ctrl+Z undoes it', async open => {
+  const seed = sample(); seed['plants/p5'].flowerFrom = 4; seed['plants/p5'].flowerTo = 5; delete seed['plants/p2'].flowerFrom; delete seed['plants/p2'].flowerTo;
+  seed['gardens/g1'].plantings.push({ id: 'rz', plantId: 'p2', x: 2, y: 7, qty: 1 });
+  const app = await open(seed), p = app.page; await p.click('#navCal'); await p.waitForTimeout(200);
+  const drag = async (pid, m1, m2) => { const b = await p.locator(`#calView .ctrack[data-cpid=${pid}]`).boundingBox(), X = m => b.x + b.width * (m - 1) / 12, y = b.y + b.height / 2;
+    await p.mouse.move(X(m1), y); await p.mouse.down(); await p.mouse.move((X(m1) + X(m2)) / 2, y, { steps: 3 }); await p.mouse.move(X(m2), y, { steps: 3 }); await p.mouse.up(); await p.waitForTimeout(300); };
+  const months = async id => { const q = await app.store('plants/' + id); return [q.flowerFrom, q.flowerTo]; };
+  await drag('p5', 4.5, 6.5); eq(await months('p5'), [6, 7], 'the apple’s blossom moved on two months');
+  ok(/Apple.*Jun–Jul/.test(await app.status()), 'and it says so, got ' + await app.status());
+  await drag('p5', 7.9, 9.5); eq(await months('p5'), [6, 9], 'its end stretched to September');
+  await drag('p5', 6.1, 5.2); eq(await months('p5'), [5, 9], 'its start pulled back to May');
+  await drag('p2', 3.5, 5.5); eq(await months('p2'), [3, 5], 'a rose with no months gets March to May by dragging along its row');
+  await p.keyboard.press('Control+z'); await p.waitForTimeout(300);
+  ok(!(await app.store('plants/p2')).flowerFrom, 'Ctrl+Z takes the rose’s new months back');
+  await drag('p5', 9.5, 2.5); eq(await months('p5'), [10, 2], 'moved over the new year, wrapping round');
+  ok(await p.locator('#calView .ctrack[data-cpid=p5] .cbar').count() === 2, 'drawn as two bars either side of the year');
+  eq(app.errors, [], 'no errors');
+});
+
 test('beds and guilds: each bed has its own drawing, guilds are named after their tallest plant and listed together, plants go anywhere, a short species form', async open => {
   const seed = sample(), g0 = seed['gardens/g1']; g0.underlay = null; seed['plants/p5'].height = 4;
   g0.plantings = [{ id: 'ap', plantId: 'p5', x: 9, y: 5.5, qty: 1 }];

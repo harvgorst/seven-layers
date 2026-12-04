@@ -503,6 +503,7 @@ html[data-skin=xp] .pcrow input[type=color] { border-radius: 0; }
 .irow input[type=color] { width: 34px; height: 26px; padding: 1px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); }
 .ctrack { align-content: center; padding: 5px 0; }
 .cbar.sm { height: 7px; border-radius: 4px; margin-top: 3px; }
+.ctrack[data-cpid] { cursor: ew-resize; touch-action: pan-y; } .ctrack[data-cpid] .cbar { cursor: grab; } .ctrack.drag, .ctrack.drag .cbar { cursor: grabbing; } .ctrack.drag { background-color: var(--accent-soft); }
 .cbar.pale { box-shadow: inset 0 0 0 1.5px var(--bar-pale); }
 .bcal .bar.pale { border: 1.5px solid #8A9188; }
 .cbar.ev { height: 3px; border-radius: 2px; margin-top: 3px; box-shadow: none; }
@@ -12473,11 +12474,11 @@ function renderCalendar() {
   const gaps = MONTHS.filter((_, i) => !inFlower[i].length && !other[i].length), evergreens = list.filter(r => r.p.foliage === 'evergreen').length;
   const unsetCol = withI.filter(r => showMonths(r.p).length && !showCol(r.p)).length;
   const row = r => {
-    const ms = showMonths(r.p), col = showCol(r.p), its = interestItems(r.p), o = 0;
+    const dv = CAL.drag?.pid === r.p.id && CAL.drag.from ? CAL.drag : null, ms = dv ? monthSpan(dv.from, dv.to) : showMonths(r.p), col = showCol(r.p), its = interestItems(r.p), o = 0;
     let bars = runs(ms).map(([a, b]) => `<div class="cbar${col ? (isPale(col) ? ' pale' : '') : ' unset'}" style="grid-row:1;grid-column:${a} / ${b + 1};${col ? `background:${esc(col)}` : ''}" title="${esc(r.p.common)} ${esc(seasonWord(r.p))}:${spanText(ms)}${col ? ', ' + esc(showColName(r.p) || 'custom colour') : ''}"></div>`).join('');
     its.forEach((x, i) => { const span = monthSpan(x.from, x.to); bars += runs(span).map(([a, b]) => `<div class="cbar sm${isPale(x.color) ? ' pale' : ''}" style="grid-row:${i + 2 + o};grid-column:${a} / ${b + 1};background:${esc(x.color)}" title="${esc(r.p.common)}: ${esc(INTEREST[x.kind][0].toLowerCase())}, ${spanText(span)}"></div>`).join(''); });
     if (false) bars += `<div class="cbar ev" style="grid-row:${its.length + 2 + o};grid-column:1 / 13;background:${EVERGREEN}" title="${esc(r.p.common)}: evergreen"></div>`;
-    return `<div class="cname"><b>${esc(withCultivar(r.p.common || '', r.p))}</b> <span class="q">× ${r.qty}</span>${r.ex ? '<span class="ex exist">Existing</span>' : ''}${r.p.crop ? '<span class="ex crop">Crop</span>' : interestOf(r.p) !== 'flowers' ? `<span class="ex">${esc(interestName(r.p))}</span>` : ''}<i>${esc(r.p.botanical)}</i></div><div class="ctrack">${bars || '<span class="cnone">No interest months set</span>'}</div>`;
+    return `<div class="cname"><b>${esc(withCultivar(r.p.common || '', r.p))}</b> <span class="q">× ${r.qty}</span>${r.ex ? '<span class="ex exist">Existing</span>' : ''}${r.p.crop ? '<span class="ex crop">Crop</span>' : interestOf(r.p) !== 'flowers' ? `<span class="ex">${esc(interestName(r.p))}</span>` : ''}<i>${esc(r.p.botanical)}</i></div><div class="ctrack${CAL.drag?.pid === r.p.id ? ' drag' : ''}" data-cpid="${esc(r.p.id)}" title="Drag the bar to move it, its ends to change the months">${bars || '<span class="cnone">No interest months set: drag along here to set them</span>'}</div>`;
   };
   el.innerHTML = `<div class="calhead"><div><span class="lbl">Interest calendar</span><h2>${esc(S.g.name)}</h2></div>
       <p class="note" style="margin:0;max-width:64ch">${!list.length ? 'Place plants on the plan and they’ll appear here.' : `${withI.length} of ${list.length} species have interest months set. ${peak ? `Most in season in ${peakM.join(', ')}, with ${peak} at once.` : ''} ${gaps.length && gaps.length < 12 ? `Nothing in season in ${gaps.join(', ')}.` : gaps.length ? '' : 'Something in season every month.'}`}</p></div>
@@ -12489,10 +12490,38 @@ function renderCalendar() {
       <div class="csum"><div class="cmix">${MONTHS.map((_, i) => `<div title="${MONTHS[i]}: ${[...inFlower[i].map(r => withCultivar(r.p.common || '', r.p)), ...other[i].map(o => withCultivar(o.r.p.common || '', o.r.p) + ' (' + (INTEREST[o.x.kind]?.[0] || 'Harvest').toLowerCase() + ')')].map(esc).join(', ') || 'nothing of interest'}">${inFlower[i].map(r => `<span style="background:${showCol(r.p) ? esc(showCol(r.p)) : 'var(--accent-soft)'}"></span>`).join('')}${other[i].map(o => `<span style="background:${esc(o.x.color)};flex:0.45"></span>`).join('')}</div>`).join('')}</div>
         <div class="ccount">${MONTHS.map((_, i) => { const n = inFlower[i].length + other[i].length; return `<span class="${n ? '' : 'gap'}">${n || '–'}</span>`; }).join('')}</div></div>
     </div></div>
-    <div class="calkey"><span><i style="width:26px;height:11px;background:#C9A7D9"></i>Each plant’s interest (flowers, harvest, berries, autumn colour…) in its colour</span></div>
+    <div class="calkey"><span><i style="width:26px;height:11px;background:#C9A7D9"></i>Each plant’s interest (flowers, harvest, berries, autumn colour…) in its colour</span><span>Drag a bar to move it, or its ends to change the months; the species is updated. Ctrl+Z undoes it.</span></div>
     ${(() => { const cr = list.filter(r => cropMonths(r.p).length); if (!cr.length) return ''; const hm = MONTHS.filter((_, i) => cr.some(r => cropMonths(r.p).includes(i + 1))); return `<p class="note" style="margin:0">${plural(cr.length, 'crop')}, with something to harvest in ${hm.length === 12 ? 'every month' : hm.join(', ')}.</p>`; })()}
     ${unsetCol ? `<p class="note" style="margin:0">Hatched bars have no colour yet. Use Edit in the plant library to choose one.</p>` : ''}` : ''}`;
 }
+/* the calendar's bars can be dragged: the middle moves the season, an end stretches it, an empty row sets one; the species is saved on letting go */
+const CAL = { drag: null };
+$('calView').addEventListener('pointerdown', e => {
+  const tr = e.target.closest('.ctrack[data-cpid]'), p = tr && plantById(tr.dataset.cpid); if (!p || e.button) return;
+  const box = tr.getBoundingClientRect(), at = x => clamp(Math.floor((x - box.left) / box.width * 12), 0, 11) + 1, frac = x => ((x - box.left) / box.width * 12) % 1;
+  const m = at(e.clientX), ms = showMonths(p), on = ms.includes(m), f = ms[0], t = ms[ms.length - 1];
+  const mode = !ms.length || !on ? 'new' : m === f && frac(e.clientX) < 0.35 ? 'start' : m === t && frac(e.clientX) > 0.65 ? 'end' : 'move';
+  CAL.drag = { pid: p.id, mode, m0: m, f0: f, t0: t, from: mode === 'new' ? m : f, to: mode === 'new' ? m : t, at, moved: mode === 'new' };
+  e.preventDefault(); renderCalendar();
+});
+window.addEventListener('pointermove', e => {
+  const d = CAL.drag; if (!d) return; const m = d.at(e.clientX), dm = m - d.m0, w = x => ((x - 1) % 12 + 12) % 12 + 1;
+  let from = d.from, to = d.to;
+  if (d.mode === 'move') { from = w(d.f0 + dm); to = w(d.t0 + dm); }
+  else if (d.mode === 'start') from = m;
+  else if (d.mode === 'end') to = m;
+  else { from = Math.min(d.m0, m); to = Math.max(d.m0, m); }
+  if (from === d.from && to === d.to) return;
+  d.from = from; d.to = to; d.moved = true; renderCalendar();
+});
+const calDrop = async () => {
+  const d = CAL.drag; if (!d) return; CAL.drag = null; const p = plantById(d.pid);
+  if (!p || !d.moved || (d.from === p.flowerFrom && d.to === (p.flowerTo || p.flowerFrom))) { renderCalendar(); return; }
+  const { n, failed } = await saveBatch([p], q => { q.flowerFrom = d.from; q.flowerTo = d.to; });
+  if (failed) setStatus('Couldn’t save the new months. Try again.', true); else if (n) setStatus(`${withCultivar(p.common || p.botanical || 'Plant', p)}: ${interestName(p).toLowerCase()} ${spanText(monthSpan(d.from, d.to))}`);
+  renderAll();
+};
+window.addEventListener('pointerup', calDrop); window.addEventListener('pointercancel', calDrop);
 function renderPrefs() {
   const P = S.prefs, el = $('prefsView');
   const sel = (id, k, opts) => `<select id="${id}" data-pref="${k}">${opts.map(([v, l]) => `<option value="${v}"${String(P[k]) === String(v) ? ' selected' : ''}>${l}</option>`).join('')}</select>`;
