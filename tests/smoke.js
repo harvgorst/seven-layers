@@ -2546,4 +2546,25 @@ test('plant lists: a foraging hedge drawn as one area, its plants typed in or wo
   eq(app.errors, [], 'no errors');
 });
 
+test('plant lists: a planting order along the hedge, with gaps, repeated; shown in the schedule and presentation', async open => {
+  const seed = sample(); seed['gardens/g1'].beds = [{ id: 'h1', name: 'Foraging hedge', kind: 'hedge', straight: true, pts: [[0.5, 7.4], [10.5, 7.4], [10.5, 8], [0.5, 8]], list: [{ pid: 'p2', qty: 20 }, { pid: 'p4', qty: 10 }] }];
+  const app = await open(seed), p = app.page;
+  await p.click('[data-tool=bed]'); await app.clickPlan(5, 7.7); await p.click('[data-act=bedList]'); await p.waitForTimeout(150);
+  for (const v of ['p2', 'p2', 'p4']) { await p.selectOption('#seq-add', v); await p.waitForTimeout(80); }
+  await p.click('[data-sgapadd]'); await p.fill('#seq-gap3', '2'); await p.press('#seq-gap3', 'Enter'); await p.waitForTimeout(80);
+  await p.click('[data-sup="2"]'); await p.check('#seq-rep'); await p.waitForTimeout(80);
+  await p.keyboard.press('Escape'); await p.waitForTimeout(900); const b = (await app.store('gardens/g1')).beds[0];
+  eq(JSON.stringify(b.seq), JSON.stringify([{ pid: 'p2' }, { pid: 'p4' }, { pid: 'p2' }, { gap: 2 }]), 'the order, with a 2 m gap, and moved up');
+  ok(b.seqRepeat, 'repeated along its length');
+  await app.go('schedule');
+  const t = await p.textContent('#guildT');
+  ok(/Planting order, repeated along its length:\s*\d*\s*Rose[\s\S]*Geranium[\s\S]*Rose[\s\S]*gap 2 m/.test(t), 'the schedule shows the order, got ' + t);
+  await app.go('presentation'); await p.waitForSelector('.bpage');
+  ok(/Planting order[\s\S]*gap 2 m/.test(await p.textContent('body')), 'and the presentation');
+  // taking a plant off the list takes it out of the order
+  await app.go('plan'); await p.click('[data-tool=bed]'); await app.clickPlan(5, 7.7); await p.click('[data-act=bedList]'); await p.click('[data-ldel="1"]'); await p.waitForTimeout(100);
+  ok(!/Geranium/.test(await p.textContent('.seqlist')), 'a plant taken off the list leaves the order');
+  eq(app.errors, [], 'no errors');
+});
+
 run();

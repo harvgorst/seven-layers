@@ -141,6 +141,12 @@ html[data-skin=xp] .libchips button { border-radius: 0; }
 .lib .nm b .ex { flex: none; }   /* a badge never gets clipped: the name gives way */
 .lib .nm i { color: var(--muted); font-size: 12.5px; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lib .lacts { display: inline-flex; gap: 4px; }
+.seq { display: inline; line-height: 1.9; font-size: 0.95em; }
+.seq .seqp { white-space: nowrap; } .seq .seqp .sw, .seq .seqp svg { margin-right: 4px; vertical-align: -1px; } .seq .lnum { margin-right: 3px; }
+.seq .seqa { color: var(--muted); margin: 0 6px; }
+.seq .seqgap { white-space: nowrap; font-style: italic; color: var(--muted); border: 1px dashed currentColor; border-radius: 4px; padding: 0 6px; }
+.seqlist { margin: 0; padding-left: 1.6em; display: flex; flex-direction: column; gap: 4px; }
+.seqlist li > span { display: inline-flex; align-items: center; gap: 6px; }
 @media (hover: hover) {   /* Edit and Duplicate float over the row's end when you point at it, so names keep their room */
   .lib li { position: relative; grid-template-columns: 12px 1fr auto; }
   .lib li .lacts { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); padding-left: 10px; background: var(--paper); box-shadow: -12px 0 10px -4px var(--paper); opacity: 0; }
@@ -10073,6 +10079,13 @@ function listItems(b) {
     return { pid: it.pid, p: plantById(it.pid), qty: set ? Math.max(0, Math.round(num(it.qty, 0))) : auto, auto, pct: share, set }; });
 }
 const listTotal = b => listItems(b).reduce((t, r) => t + r.qty, 0);
+/* the order the listed plants go in along the line, with gaps (a gateway, room for a tree later), once or repeated */
+function seqSteps(b) { const ok = new Set(listItems(b).map(r => r.pid)); return (Array.isArray(b?.seq) ? b.seq : []).filter(st => st && (st.gap > 0 || ok.has(st.pid))); }
+function seqHtml(b) {
+  const st = seqSteps(b); if (!st.length) return '';
+  const parts = st.map(x => x.gap > 0 ? `<span class="seqgap">gap ${+(+x.gap).toFixed(2)} m</span>` : (p => `<span class="seqp">${plantSwatch(p, 10)}${paletteNumber(p.id) ? `<span class="lnum">${paletteNumber(p.id)}</span>` : ''}${esc(withCultivar(p.common || p.botanical || 'Plant', p))}</span>`)(plantById(x.pid)));
+  return `<span class="seq"><b>Planting order${b.seqRepeat ? ', repeated along its length' : ''}:</b> ${parts.join('<span class="seqa">→</span>')}</span>`;
+}
 const hasList = () => beds().some(b => listItems(b).length);
 /* what each guild holds, and each area's plant list, listed from the tallest layer down */
 function guildRows() {
@@ -12244,7 +12257,8 @@ function renderSchedule() {
   const woods = woodRows(), guilds = guildRows();
   $('guildWrap').hidden = !guilds.length;
   $('guildH').textContent = groupsTitle();
-  $('guildT').innerHTML = guilds.length ? `<thead><tr><th>${hasList() ? 'Group' : 'Guild'}</th><th>Layer</th><th>Plant</th><th class="n">Qty</th></tr></thead><tbody>${guilds.map(gd => gd.items.length ? gd.items.map((r, i) => `<tr><td>${i ? '' : `<b>${esc(gd.name)}</b>`}</td><td>${esc(ROLES[layerOf(r.p.role)] || '')}</td><td><i>${esc(r.p.botanical || '')}</i> ${esc(r.p.common || '')}${r.p.existing ? ' <span class="note">existing</span>' : ''}</td><td class="n">${r.qty}</td></tr>`).join('') : `<tr><td><b>${esc(gd.name)}</b></td><td colspan="3" class="note">Nothing planted in it yet</td></tr>`).join('')}</tbody>` : '';
+  const seqRow = gd => seqSteps(gd.b).length ? `<tr><td></td><td colspan="3">${seqHtml(gd.b)}</td></tr>` : '';
+  $('guildT').innerHTML = guilds.length ? `<thead><tr><th>${hasList() ? 'Group' : 'Guild'}</th><th>Layer</th><th>Plant</th><th class="n">Qty</th></tr></thead><tbody>${guilds.map(gd => gd.items.length ? gd.items.map((r, i) => `<tr><td>${i ? '' : `<b>${esc(gd.name)}</b>`}</td><td>${esc(ROLES[layerOf(r.p.role)] || '')}</td><td><i>${esc(r.p.botanical || '')}</i> ${esc(r.p.common || '')}${r.p.existing ? ' <span class="note">existing</span>' : ''}</td><td class="n">${r.qty}</td></tr>`).join('') + seqRow(gd) : `<tr><td><b>${esc(gd.name)}</b></td><td colspan="3" class="note">Nothing planted in it yet</td></tr>`).join('')}</tbody>` : '';
   $('existingWrap').hidden = !exRows.length && !woods.length;
   $('existingT').innerHTML = exRows.length || woods.length ? `<thead><tr><th>Species</th><th>Botanical name</th><th class="n">Retain</th><th class="n">Prune</th><th class="n">Remove</th><th>Notes</th></tr></thead><tbody>${exRows.map(r => `<tr><td>${esc(r.p?.common || '')}</td><td><i>${esc(r.p?.botanical || '')}</i></td><td class="n">${r.retain || '–'}</td><td class="n">${r.prune || '–'}</td><td class="n"${r.remove ? ' style="color:var(--crit)"' : ''}>${r.remove || '–'}</td><td>${esc([...r.notes].join('; '))}</td></tr>`).join('')}${woods.map(w => `<tr><td>${esc(w.name)}</td><td><i>Existing woodland, ${esc(w.desc)}</i></td><td class="n">${Math.round(w.area)} m²</td><td class="n">–</td><td class="n">–</td><td>Kept; not counted as plants</td></tr>`).join('')}</tbody>` : '';
   const t = $('sched');
@@ -13619,9 +13633,9 @@ function bookletPages(planImg, forExport) {
   if (b.pages.palette && pal.length) chunk(pal, 12).forEach((part, i, all) => pages.push({ html: `${head('Plant palette')}<h3>Plant palette${all.length > 1 ? ` <span class="pg">${i + 1} / ${all.length}</span>` : ''}</h3><p class="bsub">Numbered to match the plant schedule</p>
       <div class="bgrid">${part.map(r => { const u = photoUrl(r.p), ini = (r.p.botanical || r.p.common || '?').replace(/['"‘’“”()×]/g, '').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join(''); return `<div class="bcard"><div class="ph">${u ? `<img src="${esc(u)}" alt="">` : `<div class="ini">${esc(ini)}</div>${forExport ? '' : `<span class="add"><label style="cursor:pointer"><u>Add photo</u><input type="file" accept="image/*" data-photo-for="${r.id}" hidden></label> · <u data-findphoto="${r.id}">Find photo</u></span>`}`}${u && r.p.photoCredit ? `<div class="cr">${esc(photoCreditText(r.p.photoCredit))}</div>` : ''}<div class="num">${r.n}</div></div><div class="bn" style="--lc:${lc(r.p)}">${r.p.common ? esc(withCultivar(r.p.common, r.p)) : `<i>${esc(withCultivar(latinOf(r.p) || r.p.botanical || '', r.p))}</i>`}</div><div class="cn">${r.p.common && latinOf(r.p) ? `<i class="lat">${esc(latinOf(r.p))}</i> · ` : ''}${esc(ROLES[layerOf(r.p.role)] || '')}</div></div>`; }).join('')}</div>` }));
   if (b.pages.guilds) {
-    const gr = guildRows().filter(gd => gd.items.length), rows = gr.flatMap(gd => gd.items.map((r, i) => `<tr${i ? '' : ' class="gstart"'}><td>${i ? '' : `<b>${esc(gd.name)}</b>`}</td><td><span class="lr" style="background:${lc(r.p)}"></span>${esc(ROLES[layerOf(r.p.role)] || '')}</td><td>${paletteNumber(r.p.id) ? `<span class="lnum">${paletteNumber(r.p.id)}</span>` : ''}${presName(r.p)}${r.p.existing ? ' <span class="cmn">existing</span>' : ''}</td><td class="n">${r.qty}</td></tr>`));
+    const gr = guildRows().filter(gd => gd.items.length), rows = gr.flatMap(gd => [...gd.items.map((r, i) => `<tr${i ? '' : ' class="gstart"'}><td>${i ? '' : `<b>${esc(gd.name)}</b>`}</td><td><span class="lr" style="background:${lc(r.p)}"></span>${esc(ROLES[layerOf(r.p.role)] || '')}</td><td>${paletteNumber(r.p.id) ? `<span class="lnum">${paletteNumber(r.p.id)}</span>` : ''}${presName(r.p)}${r.p.existing ? ' <span class="cmn">existing</span>' : ''}</td><td class="n">${r.qty}</td></tr>`), ...(seqSteps(gd.b).length ? [`<tr><td></td><td colspan="3">${seqHtml(gd.b)}</td></tr>`] : [])]);
     // a guild carried over onto the next page gets its name again there
-    const owner = gr.flatMap(gd => gd.items.map(() => gd.name)), cont = (part, i) => part.map((r, j) => i && !j && r.startsWith('<tr>') ? r.replace('<td></td>', `<td><b>${esc(owner[i * 16])}</b> <span class="cmn">cont.</span></td>`) : r);
+    const owner = gr.flatMap(gd => [...gd.items.map(() => gd.name), ...(seqSteps(gd.b).length ? [gd.name] : [])]), cont = (part, i) => part.map((r, j) => i && !j && r.startsWith('<tr>') ? r.replace('<td></td>', `<td><b>${esc(owner[i * 16])}</b> <span class="cmn">cont.</span></td>`) : r);
     chunk(rows, 16).map((part, i) => cont(part, i)).forEach((part, i, all) => pages.push({ html: `${head(groupsTitle())}<h3>${groupsTitle()}${all.length > 1 ? ` <span class="pg">${i + 1} / ${all.length}</span>` : ''}</h3><p class="bsub">${hasList() ? 'Plants grouped together, from the tallest layer down' : 'Groups of plants that support each other, from the tallest layer down'}</p>
       <table class="btable"><thead><tr><th>${hasList() ? 'Group' : 'Guild'}</th><th>Layer</th><th>Plant</th><th class="n">Qty</th></tr></thead><tbody>${part.join('')}</tbody></table>` }));
   }
@@ -15091,7 +15105,7 @@ function listChanged() { if (!LST.cp) { checkpoint(); LST.cp = true; } }
 function renderList() {
   const b = lstBed(); if (!b) { closeList(); return; }
   const focus = document.activeElement?.closest('#listBody') ? (document.activeElement.id || document.activeElement.dataset.lf) : null;
-  const items = listItems(b), L = areaLength(b), mix = listMixTotal(b), name = (b.name || '').trim() || (areaKind(b) === 'guild' ? guildName(b) : areaDefault(b));
+  const items = listItems(b), steps = seqSteps(b), L = areaLength(b), mix = listMixTotal(b), name = (b.name || '').trim() || (areaKind(b) === 'guild' ? guildName(b) : areaDefault(b));
   const inList = new Set(items.map(r => r.pid)), lib = [...libIds()].map(plantById).filter(p => p && !p.existing && !inList.has(p.id)).sort((a, c) => (a.common || '').localeCompare(c.common || ''));
   $('listBody').innerHTML = `<div class="card-h"><h2 id="listH">Plant list · ${esc(name)}</h2><button class="btn sm primary" type="button" data-lst="close">Done</button></div>
     <p class="note" style="margin:0">Plants for this area that aren’t placed one by one on the plan. They’re counted in the schedule and listed under “${esc(name)}” in the presentation. Type how many of each, or give each a share of a mix and set the spacing: the numbers are worked out from its length, about ${L.toFixed(1)} m.</p>
@@ -15105,11 +15119,28 @@ function renderList() {
       <tfoot><tr><td><b>Total</b></td><td></td><td class="n"><b>${listTotal(b)}</b></td><td></td></tr></tfoot></table>` : '<p class="note" style="margin:0">Nothing on the list yet.</p>'}
     <div class="row"><select id="lst-add" data-lf="add" aria-label="Add a plant to the list"><option value="">Add a plant from this garden’s library…</option>${lib.map(p => `<option value="${p.id}">${esc(withCultivar(p.common || p.botanical || 'Plant', p))}</option>`).join('')}</select></div>
     ${lib.length || items.length ? '' : '<p class="note" style="margin:0">Add the plants to this garden’s library first (Add plants, beside the library).</p>'}
-    <p class="note" style="margin:0">A typed quantity overrides the mix. Clear it to go back to the worked-out number.</p>`;
+    <p class="note" style="margin:0">A typed quantity overrides the mix. Clear it to go back to the worked-out number.</p>
+    ${items.length ? `<h3 style="margin:6px 0 0">Planting order</h3>
+    <p class="note" style="margin:0">The order the plants go in along the line, with any gaps, such as a gateway or room for a tree later. It’s shown with the list in the schedule and presentation.</p>
+    ${steps.length ? `<ol class="seqlist">${steps.map((x, i) => `<li><span>${x.gap > 0 ? `<span class="pv">Gap</span><input data-sgap="${i}" data-lf="sgap${i}" id="seq-gap${i}" class="n" type="number" min="0.1" max="100" step="0.1" value="${+(+x.gap).toFixed(2)}" aria-label="Gap in metres" style="width:5em"><span class="pv">m</span>` : (p => `${plantSwatch(p, 12)} ${esc(withCultivar(p.common || p.botanical || 'Plant', p))}`)(plantById(x.pid))}
+      <button class="btn sm quiet" type="button" data-sup="${i}" aria-label="Move up"${i ? '' : ' disabled'}>↑</button><button class="btn sm quiet" type="button" data-sdn="${i}" aria-label="Move down"${i < steps.length - 1 ? '' : ' disabled'}>↓</button><button class="btn sm quiet" type="button" data-sdel="${i}">Remove</button></span></li>`).join('')}</ol>` : ''}
+    <div class="row"><select id="seq-add" data-lf="seqadd" aria-label="Add the next plant in the order"><option value="">Add the next plant…</option>${items.map(r => `<option value="${r.pid}">${esc(withCultivar(r.p.common || r.p.botanical || 'Plant', r.p))}</option>`).join('')}</select>
+      <button class="btn sm" type="button" data-sgapadd="1">Add a gap</button>
+      <label class="checks"><input type="checkbox" id="seq-rep"${b.seqRepeat ? ' checked' : ''}> Repeat along its length</label></div>
+    ${steps.length ? `<p class="note" style="margin:0">${seqHtml(b)}</p>` : ''}` : ''}`;
   if (focus) { const el = $('listBody').querySelector(`[data-lf="${focus}"]`) || $(focus); el?.focus(); }
 }
 $('listModal').addEventListener('click', e => {
   if (e.target.id === 'listModal' || e.target.closest('[data-lst=close]')) { closeList(); return; }
+  const b0 = lstBed(), sb = e.target.closest('[data-sup], [data-sdn], [data-sdel], [data-sgapadd]');
+  if (sb && b0) {
+    const st = seqSteps(b0); listChanged();
+    if (sb.dataset.sgapadd) st.push({ gap: 1 });
+    else { const i = +(sb.dataset.sup ?? sb.dataset.sdn ?? sb.dataset.sdel), j = sb.dataset.sup != null ? i - 1 : sb.dataset.sdn != null ? i + 1 : -1;
+      if (sb.dataset.sdel != null) st.splice(i, 1); else if (j >= 0 && j < st.length) [st[i], st[j]] = [st[j], st[i]]; }
+    if (st.length) b0.seq = st; else delete b0.seq;
+    saveGarden(); renderList(); return;
+  }
   const d = e.target.closest('[data-ldel]'), b = lstBed(); if (!d || !b) return;
   listChanged(); b.list = (b.list || []).filter(it => plantById(it.pid)).filter((_, i) => i !== +d.dataset.ldel); if (!b.list.length) delete b.list;
   saveGarden(); renderList();
@@ -15123,8 +15154,11 @@ $('listModal').addEventListener('change', e => {
   else if (t.id === 'lst-rows') { const r = clamp(Math.round(num(v, 1)), 1, 6); if (r > 1) b.listRows = r; else delete b.listRows; }
   else if (t.dataset.lpct != null) { const it = L[+t.dataset.lpct]; if (it) it.pct = n == null ? null : clamp(n, 0, 100); b.list = L; }
   else if (t.dataset.lqty != null) { const it = L[+t.dataset.lqty]; if (it) it.qty = n == null ? null : clamp(Math.round(n), 0, 100000); b.list = L; }
+  else if (t.id === 'seq-add') { if (!t.value) return; b.seq = [...seqSteps(b), { pid: t.value }]; }
+  else if (t.dataset.sgap != null) { const st = seqSteps(b), x = st[+t.dataset.sgap]; if (x) x.gap = clamp(n ?? 1, 0.1, 100); b.seq = st; }
+  else if (t.id === 'seq-rep') { if (t.checked) b.seqRepeat = true; else delete b.seqRepeat; }
   else return;
-  saveGarden(); renderList(); if (t.id === 'lst-add') $('lst-add')?.focus();
+  saveGarden(); renderList(); if (t.id === 'lst-add' || t.id === 'seq-add') $(t.id)?.focus();
 });
 /* species changed together are saved one by one and undone together */
 async function saveBatch(ps, change) {
@@ -15611,7 +15645,8 @@ function cleanGarden(d) {
   if (Array.isArray(d.phaseNames) && d.phaseNames.some(v => typeof v === 'string' && v.trim())) g.phaseNames = [0, 1, 2].map(i => str(d.phaseNames[i], 80));
   if (Array.isArray(d.beds)) { const beds = d.beds.map(b => Object.assign({ id: safeId(b?.id) || uid(), pts: (Array.isArray(b?.pts) ? b.pts : []).filter(q => Array.isArray(q)).slice(0, 400).map(([x, y]) => [r2(clamp(numOrNull(x) ?? 0, -1000, 2000)), r2(clamp(numOrNull(y) ?? 0, -1000, 2000))]) }, Number.isFinite(b?.ox) && Number.isFinite(b?.oy) ? { ox: r2(clamp(b.ox, -1000, 2000)), oy: r2(clamp(b.oy, -1000, 2000)) } : {}, b?.name ? { name: str(b.name, 60) } : {}, hexOrNull(b?.color) ? { color: b.color } : {}, ['guild', 'hedge', 'building', 'path', 'water'].includes(b?.kind) ? { kind: b.kind } : {}, typeof b?.oudolf === 'boolean' ? { oudolf: b.oudolf } : {}, b?.leaf === 'deciduous' || b?.leaf === 'evergreen' ? { leaf: b.leaf } : {}, b?.straight === true || b?.straight === false ? { straight: b.straight } : {}, Number.isFinite(b?.bh) ? { bh: clamp(b.bh, 0.3, 100) } : {}, SURFACES[b?.surf] ? { surf: b.surf } : {}, WATERS[b?.water] ? { water: b.water } : {}, b?.wood && typeof b.wood === 'object' ? { wood: { h: clamp(numOrNull(b.wood.h) ?? 12, 1, 60), dens: WOOD_DENS[b.wood.dens] ? b.wood.dens : 'light', leaf: b.wood.leaf === 'evergreen' ? 'evergreen' : 'deciduous' } } : {},
       Array.isArray(b?.list) ? { list: b.list.slice(0, 300).map(it => ({ pid: safeId(it?.pid), qty: numOrNull(it?.qty) == null ? null : clamp(Math.round(it.qty), 0, 100000), pct: numOrNull(it?.pct) == null ? null : clamp(+it.pct, 0, 100) })).filter(it => it.pid) } : {},
-      numOrNull(b?.listPer) > 0 ? { listPer: clamp(+b.listPer, 0.1, 50) } : {}, numOrNull(b?.listRows) > 1 ? { listRows: clamp(Math.round(b.listRows), 1, 6) } : {})).filter(b => b.pts.length >= 3); if (beds.length) g.beds = beds; }
+      numOrNull(b?.listPer) > 0 ? { listPer: clamp(+b.listPer, 0.1, 50) } : {}, numOrNull(b?.listRows) > 1 ? { listRows: clamp(Math.round(b.listRows), 1, 6) } : {},
+      Array.isArray(b?.seq) ? { seq: b.seq.slice(0, 500).map(x => numOrNull(x?.gap) > 0 ? { gap: clamp(+x.gap, 0.1, 100) } : { pid: safeId(x?.pid) }).filter(x => x.gap || x.pid) } : {}, b?.seqRepeat === true ? { seqRepeat: true } : {})).filter(b => b.pts.length >= 3); if (beds.length) g.beds = beds; }
   if (d.aerial && Number.isFinite(+d.aerial.lat) && Number.isFinite(+d.aerial.lon) && Math.abs(d.aerial.lat) < 85 && Math.abs(d.aerial.lon) <= 180) g.aerial = { lat: +d.aerial.lat, lon: +d.aerial.lon, opacity: clamp(numOrNull(d.aerial.opacity) ?? 0.9, 0.1, 1) };
   if (Array.isArray(d.rows)) { const pt = v => Array.isArray(v) ? [r2(clamp(numOrNull(v[0]) ?? 0, -1000, 2000)), r2(clamp(numOrNull(v[1]) ?? 0, -1000, 2000))] : null;
     const rows = d.rows.slice(0, 500).map(r => ({ id: safeId(r?.id), a: pt(r?.a), b: pt(r?.b), c: pt(r?.c), gap: clamp(numOrNull(r?.gap) ?? 0.3, 0.05, 20) })).filter(r => r.id && r.a && r.b && r.c); if (rows.length) g.rows = rows; }
