@@ -357,14 +357,13 @@ fieldset.pref { border: 1px solid var(--line); border-radius: 12px; padding: 14p
 .bsheet .t, .bsheet .k { font-size: 10.5px; color: var(--bk-muted); }
 .bsheet .key .t { margin-bottom: 3px; }
 .bsheet .unl { display: flex; flex-direction: column; gap: 5px; }
-.bsheet .unl.two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 4px 10px; font-size: 10.5px; }
+.bsheet .unl.two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 5px 10px; }
 .bsheet .kr { display: grid; grid-template-columns: 15px max-content minmax(0, 1fr); align-items: baseline; gap: 0 6px; line-height: 1.2; }
 .bsheet .kr > :first-child { align-self: center; }
 .bsheet .kr .kn { font-weight: 600; white-space: nowrap; }
-.bsheet .kr .kt { overflow-wrap: anywhere; min-width: 0; }
+.bsheet .kr .kt { overflow-wrap: break-word; min-width: 0; }
 .bsheet .unl.two .kr { grid-template-columns: 13px max-content minmax(0, 1fr); gap: 0 4px; }
-.bsheet .unl.two .kt { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.bsheet .unl.two.tiny { font-size: 9px; gap: 2px 8px; }
+.bsheet .unl.tiny { gap: 3px 10px; }
 .bkey { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px 18px; font-size: 12px; }
 .bkey .kr { display: grid; grid-template-columns: 15px max-content minmax(0, 1fr); align-items: baseline; gap: 0 6px; line-height: 1.25; }
 .bkey .kr > :first-child { align-self: center; }
@@ -9936,6 +9935,22 @@ function withCultivar(name, p) {
 /* in the presentation a plant is named by its common name and cultivar first, then the Latin name in faint italics;
    the cultivar is already in the common name, so the Latin keeps only the species */
 const latinOf = p => String(p?.botanical || '').replace(/\s*['‘’"“”][^'‘’"“”]+['‘’"“”]\s*$/, '').replace(/\s*['‘’"“”][^'‘’"“”]+['‘’"“”]/, '').trim();
+/* how the presentation sets its type, on screen and in the PDF (which falls back to Helvetica when Plex can't be embedded) */
+const bkFonts = exp => ({ body: exp && BK.noplex ? 'Helvetica, Arimo, "Liberation Sans", Arial, sans-serif' : '"IBM Plex Sans Condensed", "Arial Narrow", sans-serif',
+  bot: exp ? '"Times New Roman", Tinos, "Liberation Serif", Times, serif' : '"Source Serif 4", Georgia, serif' });
+let measureCtx;
+function textW(t, font) { measureCtx ||= document.createElement('canvas').getContext('2d'); measureCtx.font = font; return measureCtx.measureText(t).width; }
+/* the lines a plant's name takes when wrapped word by word to width w: the common name in semibold, the Latin in italic */
+function keyLines(p, fs, w, exp) {
+  const F = bkFonts(exp), cm = String(p?.common || '').trim(), parts = cm ? [[withCultivar(cm, p), `600 ${fs}px ${F.body}`], [latinOf(p), `italic ${fs}px ${F.bot}`]] : [[withCultivar(latinOf(p) || String(p?.botanical || ''), p), `italic 600 ${fs}px ${F.bot}`]];
+  let lines = 1, x = 0;
+  for (const [txt, font] of parts) for (const wd of String(txt || '').split(/\s+/).filter(Boolean)) {
+    const ww = textW(wd, font) * 1.04, sp = x ? textW(' ', font) : 0;
+    if (x && x + sp + ww > w) { lines++; x = ww; } else x += sp + ww;
+    if (ww > w) { lines += Math.ceil(ww / w) - 1; x = ww % w; }
+  }
+  return lines;
+}
 function presName(p) {
   if (!p) return '';
   const cm = String(p.common || '').trim();
@@ -13628,20 +13643,29 @@ function bookletPages(planImg, forExport) {
   const PHT = phaseTotals();
   if (b.pages.plan) for (const ph of planPhases()) {
     const pimg = ph ? planImg.phases?.[ph] : planImg.named, palP = ph ? pal.filter(r => PHT.get(ph)?.sp.has(r.id)) : pal;
-    /* the plan's scale on the A4 page: the picture fills the plan cell of the sheet (796 × 736 px, less 22 px padding) */
-    const P = pimg && BK.plans?.[ph ? 'named' + ph : 'named'], vb = P?.vb, ppm = vb ? Math.min(752 / vb[0], 692 / vb[1]) : 0, mmPx = 297 / 1123;
+    const P = pimg && BK.plans?.[ph ? 'named' + ph : 'named'];
+    /* the plan names every plant itself, so the key lists only those without their name on it (a label hidden by hand, or a plant
+       with no common name, shown by its code), or every plant when the plan is numbered. Names are never cut short: the key takes
+       the first layout whose wrapped lines fit, from a 268 px panel at full size to a wider one in smaller type, then two columns;
+       whatever still won't fit carries on to the next page (numbered) or is left to the plant schedule */
+    const numd = b.planLabels === 'numbers', unl = numd ? palP : P ? palP.filter(r => !P.named.has(r.id)) : [];
+    const KEYH = 402 - 26 - 21 - 5 - (exRows.length ? 18 : 0),   /* the key cell, less its padding, heading and gaps */ KL = [[268, 1, 11.5], [340, 1, 11], [340, 1, 10], [340, 1, 9], [380, 2, 9], [380, 2, 8]];
+    const rowH = (r, [w, cols, fs]) => { const kn = String(numd ? r.n : P?.coded.has(r.id) ? code(r.p) : ''), colW = (w - 32 - (cols - 1) * 10) / cols;
+      return keyLines(r.p, fs, colW - 15 - 12 - textW(kn, `600 ${fs}px ${bkFonts(forExport).body}`) - 2, forExport) * fs * 1.2 + (fs > 9 ? 5 : 3); };
+    const keyFit = L => { const hs = unl.map(r => rowH(r, L)), cols = Array(L[1]).fill(0); let n = 0;   // grid rows: each row as tall as its taller entry
+      for (let i = 0; i < hs.length; i += L[1]) { const h = Math.max(...hs.slice(i, i + L[1])); if (cols[0] + h > KEYH + (L[0] >= 380 ? 17 : 0) - (i + L[1] < hs.length ? 18 : 0)) break;   /* the widest panel's title block is shorter */ cols[0] += h; n = Math.min(hs.length, i + L[1]); } return n; };
+    let KLy = KL.find(L => keyFit(L) >= unl.length) || KL[KL.length - 1]; if (!unl.length) KLy = KL[0];
+    const fit = Math.max(1, keyFit(KLy)), unlShown = unl.slice(0, fit), [tbW, keyCols, keyFs] = KLy;
+    /* the plan's scale on the A4 page: the picture fills the plan cell of the sheet (796 × 736 px with the usual panel, less 22 px padding) */
+    const cellW = 796 - (tbW - 268), vb = P?.vb, ppm = vb ? Math.min((cellW - 44) / vb[0], 692 / vb[1]) : 0, mmPx = 297 / 1123;
     const ratio = ppm ? 1000 / (ppm * mmPx) : 0, nice = ratio ? (ratio < 100 ? Math.round(ratio / 5) * 5 : Math.round(ratio / 10) * 10) : 0;
     const barM = ppm ? [100, 50, 20, 10, 5, 2, 1, 0.5].find(m => m * ppm <= 150) || 0.5 : 0, barW = barM * ppm;
     const scaleBar = ppm ? `<div class="sb"><svg width="${barW.toFixed(1)}" height="6" viewBox="0 0 ${barW.toFixed(1)} 6"><rect x="0.5" y="0.5" width="${(barW - 1).toFixed(1)}" height="5" fill="none" stroke="#1F2B26" stroke-width="1"/>${[0, 2].map(q => `<rect x="${(q * barW / 4).toFixed(1)}" y="0" width="${(barW / 4).toFixed(1)}" height="6" fill="#1F2B26"/>`).join('')}</svg><div class="sbl" style="width:${barW.toFixed(1)}px"><span>0</span><span>${barM} m</span></div></div>` : '';
     const north = `<div class="na"><svg width="26" height="26" viewBox="-13 -13 26 26"><circle r="12" fill="none" stroke="#1F2B26" stroke-width="1"/><g transform="rotate(${num(g.north, 0)})"><path d="M0,-10 L4.5,6 L0,3 L-4.5,6 Z" fill="#1F2B26"/></g></svg><span>N</span></div>`;
-    /* the plan names every plant itself, so the key lists only those without their name on it: a label hidden by hand,
-       or a plant with no common name, shown by its code. Past 14 they go in two narrower columns, one line each */
-    const numd = b.planLabels === 'numbers', unl = numd ? palP : P ? palP.filter(r => !P.named.has(r.id)) : [], two = unl.length > 14, tiny = numd && unl.length > 44, fit = tiny ? 60 : two ? 44 : 14;
-    const unlShown = unl.length > fit ? unl.slice(0, fit - 1) : unl;
     const meta = [['Client', g.client], ['Site', b.site]].filter(([, v]) => v);
     pages.push({ cls: 'bsheet', foot: false, html: `<div class="frame"><div class="bplan">${pimg ? `<img data-plan="named" data-phase="${ph}" src="${pimg}" alt="${ph ? esc(phaseTitle(ph)) : 'Planting plan'}">` : ''}</div>
-      <div class="tb"><div class="key">${unl.length ? `<div class="t">${numd ? 'Plant key' : 'Not labelled on the plan'}</div>
-      <div class="unl${two ? ' two' : ''}${tiny ? ' tiny' : ''}">${unlShown.map(r => `<div class="kr">${plantSwatch(r.p, 11)}${numd ? `<span class="kn">${r.n}</span>` : P?.coded.has(r.id) ? `<span class="kn">${esc(code(r.p))}</span>` : '<span></span>'}<span class="kt">${presName(r.p)}</span></div>`).join('')}</div>
+      <div class="tb" style="width:${tbW}px"><div class="key">${unl.length ? `<div class="t">${numd ? 'Plant key' : 'Not labelled on the plan'}</div>
+      <div class="unl${keyCols > 1 ? ' two' : ''}${keyFs <= 9 ? ' tiny' : ''}" style="font-size:${keyFs}px">${unlShown.map(r => `<div class="kr">${plantSwatch(r.p, 11)}${numd ? `<span class="kn">${r.n}</span>` : P?.coded.has(r.id) ? `<span class="kn">${esc(code(r.p))}</span>` : '<span></span>'}<span class="kt">${presName(r.p)}</span></div>`).join('')}</div>
       ${unl.length > unlShown.length ? `<div class="t">and ${unl.length - unlShown.length} more ${numd ? 'on the next page' : 'in the plant schedule'}</div>` : ''}` : ''}${exRows.length ? `<div class="kex"><span class="d"></span>Dashed: existing trees and shrubs</div>` : ''}</div>
       <div class="tblock"><div class="brand">${logoUrl() ? `<img class="blogo" src="${esc(logoUrl())}" alt="">` : `<div class="mark">${LAYER_ORDER.map(k => `<div style="background:var(--r-${k})"></div>`).join('')}</div><span>${esc(b.designer || '')}</span>`}</div>
       <div class="proj"><span class="k">Project</span><b>${esc(title)}</b>${meta.map(([k, v]) => `<span>${esc(v)}</span>`).join('')}</div>
@@ -14017,7 +14041,7 @@ async function exportPdf() {
     const canVector = await loadPdfLibs(false);
     const img = await planImages();
     if (!(await plexFiles())) host.classList.add('noplex');
-    host.innerHTML = bookletPages(img, true).join(''); document.body.appendChild(host);
+    BK.noplex = host.classList.contains('noplex'); host.innerHTML = bookletPages(img, true).join(''); BK.noplex = false; document.body.appendChild(host);
     await Promise.all([...host.querySelectorAll('img')].map(im => im.complete ? 0 : new Promise(r => { im.onload = im.onerror = r; })));
     await document.fonts?.ready;
     const pdf = new window.jspdf.jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4', compress: true });

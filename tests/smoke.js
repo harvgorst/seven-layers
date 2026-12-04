@@ -133,6 +133,17 @@ test('presentation numbered plan: the full numbered list beside the plan, carrie
   const onSheet = await p2.locator('.bsheet .kr').count(), more = await p2.locator('.bkey .kr').count();
   eq(onSheet + more, 76, 'all 76 species listed between the sheet and the page after');
   ok(await p2.$('.bsheet .unl.tiny'), 'the sheet list is set smaller to fit');
+  // long names: never cut short, and the key stays inside its panel, carrying on to the next page when it must
+  const names = [['Sweet Chestnut', 'Marigoule', 'Castanea sativa × crenata'], ['Elaeagnus', 'Pointella Amorosa', 'Elaeagnus × ebbingei'], ['Mirabelle', 'De Nancy', 'Prunus domestica subsp. syriaca'], ['Redcurrant', 'Jonkheer van Tets', 'Ribes rubrum'], ['Chinese Cedar', '', 'Toona sinensis']];
+  for (const N of [15, 40]) {
+    const s3 = sample(); s3['gardens/g1'].booklet = { planLabels: 'numbers' }; s3['gardens/g1'].palette = []; s3['gardens/g1'].plantings = [];
+    for (let i = 0; i < N; i++) { const [c, cv, bo] = names[i % 5]; s3['plants/r' + i] = { common: c + ' ' + i, cultivar: cv, botanical: bo, role: 'shrub', spread: 0.4, height: 0.4 }; s3['gardens/g1'].palette.push('r' + i); s3['gardens/g1'].plantings.push({ id: 'y' + i, plantId: 'r' + i, x: 0.5 + (i % 10), y: 1 + Math.floor(i / 10) * 0.6, qty: 1 }); }
+    const a3 = await open(s3, { hash: '#presentation' }), p3 = a3.page; await p3.waitForSelector('.bsheet .kr'); await p3.waitForTimeout(400);
+    const k = await p3.evaluate(() => { const key = document.querySelector('.bsheet .key'), kts = [...key.querySelectorAll('.kt')];
+      return { over: key.scrollHeight - key.clientHeight, cut: kts.filter(t => t.scrollWidth > t.clientWidth + 1 || getComputedStyle(t).textOverflow === 'ellipsis').length, n: kts.length, sw: [...key.querySelectorAll('.kt')].every(t => /‘|Cedar/.test(t.textContent) && /\b(Castanea|Elaeagnus ×|Prunus|Ribes|Toona)/.test(t.textContent)), more: document.querySelectorAll('.bkey .kr').length }; });
+    ok(k.over <= 0 && k.cut === 0 && k.sw, `${N} long names: whole and inside the panel, got ` + JSON.stringify(k));
+    eq(k.n + k.more, N, `${N} long names: all listed between the sheet and the page after`);
+  }
   // names back on: the key lists only the unlabelled ones again
   await p.selectOption('[data-bk=planLabels]', 'names'); await p.waitForTimeout(1200);
   ok(!(await p.$('.bsheet .kr .kn')) || (await p.textContent('.bsheet .key')).includes('Not labelled'), 'names mode keeps the short key');
