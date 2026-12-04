@@ -2458,4 +2458,28 @@ test('a new garden goes to the map next, with a way to skip; the plot is drawn, 
   eq(app.errors, [], 'no errors');
 });
 
+test('Area tool: drag out a rectangle or a circle, even over another area; a click still picks an area; one undo each', async open => {
+  const app = await open(sample()), p = app.page;
+  await p.click('[data-tool=bed]'); await p.waitForTimeout(150);
+  eq(await p.$$eval('[data-bedshape]', b => b.map(x => x.textContent)), ['Outline', 'Rectangle', 'Circle'], 'the bar offers the three shapes');
+  const n0 = ((await app.store('gardens/g1')).beds || []).length;
+  await p.click('[data-bedshape=rect]'); await app.dragPlan(7, 5, 10, 7.5); await p.waitForTimeout(1200);
+  let g = await app.store('gardens/g1'), b = g.beds[g.beds.length - 1];
+  ok(g.beds.length === n0 + 1 && b.straight && JSON.stringify(b.pts) === '[[7,5],[10,5],[10,7.5],[7,7.5]]', 'a 3 × 2.5 m rectangle with straight edges, over the lawn, got ' + JSON.stringify(b));
+  ok(await p.isVisible('#bed-type'), 'and it is selected, ready to say what it is');
+  await p.selectOption('#bed-type', 'building'); await p.waitForTimeout(1200);
+  eq(areaKindOf(await app.store('gardens/g1'), b.id), 'building', 'set as a building');
+  await p.keyboard.press('Escape'); await p.waitForTimeout(100);
+  ok(await p.isVisible('[data-bedshape=circle]'), 'Esc goes back to the shapes');
+  await p.click('[data-bedshape=circle]'); await app.dragPlan(3, 5.5, 4.5, 5.5); await p.waitForTimeout(1200);
+  g = await app.store('gardens/g1'); const c = g.beds[g.beds.length - 1];
+  ok(g.beds.length === n0 + 2 && c.pts.every(([x, y]) => Math.abs(Math.hypot(x - 3, y - 5.5) - 1.5) < 0.02), 'a circle 3 m across round where the drag began');
+  await p.click('[data-act=bedNew]'); await app.clickPlan(8.5, 6.25); await p.waitForTimeout(150);
+  ok(await p.isVisible('#bed-type') && await p.inputValue('#bed-type') === 'building', 'a click picks the rectangle again');
+  await p.click('#undoBtn'); await p.waitForTimeout(600); await p.click('#undoBtn'); await p.waitForTimeout(600); await p.click('#undoBtn'); await p.waitForTimeout(1200);
+  eq(((await app.store('gardens/g1')).beds || []).length, n0, 'undo takes them away');
+  eq(app.errors, [], 'no errors');
+});
+function areaKindOf(g, id) { const b = (g.beds || []).find(x => x.id === id); return b?.kind || b?.type || (b?.building ? 'building' : ''); }
+
 run();

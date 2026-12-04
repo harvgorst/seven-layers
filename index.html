@@ -9790,7 +9790,7 @@ const HINTS = {
   row: 'Row: click where the row starts, then where it ends. Plants are spaced evenly along the line. Hold Shift to keep it level, upright or at 45°.',
   measure: 'Measure: click two points on the plan to read the distance between them.',
   tree: 'Existing plants: choose what it is below, or type a new name. Then press at the trunk or centre and drag out to the edge of its spread. A click alone uses the species’ own spread.',
-  bed: 'Area: click round the edge, then click the first point again to close it. Click an area to choose what it is (planting bed, existing woodland, building, path or water), name it, move it or reshape it. Planting goes only in beds and woodland, never on buildings, paths or water. Areas can only be changed with this tool.',
+  bed: 'Area: draw an outline point by point, or choose Rectangle or Circle in the bar and drag one out. For an outline, click round the edge, then click the first point again to close it. Click an area to choose what it is (planting bed, existing woodland, building, path or water), name it, move it or reshape it. Planting goes only in beds and woodland, never on buildings, paths or water. Areas can only be changed with this tool.',
   block: 'Click each corner of the building, wall or fence. Click the first corner again to close a building. Enter finishes an open fence; Esc cancels.',
   plant: 'Pick a species in the library, then click the plan to place a single plant or a group.',
   crop: 'Crop the plot: drag a box round the part of the plan you want to keep. Everything outside it is trimmed off; Ctrl+Z puts it back. Esc cancels.',
@@ -11710,6 +11710,9 @@ function renderMap() {
     parts.push(`<path d="M${-bigR} ${-bigR}H${bigR}V${bigR}H${-bigR}ZM${r.x} ${r.y}v${r.h}h${r.w}v${-r.h}Z" fill-rule="evenodd" style="fill:var(--ink)" fill-opacity="0.28" pointer-events="none"/>`,
       `<rect x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" fill="none" style="stroke:var(--accent)" stroke-width="2" stroke-dasharray="6 3" vector-effect="non-scaling-stroke" pointer-events="none"/>`,
       `<text x="${r.x + r.w / 2}" y="${r.y + r.h / 2}" text-anchor="middle" dominant-baseline="middle" font-size="${M / 30 / S.zoom}" style="fill:var(--accent);font-weight:600;paint-order:stroke;stroke:var(--paper, #fff);stroke-width:${M / 200 / S.zoom}" pointer-events="none">${+r.w.toFixed(2)} × ${+r.h.toFixed(2)} m</text>`); }
+  else if (S.drag?.pending === 'bed' && S.drag.moved && !pr && bedShape() !== 'outline') { const sh = shapePts(S.drag.start, S.drag.cur);
+    if (sh) parts.push(`<path d="${pathD(sh.pts, true, false, sh.straight ? 0 : BED_K)}" style="fill:var(--accent);stroke:var(--accent)" fill-opacity="0.1" stroke-width="2" stroke-dasharray="6 3" vector-effect="non-scaling-stroke" pointer-events="none"/>`,
+      `<text x="${sh.cx}" y="${sh.cy}" text-anchor="middle" dominant-baseline="middle" font-size="${px * 13}" style="fill:var(--accent);font-weight:600;paint-order:stroke;stroke:var(--paper, #fff);stroke-width:${px * 3}" pointer-events="none">${esc(sh.label)}</text>`); }
   else if (S.drag?.pending === 'tree' && S.drag.moved && !pr) { const c = S.drag.start, r = Math.hypot(S.drag.cur.x - c.x, S.drag.cur.y - c.y);
     parts.push(`<circle cx="${c.x}" cy="${c.y}" r="${r}" style="fill:var(--exist, var(--accent));stroke:var(--ink)" fill-opacity="0.12" stroke-width="1.5" stroke-dasharray="5 3" vector-effect="non-scaling-stroke" pointer-events="none"/>`,
       `<circle cx="${c.x}" cy="${c.y}" r="${px * 3}" style="fill:var(--ink)" pointer-events="none"/>`,
@@ -11971,9 +11974,14 @@ function renderInspector() {
           ${plantable(sb) ? `<label class="pf"><span>Drawing</span><select id="area-draw" aria-label="How the planting in this bed is drawn"><option value="circles">Tight circles</option><option value="oudolf"${odBed(sb) ? ' selected' : ''}>Oudolf</option></select></label>` : ''}
           <label class="checks"><input type="checkbox" id="area-straight"${sb.straight ? ' checked' : ''}> Straight edges</label>
           <span class="pv">${({ wood: `${bedAreaOf(sb).toFixed(0)} m² of existing woodland, kept. Its canopy casts shade in the Sun view, and shade plants can go beneath it as in any bed. `, building: 'A building: it casts shade in the Sun view at its height. Plants can still go on it, for a green roof. ', hedge: 'A hedge: it casts shade in the Sun view at its height (lighter when a deciduous hedge is bare), Draw it as a strip along its line. ', path: 'A path or hard surface. ', water: 'Water: aquatic and marginal plants can go in it or along its edge. ', guild: 'A guild: a group of plants that support each other, named after its tallest plant unless you name it, and listed together in the schedule and presentation. ', bed: 'A border bed. ' })[areaKind(sb)] || ''}${bedAreaOf(sb).toFixed(2)} m² · drag it to move it (its planting comes too), drag a point to reshape it, drag a small dot between points to add one, double-tap a point to remove it.${plantable(sb) ? ' The planting grid is centred on the bed, and Oudolf areas stop at its edge.' : ''}</span>
-        <span class="acts"><button class="btn sm danger" type="button" data-act="bedDel">Remove area</button><button class="btn sm" type="button" data-act="bedOff">Done</button></span>`;
+        <span class="acts"><button class="btn sm danger" type="button" data-act="bedDel">Remove area</button><button class="btn sm" type="button" data-act="bedNew" title="Draw another area: outline, rectangle or circle (Esc)">New area</button><button class="btn sm" type="button" data-act="bedOff">Done</button></span>`;
       return;
     }
+    hint.hidden = true; el.hidden = false; const sh = bedShape();
+    el.innerHTML = `<span class="pk">New area</span>
+      <div class="seg" role="group" aria-label="Shape">${[['outline', 'Outline'], ['rect', 'Rectangle'], ['circle', 'Circle']].map(([k, l]) => `<button type="button" class="btn sm" data-bedshape="${k}" aria-pressed="${sh === k}">${l}</button>`).join('')}</div>
+      <span class="pv">${{ outline: 'Click round the edge, then click the first point again to close it.', rect: 'Drag from one corner to the opposite corner.', circle: 'Drag from the centre out to the edge.' }[sh]} Click an area to change it.</span>`;
+    return;
   }
   if (S.tool === 'block') {
     hint.hidden = true; el.hidden = false; const n = S.blk?.pts.length || 0;
@@ -12975,7 +12983,9 @@ svg.addEventListener('pointerdown', e => {
   let hit = e.target.closest('[data-kind]');
   if (hit?.dataset.kind === 'rowc' && S.tool === 'row' && !S.row?.a) { S.drag = { rowBend: hit.dataset.id, moved: false, before: JSON.stringify(S.g), start: toM(e) }; return; }
   /* the Bed tool picks a bed wherever you click inside it, even through the planting drawn over it */
-  const bedHit = S.tool === 'bed' && !S.bedDraw?.pts.length ? (hit?.dataset.kind === 'bedh' || hit?.dataset.kind === 'bedm' ? beds().find(x => x.id === hit.dataset.id) : (() => { const q = toM(e); return bedAt(q.x, q.y, true); })()) : null;
+  let bedHit = S.tool === 'bed' && !S.bedDraw?.pts.length ? (hit?.dataset.kind === 'bedh' || hit?.dataset.kind === 'bedm' ? beds().find(x => x.id === hit.dataset.id) : (() => { const q = toM(e); return bedAt(q.x, q.y, true); })()) : null;
+  /* drawing a rectangle or circle: a drag that starts inside another area draws a new one there (a building on the lawn); a click still picks it */
+  if (bedHit && bedShape() !== 'outline' && bedHit.id !== S.bedSel && !['bedh', 'bedm'].includes(hit?.dataset.kind)) bedHit = null;
   if (bedHit) {
     const b = bedHit;
     S.bedSel = b.id; renderInspector(); renderMap();
@@ -13077,7 +13087,7 @@ svg.addEventListener('pointermove', e => {
   }
   if (d.pending) {
     if (!d.moved && Math.hypot(e.clientX - d.sx, e.clientY - d.sy) < 4) { trackHover(e); return; }
-    if (!d.marquee && d.pending !== 'tree') { d.moved = true; beginPan(d); d.sx = d.sx; return; }
+    if (!d.marquee && d.pending !== 'tree' && !(d.pending === 'bed' && bedShape() !== 'outline')) { d.moved = true; beginPan(d); d.sx = d.sx; return; }
     d.moved = true; d.cur = toM(e); renderMapSoon(); return;
   }
   const p = toM(e);
@@ -13177,6 +13187,10 @@ function endDrag() {
   if (d.pending) {
     if (d.pending === 'crop') { if (d.moved && S.tool === 'crop') cropPlot(normRect(d.start, d.cur)); else renderMap(); return; }
     if (d.pending === 'tree') { placeExisting(d.start, d.moved ? Math.hypot(d.cur.x - d.start.x, d.cur.y - d.start.y) : null); return; }
+    if (d.pending === 'bed' && bedShape() !== 'outline') {
+      if (d.moved) { finishShape(d.start, d.cur); return; }
+      const b = bedAt(d.start.x, d.start.y, true); S.bedSel = b ? b.id : null; renderInspector(); renderMap(); return;
+    }
     if (d.marquee && d.moved) {
       const r = normRect(d.start, d.cur), inR = (x, y) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
       const found = [
@@ -14181,6 +14195,7 @@ app.addEventListener('click', e => {
   const c = $('sp-col'); if (c) c.value = sw.dataset.color.toLowerCase();
   if (!app.querySelector('[data-act=clearColour]')) renderLibrary(); else markSwatches();
 });
+app.addEventListener('click', e => { const b = e.target.closest('[data-bedshape]'); if (!b) return; S.bedShape = b.dataset.bedshape; S.bedDraw = { pts: [] }; renderInspector(); renderMap(); });
 app.addEventListener('click', async e => {
   const b = e.target.closest('[data-act]'); if (!b) return;
   const act = b.dataset.act;
@@ -14197,6 +14212,7 @@ app.addEventListener('click', async e => {
   if (act === 'bedDel') removeBed();
   if (act === 'bedNoCol') { const b = beds().find(x => x.id === S.bedSel); if (b) { checkpoint(); delete b.color; saveGarden(); renderInspector(); renderMap(); } }
   if (act === 'bedOff') setTool('select');
+  if (act === 'bedNew') { S.bedSel = null; renderInspector(); renderMap(); }
   if (act === 'blkCancel') setTool('select');
   if (act === 'resetLabel') { const it = findSel(); if (it) resetLabelAt([(S.sel?.kind === 'area' ? 'a' : 'p') + it.id, 's' + it.plantId]); }
   if (act === 'hideLabel' && S.lblSel) labelState(S.lblSel.key, true);
@@ -14445,6 +14461,7 @@ document.addEventListener('keydown', e => {
   if (e.key === 'Enter' && S.tool === 'block') { e.preventDefault(); finishBlock(false); return; }
   if (e.key === 'Enter' && S.tool === 'bed') { e.preventDefault(); finishBed(); return; }
   if (e.key === 'Escape' && S.tool === 'bed' && S.bedDraw?.pts.length) { S.bedDraw = { pts: [] }; renderInspector(); renderMap(); return; }
+  if (e.key === 'Escape' && S.tool === 'bed' && S.bedSel) { S.bedSel = null; renderInspector(); renderMap(); return; }
   if (e.key === 'Escape') { setTool('select'); select(null); return; }
   if (e.key.toLowerCase() === 'o' && getPage() === 'plan') { setOudolf(!oudolfOn()); return; }
   const t = TOOLS.find(x => x.key.toLowerCase().split(' or ').includes(e.key.toLowerCase())); if (t) setTool(t.id);
@@ -15356,6 +15373,28 @@ function bedSnap(x, y, bedId, skip) {
   const lim = 9 / pxPerM(); let best = null, bd = lim;
   for (const b of beds()) b.pts.forEach((q, i) => { if (b.id === bedId && i === skip) return; const d = Math.hypot(q[0] - x, q[1] - y); if (d < bd) { bd = d; best = q; } });
   return best ? [best[0], best[1]] : [+(Math.round(x / 0.02) * 0.02).toFixed(2), +(Math.round(y / 0.02) * 0.02).toFixed(2)];
+}
+/* the Area tool draws an outline point by point, or drags out a rectangle (corner to corner) or a circle (centre out) */
+const bedShape = () => ['rect', 'circle'].includes(S.bedShape) ? S.bedShape : 'outline';
+function shapePts(a, b) {
+  if (bedShape() === 'rect') {
+    const [x0, y0] = bedSnap(a.x, a.y, null, -1), [x1, y1] = bedSnap(b.x, b.y, null, -1), w = Math.abs(x1 - x0), h = Math.abs(y1 - y0);
+    if (w < 0.1 || h < 0.1) return null;
+    const l = Math.min(x0, x1), t = Math.min(y0, y1);
+    return { pts: [[l, t], [l + w, t], [l + w, t + h], [l, t + h]].map(([x, y]) => [r2(x), r2(y)]), straight: true, cx: l + w / 2, cy: t + h / 2, label: `${+w.toFixed(2)} × ${+h.toFixed(2)} m` };
+  }
+  const [cx, cy] = bedSnap(a.x, a.y, null, -1), r = Math.round(Math.hypot(b.x - cx, b.y - cy) * 20) / 20;
+  if (r < 0.1) return null;
+  const n = 24;
+  return { pts: Array.from({ length: n }, (_, i) => [r2(cx + r * Math.cos(2 * Math.PI * i / n)), r2(cy + r * Math.sin(2 * Math.PI * i / n))]), straight: false, cx, cy, label: `${+(2 * r).toFixed(2)} m across` };
+}
+function finishShape(a, b) {
+  const sh = S.g && shapePts(a, b); if (!sh) { setStatus('Drag further to draw the area', true); renderMap(); return; }
+  checkpoint();
+  const rec = { id: uid(), pts: sh.pts, oudolf: false }; if (sh.straight) rec.straight = true; [rec.ox, rec.oy] = bedCentre(rec);
+  S.g.beds = [...beds(), rec]; S.bedSel = rec.id; S.hover = null;
+  saveGarden(); renderInspector(); renderMap();
+  setStatus(`${bedShape() === 'rect' ? 'Rectangle' : 'Circle'} drawn, ${sh.label}. Choose what it is in the bar above. Ctrl+Z undoes it.`);
 }
 function finishBed() {
   const b = S.bedDraw; if (!b || b.pts.length < 3 || !S.g) return;
