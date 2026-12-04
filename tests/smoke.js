@@ -1406,7 +1406,11 @@ test('areas: the Area tool makes beds, buildings, paths and water; plants can go
   const g = (await app.store('gardens/g1')).beds;
   eq(g.map(b => [b.kind || 'bed', b.bh, b.surf, b.water, b.straight]), [['bed', undefined, undefined, undefined, undefined], ['building', 8, undefined, undefined, true], ['path', undefined, 'gravel', undefined, undefined], ['water', undefined, undefined, 'pond', undefined], ['hedge', undefined, undefined, undefined, true], ['bed', undefined, undefined, undefined, undefined]], 'kinds saved');
   eq(g[4].leaf, 'deciduous', 'hedge leaf saved');
-  ok(/HEDGE/.test(await app.page.textContent('#map')) && /1\.8 m high, deciduous/.test(await app.page.textContent('#map')), 'the hedge is named with its height');
+  const t0 = await app.page.textContent('#map');
+  ok(/HEDGE/.test(t0) && /HOUSE/.test(t0) && !/m high/.test(t0) && !/gravel/.test(t0), 'named on the plan, without heights or surfaces unless asked for');
+  await app.page.click('#layerBtn'); await app.page.check('#areaInfoToggle'); await app.page.keyboard.press('Escape'); await app.page.waitForTimeout(900);
+  ok((await app.store('gardens/g1')).areaInfo === true, 'the choice is saved with the garden');
+  ok(/HEDGE/.test(await app.page.textContent('#map')) && /1\.8 m high, deciduous/.test(await app.page.textContent('#map')), 'with Area details on, the hedge is named with its height');
   const txt = await app.page.textContent('#map');
   ok(/HOUSE/.test(txt) && /building, 8 m high/.test(txt) && /PATH/.test(txt) && /gravel/.test(txt) && /POND/.test(txt), 'each is named on the plan, got ' + txt.slice(0, 300));
   ok(/^M[\d.]+ [\d.]+ L/.test(await app.page.$eval('#map [data-kind=bed][data-id=bH] path', p => p.getAttribute('d'))), 'drawn with straight edges');

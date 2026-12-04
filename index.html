@@ -853,6 +853,7 @@ html[data-skin=root] ::selection { background: var(--accent); color: var(--accen
         <div class="row" style="justify-content:space-between;padding:4px 6px 6px"><span class="lbl">Show on the plan</span><span class="row" style="gap:4px"><button class="btn sm" type="button" data-layers="all">All</button><button class="btn sm" type="button" data-layers="none">None</button></span></div>
         <div id="layerList" style="display:flex;flex-direction:column;gap:1px"></div>
         <label class="lrow" style="border-top:1px solid var(--line);margin-top:4px;padding-top:6px"><input type="checkbox" id="keyToggle"><span>Plant key on the plan</span></label>
+        <label class="lrow"><input type="checkbox" id="areaInfoToggle"><span>Area details: heights, surfaces</span></label>
         <div class="row" style="border-top:1px solid var(--line);margin-top:4px;padding:6px 6px 2px;gap:6px;flex-wrap:nowrap"><span class="lbl">Phase</span><select id="phaseSel" aria-label="Phase to show on the plan" style="flex:1;min-width:0"></select><button class="btn sm" type="button" id="phaseSelAll" title="Select every plant in this phase">Select</button></div>
         <div id="lblActs" hidden style="border-top:1px solid var(--line);margin-top:6px;padding:6px 6px 2px"><div class="lbl" style="margin-bottom:4px">Labels</div><div class="row" id="lblActBtns" style="gap:4px;flex-wrap:wrap"></div></div>
       </div>
@@ -11777,7 +11778,7 @@ function renderMap() {
   };
   const bedNames = showL ? beds().filter(b => (areaKind(b) !== 'bed' || (b.name || '').trim()) && areaKind(b) !== 'line' && !b.lhide).map(b => { const P = bedPoly(b);
     if (areaKind(b) !== 'bed' && areaKind(b) !== 'guild') {   // woodland, buildings, paths and water are named in their middle, with what they are beneath
-      const [cx, cy] = innerPoint(P).map(v => +v.toFixed(3)), nm = ((b.name || '').trim() || areaDefault(b)).toUpperCase(), sub = areaSub(b), s1 = ls * 0.85, s2 = ls * 0.62;
+      const [cx, cy] = innerPoint(P).map(v => +v.toFixed(3)), nm = ((b.name || '').trim() || areaDefault(b)).toUpperCase(), sub = S.g?.areaInfo ? areaSub(b) : listTotal(b) ? plural(listTotal(b), 'plant') : '',   /* heights and surfaces only when asked for (Layers menu); a plant list's count always */ s1 = ls * 0.85, s2 = ls * 0.62;
       if (areaKind(b) === 'hedge') { const y0 = +(cy + s2 * 0.35).toFixed(3), mv = b.lx != null && b.ly != null, x = mv ? +(cx + b.lx).toFixed(3) : cx, y = mv ? +(y0 + b.ly).toFixed(3) : y0;
         const live = !pr ? ` data-kind="lbl" data-lk="b${esc(b.id)}" data-bx="${cx}" data-by="${y0}"` : '';
         return tag(x, y, s2, '', {}, { pri: 1000, w: (capW(nm) + textW('  ' + sub, 400)) * s2 * 1.04, ax: mv ? x : cx, ay: mv ? y : cy, fixed: mv, noLeader: true, raw: `<text x="${x}" y="${y}"${live} font-size="${+s2.toFixed(4)}" text-anchor="middle" style="fill:var(--label)" pointer-events="${live ? 'auto' : 'none'}"><tspan style="letter-spacing:0.08em">${esc(nm)}</tspan>  <tspan style="font-style:italic">${esc(sub)}</tspan></text>` }); }
@@ -14460,7 +14461,7 @@ function renderLayers() {
   $('layerBtn').textContent = `Layers: ${all ? 'all' : n === 0 ? 'none' : n === 7 ? 'all, no existing' : n + ' of 7'}${S.phaseView ? ', phase ' + S.phaseView : ''} ▾`;
   $('layerBtn').classList.toggle('on', !all || !!S.phaseView);
   if ($('layerMenu').hidden) return;
-  $('keyToggle').checked = !!S.g?.planKey;
+  $('keyToggle').checked = !!S.g?.planKey; $('areaInfoToggle').checked = !!S.g?.areaInfo;
   $('phaseSel').innerHTML = `<option value="0">All phases</option>${[1, 2, 3].map(k => `<option value="${k}"${S.phaseView === k ? ' selected' : ''}>${esc(phaseTitle(k))}</option>`).join('')}`;
   $('phaseSelAll').disabled = !S.phaseView;
   const cnt = layerCounts();
@@ -14479,6 +14480,7 @@ function saveLayers() { store.set('gpm.layers', JSON.stringify({ on: [...S.layer
 $('layerBtn').addEventListener('click', e => { e.stopPropagation(); const open = $('layerMenu').hidden; $('layerMenu').hidden = !open; $('layerBtn').setAttribute('aria-expanded', String(open)); renderLayers(); });
 $('layerMenu').addEventListener('change', e => {
   if (e.target.id === 'keyToggle') { if (S.g) togglePlanKey(e.target.checked); return; }
+  if (e.target.id === 'areaInfoToggle') { if (S.g) { checkpoint(); if (e.target.checked) S.g.areaInfo = true; else delete S.g.areaInfo; BK.plans = null; saveGarden(); renderMap(); } return; }
   if (e.target.id === 'phaseSel') { S.phaseView = clamp(+e.target.value || 0, 0, 3); BK.plans = null; select(null); renderLayers(); return; }
   const k = e.target.dataset.layer; if (!k) return;
   if (k === 'existing') S.showExisting = e.target.checked; else if (e.target.checked) S.layers.add(k); else S.layers.delete(k);
@@ -15751,6 +15753,7 @@ function cleanGarden(d) {
     const rows = d.rows.slice(0, 500).map(r => ({ id: safeId(r?.id), a: pt(r?.a), b: pt(r?.b), c: pt(r?.c), gap: clamp(numOrNull(r?.gap) ?? 0.3, 0.05, 20) })).filter(r => r.id && r.a && r.b && r.c); if (rows.length) g.rows = rows; }
   if (Array.isArray(d.palette)) g.palette = [...new Set(d.palette.map(safeId).filter(Boolean))].slice(0, 2000);
   if (typeof d.oudolf === 'boolean') g.oudolf = d.oudolf;
+  if (d.areaInfo === true) g.areaInfo = true;
   if (d.planKey && typeof d.planKey === 'object') g.planKey = { x: xy(d.planKey.x), y: xy(d.planKey.y) };
   /* labels moved or hidden by hand: where each species' label sits, in plan metres, and which are hidden */
   if (d.labelAt && typeof d.labelAt === 'object') { const o = {}; for (const [k, v] of Object.entries(d.labelAt)) if (safeId(k) && numOrNull(v?.x) != null && numOrNull(v?.y) != null) o[k] = { x: xy(v.x), y: xy(v.y) }; if (Object.keys(o).length) g.labelAt = o; }
