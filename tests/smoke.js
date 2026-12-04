@@ -2497,4 +2497,17 @@ test('Duplicate in the plant library: a copy of a species opens as a new one, sa
   eq(app.errors, [], 'no errors');
 });
 
+test('plant library rows: a long name gives way to its On plan badge, never the other way; no price reads as no price', async open => {
+  const seed = sample(), g = seed['gardens/g1'];
+  seed['plants/sc1'] = { common: 'Sweet Chestnut', cultivar: 'Maraval', botanical: 'Castanea sativa', role: 'canopy', spread: 22, height: 25, cost: null };
+  seed['plants/sc2'] = { common: 'Sweet Chestnut', cultivar: 'Marigoule', botanical: 'Castanea sativa', role: 'canopy', spread: 22, height: 25, cost: 0 };
+  g.palette.push('sc1', 'sc2'); g.plantings.push({ id: 'scp', plantId: 'sc1', x: 6, y: 4, qty: 1 });
+  const app = await open(seed), p = app.page;
+  await p.setViewportSize({ width: 1100, height: 800 }); await p.waitForTimeout(300);
+  const r = await p.$eval('#lib [data-pid=sc1]', li => { const b = li.querySelector('.onplan').getBoundingClientRect(), m = li.querySelector('.meta').getBoundingClientRect(), e = li.querySelector('.onplan'); return { whole: e.scrollWidth <= e.clientWidth + 1 && b.width > 30, clear: b.right <= m.left + 1 }; });
+  ok(r.whole && r.clear, 'the On plan badge shows whole, clear of the size and price, got ' + JSON.stringify(r));
+  ok(/no price/.test(await p.textContent('#lib [data-pid=sc1] .meta')) && /£0\.00/.test(await p.textContent('#lib [data-pid=sc2] .meta')), 'a blank price reads as no price; a real 0 as £0.00');
+  eq(app.errors, [], 'no errors');
+});
+
 run();
