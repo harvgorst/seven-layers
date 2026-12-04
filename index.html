@@ -10516,7 +10516,7 @@ async function loadLeaflet() {
 function closeMapPicker() { $('mapModal').hidden = true; MP.drag = null; if (MP.map) { MP.map.remove(); MP.map = null; } }
 const mpHint = () => MP.mode === 'draw' ? 'Drag across the garden, corner to corner, to draw the plot. Scroll or use + and − to zoom; Pan map moves around.'
   : MP.box ? `Drag the box to move it, its edges and corners to make it bigger or smaller, and the round handle to turn it in line with the fence or house${S.g?.aerial ? '. Whatever is already drawn stays where it is on the ground' : ''}.`
-  : 'Search, or pan and zoom to the garden, then press Draw plot.';
+  : 'Drag the map and zoom to the garden, then press Draw plot and drag across it, corner to corner.';
 function setMpMode(mode) {
   MP.mode = mode; const v = $('mp-view'); if (!v) return;
   v.classList.toggle('drawing', mode === 'draw');
@@ -10545,7 +10545,7 @@ async function openMapPicker(fresh = false) {
       <span class="row" style="gap:6px"><button class="btn sm" type="button" data-mp="close">${MP.fresh ? 'Skip' : 'Cancel'}</button><button class="btn sm primary" type="button" data-mp="use">Use this position</button></span>
     </div>
     <p class="note" id="mp-note" style="margin:0"></p>`;
-  setMpMode(MP.box ? 'pan' : 'draw'); syncMpFields(); setTimeout(() => $('mp-q')?.focus(), 0);
+  setMpMode('pan'); syncMpFields(); setTimeout(() => $('mp-q')?.focus(), 0);
   try { await loadLeaflet(); } catch { $('mp-note').textContent = 'The map couldn’t be loaded. Check your connection and try again.'; return; }
   if ($('mapModal').hidden) return;
   const start = S.g.lat != null ? [S.g.lat, S.g.lon] : null;
@@ -10613,7 +10613,7 @@ $('mapModal').addEventListener('click', e => {
   if (e.target.id === 'mapModal') { closeMapPicker(); return; }
   const b = e.target.closest('[data-mp]'); if (b) { if (b.dataset.mp === 'close') closeMapPicker(); if (b.dataset.mp === 'use') useMapPosition(); return; }
   const md = e.target.closest('[data-mpmode]'); if (md) { setMpMode(md.dataset.mpmode); return; }
-  const r = e.target.closest('[data-ll]'); if (r && MP.map) { const [la, lo] = r.dataset.ll.split(',').map(Number); MP.map.setView([la, lo], 19); $('mp-res').innerHTML = ''; if (!MP.box) setMpMode('draw'); }
+  const r = e.target.closest('[data-ll]'); if (r && MP.map) { const [la, lo] = r.dataset.ll.split(',').map(Number); MP.map.setView([la, lo], 19); $('mp-res').innerHTML = ''; }
 });
 /* drawing and changing the box. Screen moves are turned into the box's own axes, which follow its turn */
 const mpPt = e => { const r = $('mp-map').getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
@@ -10664,14 +10664,14 @@ $('mapModal').addEventListener('submit', async e => {
   if (!e.target.matches('[data-mp-search]')) return;
   const q = $('mp-q').value.trim(), res = $('mp-res'); if (!q || !MP.map) return;
   const ll = q.match(/^\s*(-?\d+(?:\.\d+)?)\s*[, ]\s*(-?\d+(?:\.\d+)?)\s*$/);
-  if (ll) { MP.map.setView([+ll[1], +ll[2]], 19); if (!MP.box) setMpMode('draw'); return; }
+  if (ll) { MP.map.setView([+ll[1], +ll[2]], 19); return; }
   res.innerHTML = '<span class="pv">Searching…</span>';
   try {   // OpenStreetMap's free address search, asked only when you press Search
     const r = await fetch('https://nominatim.openstreetmap.org/search?' + new URLSearchParams({ format: 'jsonv2', limit: '5', q }));
     if (!r.ok) throw new Error(r.status === 429 ? 'The address search is busy; try again in a moment' : 'The address search didn’t answer');
     const hits = await r.json();
     res.innerHTML = hits.length ? hits.map(h => `<button type="button" data-ll="${+h.lat},${+h.lon}">${esc(h.display_name)}</button>`).join('') + '<span class="pv" style="font-size:11px">Address search © OpenStreetMap contributors</span>' : '<span class="pv">Nothing found. Try a postcode, or pan the map yourself.</span>';
-    if (hits.length === 1) { MP.map.setView([+hits[0].lat, +hits[0].lon], 19); if (!MP.box) setMpMode('draw'); }
+    if (hits.length === 1) MP.map.setView([+hits[0].lat, +hits[0].lon], 19);
   } catch (err) { res.innerHTML = `<span class="pv">${esc(err?.message || 'Search failed')}. You can also type latitude, longitude, or pan the map.</span>`; }
 });
 

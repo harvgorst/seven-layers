@@ -988,6 +988,7 @@ test('aerial photo: find the garden on the map, frame it, draw over it; the key 
   await app.page.waitForFunction(() => window.L && document.querySelector('#mp-map .leaflet-tile'), null, { timeout: 10000 });
   await app.page.fill('#mp-q', 'Bath'); await app.page.click('[data-mp-search] button'); await app.page.waitForTimeout(500);
   ok(await app.page.isDisabled('[data-mp=use]'), 'nothing to use until the plot is drawn');
+  await app.page.click('[data-mpmode=draw]');
   { const b = await app.page.locator('#mp-map').boundingBox(), cx = b.x + b.width / 2, cy = b.y + b.height / 2;
     await app.page.mouse.move(cx - 30, cy - 20); await app.page.mouse.down(); await app.page.mouse.move(cx + 30, cy + 20, { steps: 5 }); await app.page.mouse.up(); }
   ok(/\d × \d/.test(await app.page.textContent('#mp-box text')), 'the drawn box shows its size');
@@ -2393,8 +2394,12 @@ test('a new garden goes to the map next, with a way to skip; the plot is drawn, 
   await p.waitForFunction(() => window.L && document.querySelector('#mp-map .leaflet-tile'), null, { timeout: 10000 });
   ok(await p.evaluate(() => document.activeElement?.id === 'mp-q'), 'the search box has the focus');
   await p.fill('#mp-q', 'Bath'); await p.click('[data-mp-search] button'); await p.waitForTimeout(500);
-  eq(await p.getAttribute('[data-mpmode=draw]', 'aria-pressed'), 'true', 'with no plot yet, it is ready to draw');
+  eq(await p.getAttribute('[data-mpmode=pan]', 'aria-pressed'), 'true', 'it opens ready to pan the map');
   ok(await p.isDisabled('[data-mp=use]'), 'and there is nothing to use yet');
+  { const c0 = await p.evaluate(() => { const c = window.__mp.MP.map.getCenter(); return [c.lat, c.lng]; }), [x, y] = await centre('#mp-map');
+    await drag(x, y, 60, 40); const c1 = await p.evaluate(() => { const c = window.__mp.MP.map.getCenter(); return [c.lat, c.lng]; });
+    ok((c0[0] !== c1[0] || c0[1] !== c1[1]) && !(await p.$('#mp-box .edge')), 'a first drag moves the map and draws nothing'); }
+  await p.click('[data-mpmode=draw]');
   const [cx, cy] = await centre('#mp-map'), m0 = await mpp();
   await drag(cx - 60, cy - 40, 120, 80);
   const W0 = +(await p.inputValue('#mp-w')), D0 = +(await p.inputValue('#mp-d'));
