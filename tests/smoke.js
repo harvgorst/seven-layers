@@ -2628,8 +2628,10 @@ test('plant lists: a planting order along the hedge, with gaps, repeated; shown 
   ok(/Planting order, repeated along its length/.test(t), 'the schedule shows the order, got ' + t);
   eq(await p.$$eval('#guildT .seqol li', l => l.map(x => x.textContent.replace(/^\d+/, '').trim())), ['Rose ‘Olivia Rose Austin’', 'Geranium ‘Rozanne’', 'Rose ‘Olivia Rose Austin’', 'gap 2 m'], 'as a numbered list, one step a line');
   await app.go('presentation'); await p.waitForSelector('.bpage');
-  ok(await p.$$eval('.bpage h3', l => l.some(h => /Planting order · Foraging hedge/.test(h.textContent))), 'and its own page in the presentation');
-  eq(await p.$$eval('.bpage .seqol li', l => l.length), 4, 'listed there step by step');
+  const pg = await p.$$eval('.bpage', l => l.filter(x => x.querySelector('.bseq')).map(x => ({ h: x.querySelector('h3').textContent, list: [...x.querySelectorAll('.bslist tbody tr')].map(r => r.textContent.replace(/\s+/g, ' ').trim()), tot: x.querySelector('.bslist tfoot')?.textContent, steps: x.querySelectorAll('.seqol li').length })));
+  eq(pg.length, 1, 'the list and its order share one page in the presentation');
+  ok(pg[0].h === 'Foraging hedge' && pg[0].list.length === 2 && /Rose.*20$/.test(pg[0].list[0]) && /Geranium.*10$/.test(pg[0].list[1]) && /30/.test(pg[0].tot) && pg[0].steps === 4, 'how many of each, the total and the order, got ' + JSON.stringify(pg));
+  ok(!(await p.$$eval('.bpage .btable:not(.bslist) td', l => l.some(td => /Foraging hedge/.test(td.textContent)))), 'not repeated in the groups table');
   // a long order with long names: split over pages, numbered on from one page to the next, never into the footer
   await app.go('plan'); await p.click('[data-tool=bed]'); await app.clickPlan(5, 7.7); await p.click('[data-act=bedList]');
   for (let i = 0; i < 66; i++) { if (i % 9 === 8) await p.click('[data-sgapadd]'); else await p.selectOption('#seq-add', i % 2 ? 'p4' : 'p2'); }
@@ -2637,7 +2639,7 @@ test('plant lists: a planting order along the hedge, with gaps, repeated; shown 
   await app.go('presentation'); await p.waitForSelector('.bpage');
   const pages = await p.$$eval('.bpage', l => l.filter(pg => pg.querySelector('.seqol')).map(pg => { const f = pg.querySelector('.bf')?.getBoundingClientRect(), o = pg.querySelector('.seqol'), last = [...o.querySelectorAll('li')].pop().getBoundingClientRect();
     return { start: +o.getAttribute('start'), n: o.children.length, clear: !f || last.bottom <= f.top + 1, right: last.right <= pg.getBoundingClientRect().right + 1 }; }));
-  eq(pages.map(x => [x.start, x.n]), [[1, 60], [61, 10]], 'two pages, the second numbered on from 61');
+  eq(pages.map(x => [x.start, x.n]), [[1, 48], [49, 22]], 'two pages, the second numbered on from 49');
   ok(pages.every(x => x.clear && x.right), 'clear of the footer and the page edge, got ' + JSON.stringify(pages));
   // taking a plant off the list takes it out of the order
   await app.go('plan'); await p.click('[data-tool=bed]'); await app.clickPlan(5, 7.7); await p.click('[data-act=bedList]'); await p.click('[data-ldel="1"]'); await p.waitForTimeout(100);

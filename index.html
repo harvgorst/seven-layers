@@ -434,6 +434,9 @@ fieldset.pref { border: 1px solid var(--line); border-radius: 12px; padding: 14p
 .pgroup { margin: 4px 0 6px; font-size: 12px; color: var(--muted); }
 html[data-skin=xp] .pgrid button { border-radius: 0; }
 .btable { width: 100%; border-collapse: collapse; font-size: 13px; }
+.bseq { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 40px; align-items: start; }
+.bseq .bslist td { padding-top: 5px; padding-bottom: 5px; } .bseq .bslist td .sw, .bseq .bslist td svg { margin-right: 6px; vertical-align: -1px; }
+.bseq .seqol { columns: 2; } .bseq .bslist .lnum { color: var(--bk-ink); font-weight: 600; }
 .btable th { text-align: left; font-weight: 400; font-size: 11.5px; color: var(--bk-muted); border-bottom: 1px solid var(--bk-ink); padding: 0 8px 6px; }
 .btable td { border-bottom: 1px solid var(--bk-soft); padding: 6px 8px; vertical-align: top; }
 .btable .n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -13679,14 +13682,22 @@ function bookletPages(planImg, forExport) {
   if (b.pages.palette && pal.length) chunk(pal, 12).forEach((part, i, all) => pages.push({ html: `${head('Plant palette')}<h3>Plant palette${all.length > 1 ? ` <span class="pg">${i + 1} / ${all.length}</span>` : ''}</h3><p class="bsub">Numbered to match the plant schedule</p>
       <div class="bgrid">${part.map(r => { const u = photoUrl(r.p), ini = (r.p.botanical || r.p.common || '?').replace(/['"‘’“”()×]/g, '').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join(''); return `<div class="bcard"><div class="ph">${u ? `<img src="${esc(u)}" alt="">` : `<div class="ini">${esc(ini)}</div>${forExport ? '' : `<span class="add"><label style="cursor:pointer"><u>Add photo</u><input type="file" accept="image/*" data-photo-for="${r.id}" hidden></label> · <u data-findphoto="${r.id}">Find photo</u></span>`}`}${u && r.p.photoCredit ? `<div class="cr">${esc(photoCreditText(r.p.photoCredit))}</div>` : ''}<div class="num">${r.n}</div></div><div class="bn" style="--lc:${lc(r.p)}">${r.p.common ? esc(withCultivar(r.p.common, r.p)) : `<i>${esc(withCultivar(latinOf(r.p) || r.p.botanical || '', r.p))}</i>`}</div><div class="cn">${r.p.common && latinOf(r.p) ? `<i class="lat">${esc(latinOf(r.p))}</i> · ` : ''}${esc(ROLES[layerOf(r.p.role)] || '')}</div></div>`; }).join('')}</div>` }));
   if (b.pages.guilds) {
-    const gr = guildRows().filter(gd => gd.items.length), rows = gr.flatMap(gd => [...gd.items.map((r, i) => `<tr${i ? '' : ' class="gstart"'}><td>${i ? '' : `<b>${esc(gd.name)}</b>`}</td><td><span class="lr" style="background:${lc(r.p)}"></span>${esc(ROLES[layerOf(r.p.role)] || '')}</td><td>${paletteNumber(r.p.id) ? `<span class="lnum">${paletteNumber(r.p.id)}</span>` : ''}${presName(r.p)}${r.p.existing ? ' <span class="cmn">existing</span>' : ''}</td><td class="n">${r.qty}</td></tr>`), ...(seqSteps(gd.b).length ? [`<tr><td></td><td colspan="3"><span class="cmn">Planting order: ${plural(seqSteps(gd.b).length, 'step')}, set out on ${seqSteps(gd.b).length > 60 ? 'the pages' : 'the page'} after this</span></td></tr>`] : [])]);
+    /* an area with a planting order gets a page of its own: a short list with how many of each beside the order it goes in;
+       guilds and lists without an order share the table */
+    const all = guildRows().filter(gd => gd.items.length), gr = all.filter(gd => !seqSteps(gd.b).length), sq = all.filter(gd => seqSteps(gd.b).length);
+    const rows = gr.flatMap(gd => gd.items.map((r, i) => `<tr${i ? '' : ' class="gstart"'}><td>${i ? '' : `<b>${esc(gd.name)}</b>`}</td><td><span class="lr" style="background:${lc(r.p)}"></span>${esc(ROLES[layerOf(r.p.role)] || '')}</td><td>${paletteNumber(r.p.id) ? `<span class="lnum">${paletteNumber(r.p.id)}</span>` : ''}${presName(r.p)}${r.p.existing ? ' <span class="cmn">existing</span>' : ''}</td><td class="n">${r.qty}</td></tr>`));
     // a guild carried over onto the next page gets its name again there
-    const owner = gr.flatMap(gd => [...gd.items.map(() => gd.name), ...(seqSteps(gd.b).length ? [gd.name] : [])]), cont = (part, i) => part.map((r, j) => i && !j && r.startsWith('<tr>') ? r.replace('<td></td>', `<td><b>${esc(owner[i * 16])}</b> <span class="cmn">cont.</span></td>`) : r);
+    const owner = gr.flatMap(gd => gd.items.map(() => gd.name)), cont = (part, i) => part.map((r, j) => i && !j && r.startsWith('<tr>') ? r.replace('<td></td>', `<td><b>${esc(owner[i * 16])}</b> <span class="cmn">cont.</span></td>`) : r);
     chunk(rows, 16).map((part, i) => cont(part, i)).forEach((part, i, all) => pages.push({ html: `${head(groupsTitle())}<h3>${groupsTitle()}${all.length > 1 ? ` <span class="pg">${i + 1} / ${all.length}</span>` : ''}</h3><p class="bsub">${hasList() ? 'Plants grouped together, from the tallest layer down' : 'Groups of plants that support each other, from the tallest layer down'}</p>
       <table class="btable"><thead><tr><th>${hasList() ? 'Group' : 'Guild'}</th><th>Layer</th><th>Plant</th><th class="n">Qty</th></tr></thead><tbody>${part.join('')}</tbody></table>` }));
-    // each planting order on a page of its own, numbered down three columns of 20
-    for (const gd of gr) { const st = seqSteps(gd.b); if (st.length) chunk(st, 60).forEach((part, i, all) => pages.push({ html: `${head(groupsTitle())}<h3>Planting order · ${esc(gd.name)}${all.length > 1 ? ` <span class="pg">${i + 1} / ${all.length}</span>` : ''}</h3>
-      <p class="bsub">${gd.b.seqRepeat ? `The order the plants go in along the line, repeated along its length (about ${areaLength(gd.b).toFixed(1)} m)` : 'The order the plants go in along the line'}, with the numbers from the plant schedule</p>${seqList(gd.b, part, i * 60)}` })); }
+    for (const gd of sq) {
+      const st = seqSteps(gd.b), items = chunk(gd.items, 16), steps = chunk(st, 48), n = Math.max(items.length, steps.length), tot = gd.items.reduce((t, r) => t + r.qty, 0);
+      const len = areaLength(gd.b), sub = [areaKind(gd.b) === 'hedge' ? `Hedge about ${len.toFixed(1)} m long` : `About ${len.toFixed(1)} m long`, plural(tot, 'plant'), gd.b.seqRepeat ? 'the order repeated along its length' : ''].filter(Boolean).join(', ');
+      for (let i = 0; i < n; i++) pages.push({ html: `${head(groupsTitle())}<h3>${esc(gd.name)}${n > 1 ? ` <span class="pg">${i + 1} / ${n}</span>` : ''}</h3><p class="bsub">${esc(sub[0].toUpperCase() + sub.slice(1))}</p>
+        <div class="bseq"><div>${items[i] ? `<table class="btable bslist"><thead><tr><th>Plant</th><th class="n">Qty</th></tr></thead><tbody>${items[i].map(r => `<tr><td>${plantSwatch(r.p, 10)}${paletteNumber(r.p.id) ? `<span class="lnum">${paletteNumber(r.p.id)}</span>` : ''}${presName(r.p)}</td><td class="n">${r.qty}</td></tr>`).join('')}</tbody>
+          ${i === items.length - 1 ? `<tfoot><tr><td>Plants in all</td><td class="n">${tot}</td></tr></tfoot>` : ''}</table>` : ''}</div>
+        <div>${steps[i] ? `<p class="bsub" style="margin:0 0 6px">Planting order${steps.length > 1 ? (i ? ', continued' : ', continued over the page') : ''}</p>${seqList(gd.b, steps[i], i * 48)}` : ''}</div></div>` });
+    }
   }
   const itemised = b.prices === 'itemised';
   if (b.pages.schedule && (pal.length || exRows.length)) {
