@@ -75,6 +75,16 @@ test('edit species together: shared values show, mixed stay, one undo', async op
   await p.check('[data-bpick=p2]'); await p.check('[data-bpick=p4]');
   await p.fill('#bf-supplier', 'Hardy Plants'); await p.click('#batchApply'); await p.waitForTimeout(300);
   ok((await app.store('plants/p2')).supplier === 'Hardy Plants' && (await app.store('plants/p4')).supplier === 'Hardy Plants' && (await app.store('plants/p0')).supplier !== 'Hardy Plants', 'only the ticked species change');
+  // plan colour and pattern, for many species at once
+  ok(/Automatic/.test(await p.textContent('.bf:has(#bf-planColor) .note')), 'species on their automatic colours say so');
+  await p.$eval('#bf-planColor', el => { el.value = '#336699'; el.dispatchEvent(new Event('input', { bubbles: true })); });
+  await p.selectOption('#bf-planPattern', 'dots'); await p.click('#batchApply'); await p.waitForTimeout(300);
+  const [c2, c4, c0] = [await app.store('plants/p2'), await app.store('plants/p4'), await app.store('plants/p0')];
+  eq([c2.planColor, c2.planPattern, c4.planColor, c4.planPattern, c0.planColor ?? null], ['#336699', 'dots', '#336699', 'dots', null], 'both ticked species take the colour and pattern');
+  ok(await p.locator('#bf-planColor').inputValue() === '#336699' && /Own colour/.test(await p.textContent('.bf:has(#bf-planColor) .note')), 'and the panel shows their shared colour');
+  await p.click('[data-bact=autocol]'); await p.selectOption('#bf-planPattern', ''); await p.click('#batchApply'); await p.waitForTimeout(300);
+  ok(!(await app.store('plants/p2')).planColor && !(await app.store('plants/p4')).planPattern, 'Automatic puts both back to their own colours and patterns');
+  eq(app.errors, [], 'no errors');
 });
 
 test('plan drawing: outlines in a deeper shade of the plant, grid strength, cultivar codes, scale and unpriced plants', async open => {

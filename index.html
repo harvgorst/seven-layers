@@ -15264,8 +15264,10 @@ const BATCH_F = {
   supplier: { label: 'Supplier' },
   supply: { label: 'Pot size' },
   cost: { label: 'Price', num: [0, 1e6, 0.01] },
+  planColor: { label: 'Plan colour', colour: true, get: p => (p.planColor || '').toLowerCase() },
+  planPattern: { label: 'Plan pattern', get: p => p.planPattern || '', opts: () => PATTERNS, blank: 'Automatic' },
 };
-const BATCH_GROUPS = [['Layer and size', ['role', 'height', 'spread', 'potSpread']], ['Interest', ['kind', 'flowerFrom', 'flowerTo', 'flowerColor', 'foliage']], ['Supply', ['floweringGroup', 'supplier', 'supply', 'cost']]];
+const BATCH_GROUPS = [['Layer and size', ['role', 'height', 'spread', 'potSpread']], ['Interest', ['kind', 'flowerFrom', 'flowerTo', 'flowerColor', 'foliage']], ['Supply', ['floweringGroup', 'supplier', 'supply', 'cost']], ['On the plan', ['planColor', 'planPattern']]];
 const batchPicked = () => BATCH.ids.filter(id => BATCH.pick.has(id)).map(plantById).filter(Boolean);
 const batchVals = (f, ps) => ps.map(p => String(BATCH_F[f].get ? BATCH_F[f].get(p) : p[f] ?? ''));
 function batchField(f, ps) {
@@ -15276,6 +15278,10 @@ function batchField(f, ps) {
   if (d.opts) {
     const o = d.opts();
     ctl = `<select id="bf-${f}" data-bf="${f}">${v === null ? '<option value="__mixed" selected>Mixed — leave as is</option>' : ''}${d.blank ? `<option value=""${v === '' ? ' selected' : ''}>${d.blank}</option>` : ''}${v && !(v in o) ? `<option value="${esc(v)}" selected>${esc(f === 'flowerColor' ? 'Own colour' : v)}</option>` : ''}${Object.entries(o).map(([k, l]) => `<option value="${k}"${k === v ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
+  } else if (d.colour) {   /* a colour can't be blank or mixed: the swatch shows the first species' colour and the note says what it stands for */
+    const show = v || speciesStyle(ps[0] || {}).col;
+    ctl = `<span class="row" style="flex-wrap:nowrap;gap:6px"><input id="bf-${f}" data-bf="${f}" type="color" value="${esc(show)}" style="width:40px;height:26px;padding:1px">
+      <span class="note">${v === null ? 'Mixed' : v === '' ? 'Automatic' : 'Own colour'}</span>${v !== '' ? `<button class="btn sm quiet" type="button" data-bact="autocol" title="Each species goes back to its automatic colour">Automatic</button>` : ''}</span>`;
   } else ctl = `<input id="bf-${f}" data-bf="${f}" type="${d.num ? 'number' : 'text'}"${d.num ? ` min="${d.num[0]}" max="${d.num[1]}" step="${d.num[2]}"` : ''} value="${esc(v ?? '')}" placeholder="${v === null ? 'Mixed — leave as is' : ''}" data-mixed="${v === null && !touched ? 1 : ''}">`;
   return `<label class="field bf${touched ? ' on' : ''}"><span>${lab}</span>${ctl}</label>`;
 }
@@ -15384,6 +15390,7 @@ async function applyBatch() {
       if (f === 'kind') setInterest(p, v);
       else if (f === 'flowerColor') { const c = FLOWER_COLOURS.find(c => c[1].toLowerCase() === v); p.flowerColor = c ? c[1] : v || null; p.flowerColorName = c ? c[0] : null; }
       else if (BATCH_F[f].num || f === 'flowerFrom' || f === 'flowerTo') p[f] = v === '' ? null : +v;
+      else if (f === 'planColor' || f === 'planPattern') p[f] = v || null;
       else p[f] = v;
     }
     if (set.flowerFrom === '' || set.flowerTo === '') { p.flowerFrom = null; p.flowerTo = null; }
@@ -15404,6 +15411,7 @@ $('batchModal').addEventListener('input', e => {
   const t = e.target, f = t.dataset.bf; e.stopPropagation(); if (!f) return;
   if (t.value === '__mixed' || (t.value === '' && t.dataset.mixed)) delete BATCH.set[f]; else BATCH.set[f] = t.value;
   t.closest('.bf')?.classList.toggle('on', f in BATCH.set);
+  if (t.type === 'color') { const nt = t.parentElement.querySelector('.note'); if (nt) nt.textContent = 'Own colour'; }
 });
 $('batchModal').addEventListener('change', e => {
   const t = e.target; e.stopPropagation();
@@ -15416,6 +15424,7 @@ $('batchModal').addEventListener('click', e => {
   if (a === 'close') closeBatch();
   if (a === 'all' || a === 'none') { BATCH.pick = new Set(a === 'all' ? BATCH.ids : []); BATCH.msg = ''; renderBatch(); }
   if (a === 'apply') applyBatch();
+  if (a === 'autocol') { BATCH.set.planColor = ''; renderBatch(); }
   if (a === 'pfaf') batchPfaf();
 });
 $('dbEdit').addEventListener('click', () => { if (DB.sel.size) openSpeciesBatch([...DB.sel]); });
