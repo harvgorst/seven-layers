@@ -2682,7 +2682,7 @@ test('plant lists: a foraging hedge drawn as one area, its plants typed in or wo
 });
 test('plant lists: dragging a hedge’s name off the plot lists its plants and quantities beside the plan, under its name; untyped quantities counted from the planting order', async open => {
   const seed = sample(); seed['gardens/g1'].underlay = null;
-  seed['gardens/g1'].beds = [{ id: 'h1', name: 'Foraging hedge', kind: 'hedge', straight: true, pts: [[0.5, 7.4], [10.5, 7.4], [10.5, 8], [0.5, 8]], list: [{ pid: 'p2' }, { pid: 'p4', qty: 10 }, { pid: 'p1', qty: 12 }], seq: [{ pid: 'p2' }, { pid: 'p4' }, { pid: 'p2' }, { gap: 1 }, { pid: 'p2' }] }];   // roses counted from the order: three in it
+  seed['gardens/g1'].beds = [{ id: 'h1', name: 'Foraging hedge', kind: 'hedge', straight: true, pts: [[0.5, 7.4], [10.5, 7.4], [10.5, 8], [0.5, 8]], list: [{ pid: 'p2', qty: 1 }, { pid: 'p4', qty: 10, typed: true }, { pid: 'p1', qty: 12 }], seq: [{ pid: 'p2' }, { pid: 'p4' }, { pid: 'p2' }, { gap: 1 }, { pid: 'p2' }] }];   // roses counted from the order: three in it, over the 1 saved when they were added
   const app = await open(seed, { viewport: { width: 1300, height: 900 } }), p = app.page;
   await p.waitForTimeout(400);
   const lines = () => p.$$eval('#map text', ts => ts.map(t => t.textContent.trim()));
@@ -2732,7 +2732,7 @@ test('plant lists: Add plants picks from the whole database; new ones join the g
 });
 
 test('plant lists: a planting order along the hedge, with gaps, repeated; shown in the schedule and presentation', async open => {
-  const seed = sample(); seed['gardens/g1'].beds = [{ id: 'h1', name: 'Foraging hedge', kind: 'hedge', straight: true, pts: [[0.5, 7.4], [10.5, 7.4], [10.5, 8], [0.5, 8]], list: [{ pid: 'p2', qty: 20 }, { pid: 'p4', qty: 10 }] }];
+  const seed = sample(); seed['gardens/g1'].beds = [{ id: 'h1', name: 'Foraging hedge', kind: 'hedge', straight: true, pts: [[0.5, 7.4], [10.5, 7.4], [10.5, 8], [0.5, 8]], list: [{ pid: 'p2', qty: 20, typed: true }, { pid: 'p4', qty: 10, typed: true }] }];
   const app = await open(seed), p = app.page;
   await p.click('[data-tool=bed]'); await app.clickPlan(5, 7.7); await p.click('[data-act=bedList]'); await p.waitForTimeout(150);
   for (const v of ['p2', 'p2', 'p4']) { await p.selectOption('#seq-add', v); await p.waitForTimeout(80); }

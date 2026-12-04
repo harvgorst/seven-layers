@@ -10107,8 +10107,9 @@ function seqCounts(b, ok) {
 function listItems(b) {
   const L = (Array.isArray(b?.list) ? b.list : []).filter(it => plantById(it.pid)); if (!L.length) return [];
   const total = listMixTotal(b), pct = L.reduce((t, it) => t + Math.max(0, num(it.pct, 0)), 0), ord = seqCounts(b, new Set(L.map(it => it.pid)));
-  return L.map(it => { const share = Math.max(0, num(it.pct, 0)), set = it.qty != null && it.qty !== '',
-      auto = ord.size ? ord.get(it.pid) || 0 : total && pct && share ? Math.max(1, Math.round(total * share / pct)) : 0;
+  /* a number typed in wins; one saved before typed numbers were marked counts only when the order doesn't hold that plant */
+  return L.map(it => { const share = Math.max(0, num(it.pct, 0)), set = it.qty != null && it.qty !== '' && (it.typed || !ord.has(it.pid)),
+      auto = ord.size ? ord.get(it.pid) || 0 : total ? (pct && share ? Math.max(1, Math.round(total * share / pct)) : 0) : 1;
     return { pid: it.pid, p: plantById(it.pid), qty: set ? Math.max(0, Math.round(num(it.qty, 0))) : auto, auto, pct: share, set, ord: ord.has(it.pid) }; });
 }
 const listTotal = b => listItems(b).reduce((t, r) => t + r.qty, 0);
@@ -10770,7 +10771,7 @@ function closeAddPlants() { $('addModal').hidden = true; if (AP.bed) { const id 
 function addToList(b, ids) {
   const L = (b.list || []).filter(it => plantById(it.pid)), have = new Set(L.map(it => it.pid)), add = ids.filter(id => !have.has(id) && plantById(id)); if (!add.length) return 0;
   if (!(LST.cp && LST.sid === b.id)) { checkpoint(); LST.cp = true; LST.sid = b.id; } const mixed = num(b.listPer, 0) > 0;
-  for (const id of add) L.push({ pid: id, qty: mixed ? null : 1, pct: mixed ? Math.max(1, Math.round(100 / (L.length + 1))) : null });
+  for (const id of add) L.push({ pid: id, qty: null, pct: mixed ? Math.max(1, Math.round(100 / (L.length + 1))) : null });
   b.list = L; const lib = libIds(), nl = add.filter(id => !lib.has(id)); if (nl.length) S.g.palette = [...new Set([...(S.g.palette || [...lib]), ...nl])];
   saveGarden(); return add.length;
 }
@@ -15305,7 +15306,7 @@ $('listModal').addEventListener('change', e => {
   if (t.id === 'lst-per') { if (n > 0) b.listPer = clamp(n, 0.1, 50); else delete b.listPer; }
   else if (t.id === 'lst-rows') { const r = clamp(Math.round(num(v, 1)), 1, 6); if (r > 1) b.listRows = r; else delete b.listRows; }
   else if (t.dataset.lpct != null) { const it = L[+t.dataset.lpct]; if (it) it.pct = n == null ? null : clamp(n, 0, 100); b.list = L; }
-  else if (t.dataset.lqty != null) { const it = L[+t.dataset.lqty]; if (it) it.qty = n == null ? null : clamp(Math.round(n), 0, 100000); b.list = L; }
+  else if (t.dataset.lqty != null) { const it = L[+t.dataset.lqty]; if (it) { it.qty = n == null ? null : clamp(Math.round(n), 0, 100000); if (n == null) delete it.typed; else it.typed = true; } b.list = L; }
   else if (t.id === 'seq-add') { if (!t.value) return; b.seq = [...seqSteps(b), { pid: t.value }]; }
   else if (t.dataset.sgap != null) { const st = seqSteps(b), x = st[+t.dataset.sgap]; if (x) x.gap = clamp(n ?? 1, 0.1, 100); b.seq = st; }
   else if (t.id === 'seq-rep') { if (t.checked) b.seqRepeat = true; else delete b.seqRepeat; }
