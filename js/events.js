@@ -237,6 +237,7 @@ app.addEventListener('click', async e => {
   const b = e.target.closest('[data-act]'); if (!b) return;
   const act = b.dataset.act;
   if (act === 'delete') removeSel();
+  if (act === 'deselect') { S.bedSel = null; select(null); renderAll(); return; }
   if (act === 'clearPhoto' && S.editPlant) { S.editPlant.photoId = null; S.editPlant.photoCredit = null; renderLibrary(); }
   if (act === 'findPhotoEdit' && S.editPlant) openPhotoPicker([S.editPlant.id]);
   if (act === 'deselect') select(null);
@@ -394,6 +395,19 @@ function afterLayerChange() {
   renderLayers(); renderInspector(); renderMap();
 }
 function closeLayerMenu() { $('layerMenu').hidden = true; $('layerBtn').setAttribute('aria-expanded', 'false'); }
+function closeViewMenu() { $('viewMenu').hidden = true; $('viewBtn').setAttribute('aria-expanded', 'false'); }
+$('viewBtn').addEventListener('click', e => { e.stopPropagation(); const open = $('viewMenu').hidden; $('viewMenu').hidden = !open; $('viewBtn').setAttribute('aria-expanded', String(open)); });
+document.addEventListener('pointerdown', e => { if (!$('viewMenu').hidden && !e.target.closest('#viewMenu, #viewBtn')) closeViewMenu(); });
+/* the View button says what is switched on, so a changed view is never a mystery */
+function paintViewBtn() {
+  const on = [['vPlanted', 'As planted'], ['oudolfBtn', 'Drift'], ['sunBtn', 'Sun']].filter(([id]) => $(id).getAttribute('aria-pressed') === 'true').map(([, l]) => l);
+  if (+$('seasonSel').value) on.push(MONTH_NAMES[+$('seasonSel').value - 1]);
+  $('viewBtn').textContent = (on.length ? 'View: ' + on.join(', ') : 'View') + ' ▾'; $('viewBtn').classList.toggle('on', !!on.length);
+}
+new MutationObserver(paintViewBtn).observe($('viewMenu'), { attributes: true, subtree: true, attributeFilter: ['aria-pressed'] });
+$('seasonSel').addEventListener('change', paintViewBtn);
+function toggleKeys(open = $('keysPop').hidden) { $('keysPop').hidden = !open; $('keysBtn').setAttribute('aria-expanded', String(open)); }
+$('keysBtn').addEventListener('click', () => toggleKeys()); $('keysClose').addEventListener('click', () => toggleKeys(false));
 function closeUlMenu() { $('ulMenu').hidden = true; $('ulMenuBtn').setAttribute('aria-expanded', 'false'); }
 $('ulMenuBtn').addEventListener('click', e => { e.stopPropagation(); const open = $('ulMenu').hidden; $('ulMenu').hidden = !open; $('ulMenuBtn').setAttribute('aria-expanded', String(open)); });
 document.addEventListener('pointerdown', e => { const w = e.target.closest('.menuwrap'); if (!$('ulMenu').hidden && !(w && w.contains($('ulMenu')))) closeUlMenu(); if (!$('layerMenu').hidden && !(w && w.contains($('layerMenu')))) closeLayerMenu(); }, true);
@@ -505,7 +519,9 @@ document.addEventListener('keydown', e => {
   if (e.key === 'Enter' && S.tool === 'bed') { e.preventDefault(); finishBed(); return; }
   if (e.key === 'Escape' && S.tool === 'bed' && S.bedDraw?.pts.length) { S.bedDraw = { pts: [] }; renderInspector(); renderMap(); return; }
   if (e.key === 'Escape' && S.tool === 'bed' && S.bedSel) { S.bedSel = null; renderInspector(); renderMap(); return; }
+  if (e.key === 'Escape' && !$('keysPop').hidden) { toggleKeys(false); return; }
   if (e.key === 'Escape') { setTool('select'); select(null); return; }
+  if (e.key === '?') { toggleKeys(); return; }
   if (e.key.toLowerCase() === 'o' && getPage() === 'plan') { setOudolf(!oudolfOn()); return; }
   const t = TOOLS.find(x => x.key.toLowerCase().split(' or ').includes(e.key.toLowerCase())); if (t) setTool(t.id);
 });

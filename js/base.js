@@ -27,16 +27,17 @@ const TOOLS = [
   { id: 'bed', label: 'Area', key: 'A or B', icon: 'bed' },
   { id: 'tree', label: 'Existing', key: 'E', icon: 'tree' },
 ];
+/* one short sentence per tool; the full list of keys and mouse moves is under ? */
 const HINTS = {
-  select: 'Click to select. Drag empty space to move the page. Shift-drag draws a selection box. Drag a plant label to move it; click it and press Delete to hide it. Ctrl+D duplicates, Ctrl+C and Ctrl+V copy and paste, arrow keys nudge. Scroll to pan; + / − to zoom.',
-  row: 'Row: click where the row starts, then where it ends. Plants are spaced evenly along the line. Hold Shift to keep it level, upright or at 45°.',
-  measure: 'Measure: click two points on the plan to read the distance between them.',
-  tree: 'Existing plants: choose what it is below, or type a new name. Then press at the trunk or centre and drag out to the edge of its spread. A click alone uses the species’ own spread.',
-  bed: 'Area: draw an outline point by point, or choose Rectangle or Circle in the bar and drag one out. For an outline, click round the edge, then click the first point again to close it. Click an area to choose what it is (planting bed, existing woodland, building, path or water), name it, move it or reshape it. Planting goes only in beds and woodland, never on buildings, paths or water. Areas can only be changed with this tool.',
-  block: 'Click each corner of the building, wall or fence. Click the first corner again to close a building. Enter finishes an open fence; Esc cancels.',
-  plant: 'Pick a species in the library, then click the plan to place a single plant or a group.',
-  crop: 'Crop the plot: drag a box round the part of the plan you want to keep. Everything outside it is trimmed off; Ctrl+Z puts it back. Esc cancels.',
-  scale: 'Set the scale: click two points on the plan a known distance apart, such as the ends of a dimensioned fence.',
+  select: 'Click to select, or double-click to pick whatever is under the pointer. Drag empty space to move around. Press ? for keys and shortcuts.',
+  row: 'Click where the row starts, then where it ends: the plants are spaced evenly. Shift keeps it level, upright or at 45°.',
+  measure: 'Click two points to measure the distance between them.',
+  tree: 'Choose the plant below, then drag from its trunk out to the edge of its spread. A click alone uses its usual spread.',
+  bed: 'Click round the edge and then on the first point again, or choose Rectangle or Circle and drag. Click an area to change it.',
+  block: 'Click each corner; click the first again to close a building. Enter finishes a fence, Esc cancels.',
+  plant: 'Pick a species in the plant library, then click or drag on the plan to place it.',
+  crop: 'Drag a box round the part of the plan to keep. Esc cancels; Ctrl+Z puts it back.',
+  scale: 'Click two points a known distance apart, such as the ends of a measured fence.',
 };
 
 const PREF_DEFAULTS = { labelSize: 1, showLabels: true, labelMode: 'code', labelQty: true, labelCultivar: true, showGrid: true, gridStep: 'auto', gridStrength: 'normal', showRulers: true, showScale: true, snap: 0.1, currency: '£', roleColors: {}, theme: 'drafting', themeV: 1, pgridSpace: 0.3, oudolf: false, esriKey: '', labelPlace: 'edge', labelZoom: 'screen' };

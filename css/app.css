@@ -84,6 +84,22 @@ input[type=number] { font-variant-numeric: tabular-nums; }
 .props:has(.insp.wrap:not([hidden])) { height: auto; min-height: 48px; padding-top: 6px; padding-bottom: 6px; }
 .insp.wrap { flex-wrap: wrap; row-gap: 6px; height: auto; overflow: visible; }
 .insp.wrap .acts { position: static; box-shadow: none; }
+.keysbtn { margin-left: auto; flex: none; width: 28px; padding: 0; font-weight: 600; }
+.keyspop { position: fixed; right: 18px; top: 150px; z-index: 40; width: min(440px, calc(100vw - 36px)); max-height: calc(100vh - 170px); overflow: auto; box-shadow: 0 12px 32px rgba(0, 0, 0, .18); }
+.keys { display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; margin: 0; font-size: 13px; }
+.keys dt { font-weight: 600; white-space: nowrap; } .keys dd { margin: 0; color: var(--muted); }
+/* the selection's own panel, above the plant library */
+.side > .card.selcard { flex: none; max-height: 62%; overflow: auto; }
+.selcard .card-h h2 { font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.insp.inside { flex-direction: column; align-items: stretch; flex-wrap: nowrap; gap: 10px; height: auto; overflow: visible; white-space: normal; padding-top: 4px; }
+.insp.inside > .pk { display: none; }   /* its name is the panel's title */
+.insp.inside .pf { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.insp.inside .pf > span:first-child { color: var(--muted); margin-right: auto; }
+.insp.inside .pf select, .insp.inside .pf input[type=text] { max-width: 62%; }
+.insp.inside > .pv, .insp.inside .pv { white-space: normal; overflow: visible; text-overflow: clip; }
+.insp.inside .acts { position: static; box-shadow: none; margin-left: 0; padding: 8px 0 0; border-top: 1px solid var(--line); background: none; flex-wrap: wrap; }
+.insp.inside .confirm-inline { flex-wrap: wrap; white-space: normal; }
+.insp.inside .seg, .insp.inside .row { flex-wrap: wrap; }
 
 /* work area */
 .work { display: grid; grid-template-columns: minmax(0, 1fr) 14px var(--side-w, 360px); gap: 0; min-height: 0; }
@@ -268,6 +284,8 @@ fieldset.pref { border: 1px solid var(--line); border-radius: 12px; padding: 14p
 .mi:disabled { opacity: .45; cursor: default; }
 .mi.danger { color: var(--crit); }
 .mi.ulop input { width: 110px; accent-color: var(--accent); }
+.mi.tog::after { content: ""; width: 16px; text-align: center; color: var(--accent); font-weight: 600; } .mi.tog[aria-pressed=true]::after { content: "✓"; }
+.mi.ulop select { max-width: none; } .mi.ulop:has(select) span { white-space: nowrap; }
 .lrow { display: grid; grid-template-columns: auto 14px 1fr auto; align-items: center; gap: 9px; padding: 6px 10px; border-radius: 7px; cursor: pointer; font-size: 14px; }
 .lrow:hover { background: var(--paper); }
 .lrow .n { color: var(--muted); font-size: 12.5px; font-variant-numeric: tabular-nums; }
@@ -606,10 +624,13 @@ html[data-skin=drafting] .dbt tbody .sw.round { display: none !important; }
 html[data-skin=drafting] .dbt .cnm { font-weight: 500; }
 html[data-skin=drafting] .dbt i { font-family: "Source Serif 4", Georgia, serif; color: var(--ink); }
 html[data-skin=drafting] .dbt .nil { color: var(--muted); }
-html[data-skin=drafting] .dbt thead th { position: sticky; top: var(--dbbar, 0px); z-index: 1; background: var(--panel); border-bottom-color: var(--ink); }
+/* the table scrolls sideways on its own only when the window is too narrow for it; then its header can't follow the page, so it sits at the top */
+.dbscroll { overflow-x: auto; }
+@media (min-width: 1201px) { .dbscroll { overflow-x: visible; } html[data-skin=drafting] .dbt thead th { top: var(--dbbar, 0px); } }
+html[data-skin=drafting] .dbt thead th { position: sticky; top: 0; z-index: 1; background: var(--panel); border-bottom-color: var(--ink); }
 html[data-skin=drafting] .dbt tbody tr:hover td { background: color-mix(in srgb, var(--ink) 3%, transparent); }
 html[data-skin=drafting] .dbt tbody tr:has(input[data-dbsel]:checked) td { background: var(--accent-soft); }
-html[data-skin=drafting] .dbt .btn[data-edit] { opacity: 0; }
+html[data-skin=drafting] .dbt .btn[data-edit] { opacity: 0.6; }   /* always there to find; full strength on the row you point at */
 html[data-skin=drafting] .dbt tr:hover .btn[data-edit], html[data-skin=drafting] .dbt tr:focus-within .btn[data-edit], html[data-skin=drafting] .dbt tr:has(input[data-dbsel]:checked) .btn[data-edit] { opacity: 1; }
 @media (hover: none) { html[data-skin=drafting] .dbt .btn[data-edit] { opacity: 1; } }
 html[data-skin=drafting] #dbLayer, html[data-skin=drafting] #dbKind { border-color: transparent; background-color: transparent; }

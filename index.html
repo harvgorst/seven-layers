@@ -66,16 +66,40 @@
         <div id="lblActs" hidden style="border-top:1px solid var(--line);margin-top:6px;padding:6px 6px 2px"><div class="lbl" style="margin-bottom:4px">Labels</div><div class="row" id="lblActBtns" style="gap:4px;flex-wrap:wrap"></div></div>
       </div>
     </div>
-    <button class="btn sm" id="vPlanted" type="button" aria-pressed="false" title="Show trees and shrubs at their supplied pot size instead of their mature spread">As planted</button>
-    <button class="btn sm" id="oudolfBtn" type="button" aria-pressed="false" title="Oudolf drawing for the selected bed, or every bed: draws the perennials as areas that share their borders (O)">Oudolf</button>
-    <button class="btn sm" id="sunBtn" type="button" aria-pressed="false" title="Sun study: shadows through the day and year">Sun</button>
-    <select id="seasonSel" aria-label="Colour the plan by month" title="Colour the plan by what is in flower or of interest in a month"></select>
+    <div class="menuwrap">
+      <button class="btn sm" id="viewBtn" type="button" aria-expanded="false" aria-controls="viewMenu" title="How the plan is drawn: pot size or full size, drift drawing, sun and shade, a month's colour">View ▾</button>
+      <div class="menu" id="viewMenu" hidden role="group" aria-label="View">
+      <button class="mi tog" id="vPlanted" type="button" aria-pressed="false" title="Show trees and shrubs at their supplied pot size instead of their mature spread">As planted</button>
+      <button class="mi tog" id="oudolfBtn" type="button" aria-pressed="false" title="Oudolf drawing for the selected bed, or every bed: draws the perennials as areas that share their borders (O)">Drift drawing (Oudolf)</button>
+      <button class="mi tog" id="sunBtn" type="button" aria-pressed="false" title="Sun study: shadows through the day and year">Sun and shade</button>
+        <label class="mi ulop"><span>Colour by month</span><select id="seasonSel" aria-label="Colour the plan by month" title="Colour the plan by what is in flower or of interest in a month"></select></label>
+      </div>
+    </div>
     <div class="spacer"></div>
     <button class="btn sm" id="undoBtn" type="button" title="Undo (Ctrl+Z)" disabled>Undo</button><button class="btn sm" id="redoBtn" type="button" title="Redo (Ctrl+Shift+Z or Ctrl+Y)" disabled>Redo</button>
     <div class="zoom"><div class="seg" role="group" aria-label="Zoom"><button type="button" id="zOut" aria-label="Zoom out" title="Zoom out (−)">−</button><button type="button" id="zFit" title="Fit whole garden (0)">Fit</button><button type="button" id="zIn" aria-label="Zoom in" title="Zoom in (+)">+</button></div><span id="zoomLbl">100%</span></div>
   </nav>
 
-  <div class="props" aria-live="polite"><div class="insp" id="inspector" hidden></div><span class="hint" id="hint"></span></div>
+  <div class="props" aria-live="polite"><div class="insp" id="inspector" hidden></div><span class="hint" id="hint"></span><button class="btn sm quiet keysbtn" id="keysBtn" type="button" aria-expanded="false" aria-controls="keysPop" title="Keys and mouse shortcuts (?)">?</button></div>
+  <div class="keyspop card" id="keysPop" hidden role="dialog" aria-labelledby="keysH">
+    <div class="card-h"><h2 id="keysH">Keys and mouse</h2><button class="btn sm" type="button" id="keysClose">Close</button></div>
+    <dl class="keys">
+      <dt>V or Space</dt><dd>Select</dd><dt>P</dt><dd>Plant</dd><dt>R</dt><dd>Row</dd><dt>A or B</dt><dd>Area</dd><dt>E</dt><dd>Existing plant</dd><dt>M</dt><dd>Measure</dd>
+      <dt>Double-click</dt><dd>Pick whatever is under the pointer, in the right tool</dd>
+      <dt>Shift-drag</dt><dd>Select everything in a box</dd>
+      <dt>Drag empty space, or scroll</dt><dd>Move around the plan</dd>
+      <dt>+ / − / 0</dt><dd>Zoom in, out, or fit the garden</dd>
+      <dt>Alt-drag</dt><dd>Rub out painted planting</dd>
+      <dt>Shift-click</dt><dd>Place one plant off the grid</dd>
+      <dt>Arrow keys</dt><dd>Nudge the selection (Shift: further)</dd>
+      <dt>Delete</dt><dd>Remove the selection, or hide a selected label</dd>
+      <dt>Ctrl+D</dt><dd>Duplicate</dd><dt>Ctrl+C, Ctrl+V</dt><dd>Copy and paste</dd>
+      <dt>Ctrl+Z, Ctrl+Y</dt><dd>Undo and redo</dd>
+      <dt>Drag a label</dt><dd>Move it; drag a hedge or guild name off the plot to list its plants beside it</dd>
+      <dt>O</dt><dd>Drift drawing for the selected bed, or every bed</dd>
+      <dt>Enter, Esc</dt><dd>Finish or cancel the outline you're drawing</dd>
+    </dl>
+  </div>
 
   <section class="calview" id="calView" hidden aria-label="Interest calendar"></section>
 
@@ -88,16 +112,22 @@
 
   <section class="calview" id="dbView" hidden aria-labelledby="dbH">
     <div class="calhead"><div><span class="lbl">Plant database</span><h2 id="dbH">Plants</h2></div>
-      <nav class="tabs subtabs" aria-label="Plant database views"><button type="button" id="dbTabMine" aria-pressed="true">My plants</button><button type="button" id="dbTabAvail" aria-pressed="false">Supplier availability</button></nav></div>
+      <nav class="tabs subtabs" aria-label="Plant database views"><button type="button" id="dbTabMine" aria-pressed="true">All species</button><button type="button" id="dbTabAvail" aria-pressed="false">Supplier availability</button></nav></div>
     <div id="dbMine" style="display:flex;flex-direction:column;gap:14px">
       <div class="row"><input type="text" id="dbSearch" placeholder="Search common or botanical name, supplier…" aria-label="Search the plant database" style="flex:1;min-width:200px;max-width:420px">
         <select id="dbLayer" aria-label="Filter by layer"></select>
-        <span class="spacer"></span><span class="note" id="dbCount"></span><button class="btn sm quiet" type="button" id="dbUndo" title="Undo the last change (Ctrl+Z)" disabled>Undo</button><button class="btn sm quiet" type="button" id="dbRedo" title="Redo (Ctrl+Shift+Z or Ctrl+Y)" disabled>Redo</button><button class="btn sm quiet" type="button" id="dbCopy">Copy all for spreadsheet</button><button class="btn sm quiet" type="button" id="dbListBtn">Add a list</button><button class="btn sm quiet" type="button" id="dbPfafBtn" title="Search the whole Plants For A Future list and add from it">Search PFAF…</button><button class="btn sm primary" type="button" id="dbAdd">Add species</button></div>
+        <span class="spacer"></span><span class="note" id="dbCount"></span><button class="btn sm quiet" type="button" id="dbUndo" title="Undo the last change (Ctrl+Z)" disabled>Undo</button><button class="btn sm quiet" type="button" id="dbRedo" title="Redo (Ctrl+Shift+Z or Ctrl+Y)" disabled>Redo</button><button class="btn sm quiet" type="button" id="dbCopy">Copy all for spreadsheet</button><div class="menuwrap"><button class="btn sm primary" type="button" id="dbAddMenuBtn" aria-expanded="false" aria-controls="dbAddMenu">Add plants ▾</button>
+          <div class="menu" id="dbAddMenu" hidden role="group" aria-label="Add plants" style="left:auto;right:0">
+            <button class="mi" type="button" id="dbAdd">One new species…</button>
+            <button class="mi" type="button" id="dbListBtn">Paste a list of names…</button>
+            <button class="mi" type="button" id="dbPfafBtn" title="Search the whole Plants For A Future list and add from it">Browse Plants For A Future…</button>
+            <button class="mi" type="button" id="dbImportBtn">Import a nursery’s availability list…</button>
+          </div></div></div>
       <div class="dblist" id="dbList" hidden><label class="note" for="dbListText">Paste botanical names, one per line. Each new species is filled in from <a href="https://pfaf.org" target="_blank" rel="noopener">Plants For A Future</a> (CC BY 4.0) where it’s listed, a cultivar from its parent species; names already in your database are skipped. Check each one, and choose its colour.</label>
         <textarea id="dbListText" rows="8" placeholder="Malus domestica 'Sunset'&#10;Ribes nigrum&#10;Symphytum officinale"></textarea>
         <div class="row"><button class="btn sm primary" type="button" id="dbListGo">Add these</button><button class="btn sm" type="button" id="dbListCancel">Close</button><span class="note" id="dbListMsg" aria-live="polite"></span></div></div>
-      <div style="overflow-x:auto"><table class="sched wide dbt" id="dbTable"></table></div>
-      <div class="avbar" id="dbBar" hidden><b id="dbSelN">0 selected</b><span class="note" id="dbBarMsg"></span><span class="spacer"></span><button class="btn sm" type="button" id="dbEdit" title="Change the layer, size, interest or supply of the ticked species at once">Edit together…</button><button class="btn sm" type="button" id="dbToGarden">Add to this garden</button><button class="btn sm" type="button" id="dbSelClear">Clear selection</button><button class="btn sm danger" type="button" id="dbForce" hidden>Remove from gardens too</button><button class="btn sm danger" type="button" id="dbSelRemove">Remove selected</button></div>
+      <div class="dbscroll"><table class="sched wide dbt" id="dbTable"></table></div>
+      <div class="avbar" id="dbBar" hidden><b id="dbSelN">0 selected</b><span class="note" id="dbBarMsg"></span><span class="spacer"></span><button class="btn sm" type="button" id="dbEdit" title="Change the layer, size, interest or supply of the ticked species at once">Edit several…</button><button class="btn sm" type="button" id="dbToGarden">Add to this garden</button><button class="btn sm" type="button" id="dbSelClear">Clear selection</button><button class="btn sm danger" type="button" id="dbForce" hidden>Remove from gardens too</button><button class="btn sm danger" type="button" id="dbSelRemove">Remove selected</button></div>
     </div>
     <div id="dbAvail" hidden style="display:flex;flex-direction:column;gap:14px">
       <p class="note" style="margin:0;max-width:75ch">Supplier availability lists are kept separately from your plants. Tick the lines you want and add them to My plants. The price, supplier, pot size and code come across with them. Set height, spread and flowering yourself with Edit in My plants.</p>
@@ -140,8 +170,9 @@
 
     <div class="splitter" id="splitter" role="separator" aria-orientation="vertical" aria-label="Drag to resize the plan and plant library" title="Drag to resize · double-click to reset" tabindex="0"></div>
     <div class="side">
+    <section class="card selcard" id="selCard" hidden aria-labelledby="selH"><div class="card-h"><h2 id="selH">Selected</h2><button class="btn sm" type="button" data-act="deselect" title="Clear the selection (Esc)">Done</button></div><div id="selPane"></div></section>
     <section class="card" aria-labelledby="libH">
-      <div class="card-h"><h2 id="libH">Plant library</h2><a href="#database" class="note" style="margin-right:auto;margin-left:8px">Open database</a><button class="btn sm" id="libBatchBtn" type="button" title="Change the layer, size, interest or supply of several species at once">Edit several…</button><button class="btn sm" id="addPlantBtn" type="button">Add plants</button></div>
+      <div class="card-h"><h2 id="libH">Plants in this garden</h2><a href="#database" class="note" style="margin-right:auto;margin-left:8px" title="Every species you have made, for all your gardens">Plant database</a><button class="btn sm" id="libBatchBtn" type="button" title="Change the layer, size, interest or supply of several species at once">Edit several…</button><button class="btn sm" id="addPlantBtn" type="button">Add plants</button></div>
       <div id="libPane" style="display:flex;flex-direction:column;gap:8px">
         <input type="text" id="libSearch" placeholder="Search name or layer" aria-label="Search plant library">
         <div class="libchips" id="libChips" role="group" aria-label="Show layers"></div>

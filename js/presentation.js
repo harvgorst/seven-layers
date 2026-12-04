@@ -360,7 +360,7 @@ function bookletPages(planImg, forExport) {
     const supply = pal.reduce((t, r) => t + num(r.p.cost) * r.qty, 0), count = pal.reduce((t, r) => t + r.qty, 0), rough = !itemised;
     /* rough: plant supply is a rounded range, the designer's own lines stay exact, and the totals become ranges */
     const sR = rough ? roughRange(supply, b.band) : [supply, supply];
-    const lines = [...(b.includeSupply ? [{ label: `Plant supply (${count} plants)${rough ? ', estimated' : ''}${unpricedNote(pal)}`, range: sR, supply: true }] : []), ...b.lines.filter(l => l.label || num(l.amount)).map(l => ({ label: l.label, range: [num(l.amount), num(l.amount)] }))];
+    const lines = [...(b.includeSupply ? [{ label: `Plant supply (${count} plants)${rough ? ', estimated' : ''}${unpricedNote(pal)}`, range: sR, supply: true }] : []), ...b.lines.filter(l => num(l.amount)).map(l => ({ label: l.label, range: [num(l.amount), num(l.amount)] }))];
     const add = (a, c) => [a[0] + c[0], a[1] + c[1]], sub = lines.reduce((t, l) => add(t, l.range), [0, 0]), rate = num(b.vat) > 0 ? num(b.vat) / 100 : 0, vat = sub.map(v => v * rate);
     const amt = r => rough && !(r[0] === r[1] && r[0] % 1) ? moneyRange(r) : money(r[0]), wide = rough && sub[0] !== sub[1];
     const phaseRows = rough && b.includeSupply && phased() ? [...PHT].sort((x, y) => x[0] - y[0]).map(([k, r]) => `<tr class="phs sub"><td>${esc(phaseTitle(k))} <span class="cmn">(${r.qty} plants)</span></td><td class="n">${amt(roughRange(r.cost, b.band))}</td></tr>`).join('') : '';

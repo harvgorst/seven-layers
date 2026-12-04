@@ -414,6 +414,12 @@ function renderAvBar() {
 }
 $('dbTabMine').addEventListener('click', () => { DB.view = 'mine'; showDbView(); });
 $('dbTabAvail').addEventListener('click', () => { DB.view = 'avail'; showDbView(); });
+/* one Add plants menu for every way in: a species, a pasted list, the Plants For A Future list, a nursery's list */
+function closeDbAddMenu() { $('dbAddMenu').hidden = true; $('dbAddMenuBtn').setAttribute('aria-expanded', 'false'); }
+$('dbAddMenuBtn').addEventListener('click', e => { e.stopPropagation(); const open = $('dbAddMenu').hidden; $('dbAddMenu').hidden = !open; $('dbAddMenuBtn').setAttribute('aria-expanded', String(open)); });
+$('dbAddMenu').addEventListener('click', e => { if (e.target.closest('.mi')) closeDbAddMenu(); });
+document.addEventListener('pointerdown', e => { if (!$('dbAddMenu').hidden && !e.target.closest('#dbAddMenu, #dbAddMenuBtn')) closeDbAddMenu(); });
+$('dbImportBtn').addEventListener('click', () => $('dbTabAvail').click());
 function showDbView() {
   const av = DB.view === 'avail';
   $('dbMine').hidden = av; $('dbAvail').hidden = !av;
@@ -561,7 +567,7 @@ function batchField(f, ps) {
 }
 function renderBatch() {
   const ps = batchPicked(), n = ps.length, all = BATCH.ids.map(plantById).filter(Boolean);
-  $('batchBody').innerHTML = `<h2 id="batchH">Edit species together</h2>
+  $('batchBody').innerHTML = `<h2 id="batchH">Edit several species</h2>
     <p class="note" style="margin:0">Changes go to the species themselves, so every plan using them follows. A value all the ticked species share is shown; a <b>Mixed</b> field is left as it is unless you change it. Only the fields you change are applied.</p>
     <div class="bt-h"><b>${n} of ${all.length} species ticked</b>${all.length > 1 ? '<button class="btn sm" type="button" data-bact="all">All</button><button class="btn sm" type="button" data-bact="none">None</button>' : ''}</div>
     <div class="bt-list" role="group" aria-label="Species to change">${all.map(p => `<label class="checks"><input type="checkbox" data-bpick="${p.id}"${BATCH.pick.has(p.id) ? ' checked' : ''}> <span>${plantSwatch(p, 12)}${esc(withCultivar(p.common || '', p) || p.botanical || 'Unnamed')}${p.botanical ? ` <i>${esc(p.botanical)}</i>` : ''}</span></label>`).join('')}</div>

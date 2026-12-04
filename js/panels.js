@@ -24,7 +24,7 @@ function renderTools() {
     const v = [...sp.values()], n = k => v.filter(k).length;
     h = `${MONTH_NAMES[S.season - 1]}: ${n(w => w === 'flower')} of ${v.length} species in flower, ${n(w => w && w !== 'flower' && w !== 'evergreen')} with a harvest, berries, autumn colour, stems or foliage, ${n(w => w === 'evergreen')} evergreen. The rest are drawn faint.`;
   }
-  else if (S.tool === 'select' && S.g && !S.g.underlay) h = 'Start by importing your site plan from the Site plan menu, then set its scale. ' + HINTS.select;
+  else if (S.tool === 'select' && S.g && !S.g.underlay) h = 'Start with Site plan ▾ to bring in your survey, or draw straight onto the plot. ' + HINTS.select;
   else if (S.tool === 'select' && S.g?.underlay && !S.g.underlay.calibrated) h = 'Your plan isn’t scaled yet. Use Set scale and click two points a known distance apart.';
   $('hint').textContent = h; $('hint').title = h;
   const u = S.g?.underlay;
@@ -87,7 +87,7 @@ function drawLibrary() {
   const list = S.plants.filter(p => (!S.g || lib.has(p.id)) && (!q || [p.common, p.botanical, p.cultivar, ROLES[p.role]].join(' ').toLowerCase().includes(q)) && (!LIBF.layers.size || LIBF.layers.has(layerOf(p.role))) && (!used || used.has(p.id)))
     .sort((a, b) => (LAYER_ORDER.indexOf(layerOf(a.role)) - LAYER_ORDER.indexOf(layerOf(b.role))) || (a.common || '').localeCompare(b.common || ''));
   renderLibChips();
-  if (!S.plants.length) { $('lib').innerHTML = `<li class="empty" style="display:block;cursor:default">${S.loaded ? 'Your library is empty. Use Add species to start it. Every species you add here is reused across all your gardens.' : 'Loading your plant library…'}</li>`; return; }
+  if (!S.plants.length) { $('lib').innerHTML = `<li class="empty" style="display:block;cursor:default">${S.loaded ? 'Your plant database is empty. Use <b>Add plants</b> to make your first species, or to pick from Plants For A Future. Every species you add is kept for all your gardens.' : 'Loading your plant library…'}</li>`; return; }
   if (!list.length) { $('lib').innerHTML = `<li class="empty" style="display:block;cursor:default">${q ? `No species match “${esc(S.filter)}”` : 'No species'}${LIBF.layers.size || LIBF.used ? ' with these filters. Click All to see everything.' : '.'}</li>`; return; }
   /* grouped under each layer, so a long library is easy to scan */
   const groups = new Set(list.map(p => layerOf(p.role))).size > 1, onPlan = usedHere(); S.libUsed = usedKey();
@@ -121,7 +121,19 @@ function speciesBar(p) {
     ${k === 'structure' ? `<label class="pf"><span>Spread</span><input class="n" type="number" min="0.05" max="40" step="0.1" data-sp="spread" value="${num(p.spread, 0.5)}" aria-label="Spread in metres"><span class="pv">m</span></label>
     <label class="pf"><span>Height</span><input class="n" type="number" min="0" max="60" step="0.1" data-sp="height" value="${num(p.height)}" aria-label="Height in metres"><span class="pv">m</span></label>` : ''}`;
 }
-function renderInspector() {
+/* whatever is selected is edited in a panel of its own above the plant library, where every field has room;
+   in a narrow window, where the library sits below the plan, it stays under the toolbar and wraps onto more lines */
+let INSP_SIDE = false;
+const sideRoom = () => matchMedia('(min-width: 1201px)').matches;
+function renderInspector() { INSP_SIDE = false; renderInspectorBody(); placeInspector(); }
+function placeInspector() {
+  const el = $('inspector'), sel = INSP_SIDE && !el.hidden, side = sel && sideRoom(), home = side ? $('selPane') : document.querySelector('.props');
+  if (el.parentElement !== home) home.prepend(el);
+  $('selCard').hidden = !side; el.classList.toggle('inside', side);
+  if (side) { $('hint').hidden = false; $('selH').textContent = S.multi.length ? 'Selected' : 'Selected: ' + (el.querySelector('.pk')?.textContent.trim() || ''); }
+}
+matchMedia('(min-width: 1201px)').addEventListener?.('change', () => renderInspector());
+function renderInspectorBody() {
   paintOudolfBtn();
   const el = $('inspector'), hint = $('hint'); el.classList.remove('wrap');
   if (S.confirm === 'underlay') {
@@ -142,7 +154,7 @@ function renderInspector() {
   if (S.tool === 'bed') {
     const n = S.bedDraw?.pts.length || 0, sb = beds().find(b => b.id === S.bedSel);
     if (n || sb) {
-      hint.hidden = true; el.hidden = false;
+      hint.hidden = true; el.hidden = false; INSP_SIDE = !n;
       el.innerHTML = n ? `<span class="pk">New area</span><span class="pv">${plural(n, 'corner')}. Click the first corner again, or press Enter, to close the bed. Esc starts again.</span>
         <span class="acts"><button class="btn sm primary" type="button" data-act="bedDone"${n < 3 ? ' disabled' : ''}>Close area</button></span>`
         : `<span class="pk">${esc((sb.name || '').trim() || areaDefault(sb))}</span>
@@ -177,7 +189,7 @@ function renderInspector() {
     return;
   }
   const blkSel = S.blockSel && S.g ? (S.g.blocks || []).find(b => b.id === S.blockSel) : null;
-  if (blkSel) {
+  if (blkSel) { INSP_SIDE = true;
     hint.hidden = true; el.hidden = false;
     el.innerHTML = `<span class="pk">${blkSel.closed ? 'Building' : 'Fence or wall'}</span>
       <label class="pf"><span>Height</span><input id="blk-eh" class="n" type="number" min="0.1" max="100" step="0.1" data-blk="h" value="${blkSel.h}"><span class="pv">m</span></label>
@@ -224,7 +236,7 @@ function renderInspector() {
       <span class="acts"><button class="btn sm" type="button" data-act="measClear">Clear</button></span>`;
     return;
   }
-  if (S.multi.length) {
+  if (S.multi.length) { INSP_SIDE = true;
     const items = selectedItems();
     const rp = anyOudolf() && items.length > 1 && items.every(m => m.kind === 'planting' && m.it.plantId === items[0].it.plantId && oudolfRegions().inc.has(m.id)) ? plantById(items[0].it.plantId) : null;
     if (rp) {
@@ -251,6 +263,7 @@ function renderInspector() {
   hint.hidden = !!it; el.hidden = !it;
   renderLblActs(true);
   if (!it) { el.innerHTML = ''; return; }
+  INSP_SIDE = true;
   const acts = (extra = '') => `<span class="acts">${extra}${S.sel.kind === 'planting' || S.sel.kind === 'area' ? labelActs(it) : ''}<button class="btn sm" type="button" data-act="duplicate" title="Duplicate (Ctrl+D)">Duplicate</button><button class="btn sm danger" type="button" data-act="delete">Remove</button></span>`;
   if (S.sel.kind === 'planting') {
     const p = plantById(it.plantId);
@@ -454,7 +467,7 @@ function renderOverlay() {
       <label class="field"><span>Client</span><input id="ng-client" type="text"></label>
       <label class="field"><span>Existing plan</span><input id="ng-file" type="file" accept=".svg,.pdf,image/svg+xml,application/pdf,image/png,image/jpeg,image/webp"></label>
       <div class="field"><span>Size (m)</span><div class="pair"><input id="ng-w" aria-label="Width in metres" type="number" min="1" max="500" step="0.01" value="10" required><input id="ng-d" aria-label="Depth in metres" type="number" min="1" max="500" step="0.01" value="8" required></div></div>
-      <label class="checks"><input type="checkbox" id="ng-map" checked> Find it on the aerial map next, and draw the plot there</label>
+      <label class="checks"><input type="checkbox" id="ng-map"${S.prefs.esriKey ? ' checked' : ''}> Find it on the aerial map next, and draw the plot there</label>
       <p class="note" style="margin:0">Attach your site plan as an SVG, PDF or image. You’ll set its scale next by clicking two points a known distance apart. Without a plan, find the garden on the map or give the plot’s width and depth.</p>
       <div class="row"><button class="btn primary" type="submit">Create garden</button>${S.g ? '<button class="btn" type="button" id="ngCancel">Cancel</button>' : ''}</div></form>`;
     setTimeout(() => $('ng-name')?.focus(), 0);

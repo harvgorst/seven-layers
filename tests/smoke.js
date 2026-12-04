@@ -2,6 +2,9 @@
 //            node tests/smoke.js backup     (only tests whose name contains "backup")
 const { sample, test, ok, eq, run } = require('./harness');
 
+/* the plan's view switches live in the View menu: open it if it isn't */
+async function openView(p) { if (await p.isHidden('#viewMenu')) await p.click('#viewBtn'); }
+
 test('loads the garden with no errors', async open => {
   const app = await open(sample());
   eq(await app.page.inputValue('#gardenSel'), 'g1', 'garden shown');
@@ -372,19 +375,19 @@ test('season view colours the plan by month', async open => {
   const seed = sample(); Object.assign(seed['plants/p0'], { foliage: 'evergreen' });
   const app = await open(seed);
   const fill = id => app.page.evaluate(id => { const c = document.querySelector(`#map [data-id="${id}"] circle`); return [c.style.fill, c.getAttribute('fill-opacity')]; }, id);
-  await app.page.selectOption('#seasonSel', '4');           // April: tulips and the apple are in flower
+  await openView(app.page); await app.page.selectOption('#seasonSel', '4');           // April: tulips and the apple are in flower
   eq(await fill('d'), ['rgb(232, 134, 47)', '0.85'], 'tulips in their flower colour');
   eq(await fill('a'), ['rgb(94, 138, 78)', '0.38'], 'evergreen lavender in green');
   eq((await fill('b'))[1], '0.04', 'salvia, not yet in flower, is faint');
   ok(/^April: 2 of 7 species in flower/.test(await app.page.textContent('#hint')), 'summary line, got: ' + await app.page.textContent('#hint'));
-  await app.page.selectOption('#seasonSel', '0');
+  await openView(app.page); await app.page.selectOption('#seasonSel', '0');
   const back = await fill('a'); ok(['0.65', '1'].includes(back[1]) && back[0] !== 'rgb(94, 138, 78)', 'back to its own species colour and pattern, got ' + JSON.stringify(back));
 });
 
 test('sun study: sun position for a place, date and time', async open => {
   const seed = sample(); Object.assign(seed['gardens/g1'], { north: 0, lat: 51.5072, lon: -0.1276 });
   const app = await open(seed);
-  await app.page.click('#sunBtn');
+  await openView(app.page); await app.page.click('#sunBtn');
   const set = async (doy, mins) => { await app.page.evaluate(([d, m]) => { const a = document.getElementById('sunDoy'), b = document.getElementById('sunMin'); a.value = d; a.dispatchEvent(new Event('input', { bubbles: true })); b.value = m; b.dispatchEvent(new Event('input', { bubbles: true })); }, [doy, mins]); await app.page.waitForTimeout(60); return app.page.textContent('#sunRead'); };
   const june = await set(172, 13 * 60);                     // 21 June, 13:00 British Summer Time: solar noon in London
   ok(/sun 6[12]° high in the south\b/.test(june), 'midsummer noon sun about 62° in the south, got: ' + june);
@@ -400,7 +403,7 @@ test('sun study: plants and buildings cast shadows the right way', async open =>
   const seed = sample(); Object.assign(seed['gardens/g1'], { north: 0, lat: 51.5072, lon: -0.1276, plantings: [{ id: 't', plantId: 'p0', x: 6, y: 5, qty: 1 }] });
   seed['plants/p0'].height = 2;
   const app = await open(seed);
-  await app.page.click('#sunBtn');
+  await openView(app.page); await app.page.click('#sunBtn');
   await app.page.evaluate(() => { const a = document.getElementById('sunDoy'), b = document.getElementById('sunMin'); a.value = 172; a.dispatchEvent(new Event('input', { bubbles: true })); b.value = 13 * 60; b.dispatchEvent(new Event('input', { bubbles: true })); });
   await app.page.waitForTimeout(100);
   const tip = await app.page.evaluate(() => { const c = document.querySelectorAll('#shadows circle'); return [c.length, +c[1].getAttribute('cx'), +c[1].getAttribute('cy')]; });
@@ -559,9 +562,9 @@ test('one plan, three layers: structure placed freely, planting on the grid, bul
   const sid = pl.find(q => q.plantId === 'p1').id;
   const r = await app.page.evaluate(id => +document.querySelector(`#map [data-kind=planting][data-id="${id}"] circle`).getAttribute('r'), sid);
   eq(r, 0.15, 'circle radius is half the spacing');
-  await app.page.click('#vPlanted');
+  await openView(app.page); await app.page.click('#vPlanted');
   eq(await app.page.evaluate(id => +document.querySelector(`#map [data-kind=planting][data-id="${id}"] circle`).getAttribute('r'), sid), 0.15, 'perennials keep their size in As planted');
-  await app.page.click('#vPlanted');
+  await openView(app.page); await app.page.click('#vPlanted');
   const fills = await app.page.evaluate(() => [...new Set([...document.querySelectorAll('#map [data-kind=planting] circle')].map(c => c.style.fill))]);
   ok(fills.length >= 4, 'each species its own fill, got ' + fills.length);
   const order = await app.page.evaluate(ids => { const all = [...document.querySelectorAll('#map [data-kind=planting]')].map(g => g.dataset.id); return ids.map(id => all.indexOf(id)); }, [rose.id, sid, bulbs[0].id]);
@@ -947,7 +950,7 @@ test('existing perennials behave like new ones, but are not bought', async open 
   const look = await app.page.evaluate(id => { const c = document.querySelector(`#map [data-kind=planting][data-id="${id}"] circle`); return [c.getAttribute('r'), c.getAttribute('stroke-dasharray'), c.style.fill]; }, pl[0].id);
   eq(look[0], '0.15', 'drawn at its spacing'); eq(look[1], null, 'not dashed'); ok(/url\(#pat-ex2\)|rgb/.test(look[2]), 'in its species colour, got ' + look[2]);
   // Oudolf mode: an area, but not counted as plants to buy
-  await app.page.click('#oudolfBtn'); await app.page.waitForTimeout(300);
+  await openView(app.page); await app.page.click('#oudolfBtn'); await app.page.waitForTimeout(300);
   eq(await app.page.evaluate(() => document.querySelectorAll('#map [data-kind=region]').length), 1, 'drawn as an area');
   await app.go('schedule');
   const sched = await app.page.textContent('#sched');
@@ -967,7 +970,7 @@ test('Oudolf mode from the toolbar: flicking back and forth moves nothing', asyn
   eq(await app.page.getAttribute('#oudolfBtn', 'aria-pressed'), 'false', 'off to start');
   eq(await regions(), 0, 'circles');
   // with a plant being placed
-  await app.page.click('#oudolfBtn');
+  await openView(app.page); await app.page.click('#oudolfBtn');
   eq(await app.page.getAttribute('#oudolfBtn', 'aria-pressed'), 'true', 'on');
   eq(await regions(), 2, 'areas');
   ok(await app.page.isVisible('#pt-dens'), 'plants per m² offered for the plant being placed');
@@ -977,9 +980,9 @@ test('Oudolf mode from the toolbar: flicking back and forth moves nothing', asyn
   // with an area selected
   await app.page.keyboard.press('o'); await app.page.keyboard.press('v'); await app.clickPlan(2, row(12));
   ok(/m² ·/.test(await app.page.textContent('#inspector')), 'area selected');
-  await app.page.click('#oudolfBtn');
+  await openView(app.page); await app.page.click('#oudolfBtn');
   ok(/selected/.test(await app.page.textContent('#inspector')), 'still selected, now as plants');
-  await app.page.click('#oudolfBtn');
+  await openView(app.page); await app.page.click('#oudolfBtn');
   await app.page.waitForTimeout(900);
   eq(JSON.stringify((await app.store('gardens/g1')).plantings), before, 'no plant moved, added or lost');
   // with no beds drawn, the setting is the garden's own, and is remembered with it
@@ -1177,7 +1180,7 @@ test('each garden has its own plant library; the database stays whole; existing 
   const dbIds = await app.page.$$eval('#dbTable [data-dbsel]', l => l.map(x => x.dataset.dbsel));
   ok(dbIds.length && !dbIds.includes('ex1'), 'the database leaves out Elm Road’s existing birch, got ' + dbIds);
   ok(!(await app.page.$('#dbKind')), 'and has no new or existing filter');
-  await app.page.click('#dbAdd'); await app.page.waitForTimeout(200);
+  await app.page.click('#dbAddMenuBtn'); await app.page.click('#dbAdd'); await app.page.waitForTimeout(200);
   ok(!(await app.page.$('#sp-existing')), 'a species made in the database can’t be marked as already on site');
   eq(app.errors, [], 'no errors');
 });
@@ -1399,7 +1402,7 @@ test('existing woodland: a bed set as woodland is drawn with its plain outline, 
   await app.page.click('[data-act=bedOff]').catch(() => {});
   if (process.env.SHOT) await app.page.locator('#map').screenshot({ path: process.env.SHOT });
   // shade: summer noon, the copse shades the ground to its north (up the plan); in winter out of leaf it is lighter
-  await app.page.click('#sunBtn');
+  await openView(app.page); await app.page.click('#sunBtn');
   const set = async (doy, mins) => { await app.page.evaluate(([d, m]) => { const a = document.getElementById('sunDoy'), c = document.getElementById('sunMin'); a.value = d; a.dispatchEvent(new Event('input', { bubbles: true })); c.value = m; c.dispatchEvent(new Event('input', { bubbles: true })); }, [doy, mins]); await app.page.waitForTimeout(80); };
   await set(172, 13 * 60);
   const summer = await app.page.$eval('#map .softshade', g => +g.getAttribute('opacity'));
@@ -1451,7 +1454,7 @@ test('areas: the Area tool makes beds, buildings, paths and water; plants can go
   ok(pl.some(q => q.x > 5.4 && q.x < 6.6), 'some on the path');
   if (process.env.SHOT) await app.page.locator('#map').screenshot({ path: process.env.SHOT });
   // the house casts shade
-  await app.page.click('#sunBtn');
+  await openView(app.page); await app.page.click('#sunBtn');
   await app.page.evaluate(() => { const a = document.getElementById('sunDoy'), c = document.getElementById('sunMin'); a.value = 172; a.dispatchEvent(new Event('input', { bubbles: true })); c.value = 17 * 60; c.dispatchEvent(new Event('input', { bubbles: true })); });
   await app.page.waitForTimeout(150);
   ok(await app.page.$eval('#shadows', g => g.children.length) > 0, 'the house casts a shadow');
@@ -1548,11 +1551,11 @@ test('beds and guilds: each bed has its own drawing, guilds are named after thei
   eq(await app.page.inputValue('#area-draw'), 'circles', 'second bed: tight circles');
   eq(await app.page.getAttribute('#oudolfBtn', 'aria-pressed'), 'false', 'button shows this bed is off');
   const spots = JSON.stringify(g.plantings.map(q => [q.x, q.y]).sort());
-  await app.page.click('#oudolfBtn'); await app.page.waitForTimeout(900);
+  await openView(app.page); await app.page.click('#oudolfBtn'); await app.page.waitForTimeout(900);
   g = await app.store('gardens/g1');
   eq(g.beds.map(b => b.oudolf), [true, true, undefined], 'only the selected bed switched');
   eq(JSON.stringify(g.plantings.map(q => [q.x, q.y]).sort()), spots, 'nothing moved');
-  await app.page.click('#oudolfBtn'); await app.page.waitForTimeout(300);
+  await openView(app.page); await app.page.click('#oudolfBtn'); await app.page.waitForTimeout(300);
   // the guild: named after its tallest plant, listed by layer
   await app.clickPlan(10.5, 4.3);
   eq(await app.page.inputValue('#bed-type'), 'guild', 'a guild');
@@ -1618,7 +1621,7 @@ test('busy booklet: two guilds round the same tree are numbered, long names wrap
 
 test('Plants For A Future: look up a species as you type, fill only what you have not set, harvest months for crops, add a whole list', async open => {
   const app = await open(sample());
-  await app.go('database'); await app.page.click('#dbAdd');
+  await app.go('database'); await app.page.click('#dbAddMenuBtn'); await app.page.click('#dbAdd');
   await app.page.fill('#sp-h', '2.5');   // set by hand first: the lookup must leave it alone
   await app.page.fill('#sp-bot', 'Ribes nig');
   ok(await app.page.isVisible('#pfafSug'), 'matches offered');
@@ -1640,13 +1643,13 @@ test('Plants For A Future: look up a species as you type, fill only what you hav
   ok(saved && saved.pfaf === true && saved.crop === true && saved.flowerFrom === 7 && saved.flowerTo === 8 && saved.height === 2.5, 'saved as a crop with its harvest, got ' + JSON.stringify(saved));
   ok(!('_touched' in saved) && !('_pfafGot' in saved), 'nothing temporary saved');
   // a cultivar keeps its name and takes its species' details
-  await app.page.click('#dbAdd'); await app.page.fill('#sp-bot', "Malus domestica 'Sunset'");
+  await app.page.click('#dbAddMenuBtn'); await app.page.click('#dbAdd'); await app.page.fill('#sp-bot', "Malus domestica 'Sunset'");
   await app.page.click('#pfafSug [data-pfaf="0"]');
   eq(await app.page.inputValue('#sp-bot'), "Malus domestica 'Sunset'", 'cultivar name kept');
   eq([await app.page.inputValue('#sp-common'), await app.page.inputValue('#sp-role')], ['Apple', 'understory'], 'apple details');
   await app.page.click('[data-act=cancelPlant]');
   // add a list
-  await app.page.click('#dbListBtn');
+  await app.page.click('#dbAddMenuBtn'); await app.page.click('#dbListBtn');
   await app.page.fill('#dbListText', "Corylus avellana\nSanguisorba 'Red Thunder'\nRibes nigrum\n");
   await app.page.click('#dbListGo'); await app.page.waitForTimeout(400);
   const msg = await app.page.textContent('#dbListMsg');
@@ -2147,7 +2150,7 @@ test('Search PFAF: the whole Plants For A Future list, by common name, filtered 
   const g = await app.store('gardens/g1'), last = g.plantings[g.plantings.length - 1];
   ok(g.plantings.length === n0 + 1 && /Allium ursinum/.test((await app.store('plants/' + last.plantId)).botanical), 'and a click places it');
   // the species form: Search all of PFAF carries the typed name
-  await app.go('database'); await p.click('#dbAdd'); await p.fill('#sp-bot', 'Sambucus');
+  await app.go('database'); await p.click('#dbAddMenuBtn'); await p.click('#dbAdd'); await p.fill('#sp-bot', 'Sambucus');
   await p.click('#pfafSug [data-pfafall]'); await p.waitForSelector('#pfafModal:not([hidden])');
   eq(await p.inputValue('#pf-q'), 'Sambucus', 'what was typed is searched');
   await p.fill('#pf-q', 'elder'); await p.waitForTimeout(100);
@@ -2257,7 +2260,7 @@ test('database undo: a visible button, plans put back with their species, restor
   ok(!(await app.store('plants/p1')) && !(await app.store('gardens/g2')).plantings.some(x => x.id === 'y1'), 'redo takes them away again');
   await p.click('#dbUndo'); await p.waitForTimeout(1500);
   // Add a list matches botanical name and cultivar together, and whole words
-  await p.click('#dbListBtn');
+  await p.click('#dbAddMenuBtn'); await p.click('#dbListBtn');
   await p.fill('#dbListText', "Salvia nemorosa 'Caradonna'\nSalvia nemorosa 'Caradonna Pink'\nBetula pendula\n");
   await p.click('#dbListGo'); await p.waitForTimeout(500);
   const all = await p.evaluate(() => [...window.__mock.store.entries()].filter(([k]) => k.startsWith('plants/')).map(([, v]) => v));
@@ -2462,7 +2465,8 @@ test('existing plants tool: drag out a tree’s spread, name a new one, a trunk 
 test('a new garden goes to the map next, with a way to skip; the plot is drawn, moved, resized and turned on the map, and plants stay on the ground', async open => {
   const app = await open(sample()), p = app.page;
   await p.click('#detailsBtn'); await p.click('#newGardenBtn');
-  ok(await p.isChecked('#ng-map'), 'finding it on the map is ticked by default');
+  ok(!(await p.isChecked('#ng-map')), 'without an Esri key, finding it on the map is left unticked, so a first garden never starts at a key form');
+  await p.check('#ng-map');
   await p.fill('#ng-name', 'Orchard'); await p.click('#newGardenForm button[type=submit]'); await p.waitForTimeout(400);
   ok(await p.isVisible('#mapModal'), 'the map opens');
   eq(await p.textContent('#mapH'), 'Where is the garden?', 'it asks where the garden is');
