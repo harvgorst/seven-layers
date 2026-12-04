@@ -2524,6 +2524,19 @@ test('Area tool: drag out a rectangle or a circle, even over another area; a cli
 });
 function areaKindOf(g, id) { const b = (g.beds || []).find(x => x.id === id); return b?.kind || b?.type || (b?.building ? 'building' : ''); }
 
+test('the species form keeps Save and Cancel at the top while it scrolls', async open => {
+  const app = await open(sample()), p = app.page; await p.setViewportSize({ width: 1300, height: 800 });
+  await p.click('#lib [data-dup=p1]'); await p.waitForTimeout(200);
+  const top = () => p.evaluate(() => { const b = document.querySelector('.sphead [data-act=savePlant]').getBoundingClientRect(), x = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2); return !!x?.closest('.sphead [data-act=savePlant]'); });
+  ok(await top(), 'Save shows at the top');
+  await p.evaluate(() => { let el = document.querySelector('.sphead').parentElement; while (el && !(el.scrollHeight > el.clientHeight + 5 && /auto|scroll/.test(getComputedStyle(el).overflowY))) el = el.parentElement; el.scrollTop = el.scrollHeight; });
+  await p.waitForTimeout(150);
+  ok(await top(), 'and is still there, not hidden, at the bottom of the form');
+  await p.click('.sphead [data-act=cancelPlant]'); await p.waitForTimeout(150);
+  ok(!(await p.$('.sphead')), 'Cancel at the top closes it');
+  eq(app.errors, [], 'no errors');
+});
+
 test('Duplicate in the plant library: a copy of a species opens as a new one, saved into this garden, the original untouched', async open => {
   const app = await open(sample()), p = app.page;
   const n0 = (await app.store('gardens/g1')).palette.length, orig = await app.store('plants/p1');

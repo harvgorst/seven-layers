@@ -117,6 +117,9 @@ body.resizing, body.resizing * { cursor: col-resize !important; user-select: non
 .card > * { flex-shrink: 0; }
 .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 10px; min-width: 0; min-height: 0; overflow: auto; }
 .card-h { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+/* the species form keeps Save and Cancel in view while it scrolls */
+.sphead { position: sticky; top: var(--sphead-top, 0px); z-index: 2; background: var(--panel); padding: 6px 0; margin-top: -6px; border-bottom: 1px solid var(--line); }
+#plantErr:empty { display: none; }
 /* the library's header (Add plants) and the database's toolbar (Add species) stay in view while their lists scroll */
 .side > .card > .card-h { position: sticky; top: -14px; z-index: 3; margin: -14px -14px 0; padding: 14px 14px 6px; background: inherit; border-radius: 12px 12px 0 0; }
 #dbMine > .row:first-child { position: sticky; top: -20px; z-index: 3; margin: -8px -20px -8px; padding: 8px 20px; background: var(--panel); }
@@ -12228,7 +12231,9 @@ function renderPlantEditor(el) {
     const mo = v => `<option value="">None</option>` + MONTHS.map((m, i) => `<option value="${i + 1}"${+v === i + 1 ? ' selected' : ''}>${m}</option>`).join('');
   const cb = (map, arr, f) => Object.entries(map).map(([k, l]) => `<label><input type="checkbox" id="sp-${f}-${k}" data-arr="${f}" value="${k}"${(arr || []).includes(k) ? ' checked' : ''}> ${l}</label>`).join('');
   const used = gardensUsing(p.id).length > 0;
-  el.innerHTML = `<div class="card-h"><h2 style="font-size:17px">${p._new ? 'New species' : 'Edit species'}</h2>${p.example ? '<span class="ex">Example</span>' : ''}</div>
+  el.innerHTML = `<div class="card-h sphead"><h2 style="font-size:17px">${p._new ? 'New species' : 'Edit species'}${p.example ? ' <span class="ex">Example</span>' : ''}</h2>
+      <span class="row" style="gap:6px"><button class="btn sm" type="button" data-act="cancelPlant">Cancel</button><button class="btn sm primary" type="button" data-act="savePlant">Save</button></span></div>
+    <p class="note" id="plantErr" style="margin:0;color:var(--crit)"></p>
     <h3 class="fgrp">Identity</h3>
     <label class="field"><span>Botanical</span><input id="sp-bot" type="text" data-p="botanical" value="${esc(p.botanical)}" autocomplete="off" placeholder="Start typing to look it up"></label>
     <div class="field" id="pfafRow" hidden><span></span><div class="pfafsug" id="pfafSug" role="listbox" aria-label="Matches from Plants For A Future"></div></div>
@@ -12270,7 +12275,9 @@ function renderPlantEditor(el) {
     <p class="note" style="margin:0">${p.existing ? 'Measure the plant’s current height and spread in metres. Existing trees and shrubs are drawn dashed at that size; existing perennials, ground cover and bulbs are painted on the grid like new ones. Existing plants are left out of the plant cost.' : 'Heights and spreads are in metres. Mature spread sets the plant’s size on the plan and the starting spacing for a row.'}</p>
     <div class="row"><button class="btn primary" type="button" data-act="savePlant">Save species</button><button class="btn" type="button" data-act="cancelPlant">Cancel</button>${!p._new && S.g && getPage() !== 'database' && libIds().has(p.id) ? `<button class="btn" type="button" data-act="unLibrary"${usedHere().has(p.id) ? ' disabled title="It’s on the plan: take it off the plan first"' : ''}>Remove from this garden</button>` : ''}${!p._new ? `<span class="spacer"></span><button class="btn danger" type="button" data-act="askDeletePlant">Delete</button>` : ''}</div>
     ${S.confirm === 'plant' ? `<div class="confirm">${used ? (u => `${esc(p.common)} is on the plan in ${u.map(g => '“' + esc(g.name) + '”').join(', ')}. Take it off ${u.length === 1 ? 'that plan' : 'those plans'} first, or tick it in the Plant database and use Remove from gardens too.`)(gardensUsing(p.id)) : `Delete ${esc(p.common)} from the plant database? It goes from every garden’s library. You can undo this.`}<div class="row">${used ? '' : '<button class="btn danger sm" type="button" data-act="deletePlant">Delete species</button>'}<button class="btn sm" type="button" data-act="cancelConfirm">Keep it</button></div></div>` : ''}
-    <p class="note" id="plantErr" style="margin:0;color:var(--crit)"></p>`;
+`;
+  { const card = el.closest('.card'), lh = card?.querySelector(':scope > .card-h:not(.sphead)'), pt = card ? parseFloat(getComputedStyle(card).paddingTop) || 0 : 0;   // pinned just under the library's own pinned header, or at the top of the window
+    el.style.setProperty('--sphead-top', (lh && getComputedStyle(lh).position === 'sticky' ? lh.offsetHeight - pt : -pt) + 'px'); }
   paintMonthSlider();
   const mo2 = $('sp-more'); if (mo2) mo2.addEventListener('toggle', () => { S.moreOpen = mo2.open; });
 }
