@@ -141,6 +141,9 @@ html[data-skin=xp] .libchips button { border-radius: 0; }
 .lib .nm b .ex { flex: none; }   /* a badge never gets clipped: the name gives way */
 .lib .nm i { color: var(--muted); font-size: 12.5px; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lib .lacts { display: inline-flex; gap: 4px; }
+@keyframes nudge { 0%, 100% { transform: none; } 30% { transform: scale(1.012); box-shadow: 0 0 0 3px var(--accent); } }
+.modal .card.nudge { animation: nudge 0.42s ease; }
+@media (prefers-reduced-motion: reduce) { .modal .card.nudge { animation: none; box-shadow: 0 0 0 3px var(--accent); } }
 .seq { display: inline; line-height: 1.9; font-size: 0.95em; }
 .seq .seqp { white-space: nowrap; } .seq .seqp .sw, .seq .seqp svg { margin-right: 4px; vertical-align: -1px; } .seq .lnum { margin-right: 3px; }
 .seq .seqa { color: var(--muted); margin: 0 6px; }
@@ -10318,7 +10321,7 @@ async function pfafAdd(r, place) {
   setStatus(`${nm} ${changes.length ? 'added to My plants' : 'is in My plants'}${gch ? ` and ${S.g.name}’s plant library` : ''}`);
 }
 $('pfafModal').addEventListener('click', e => {
-  if (e.target.id === 'pfafModal') return closePfaf();
+  if (e.target.id === 'pfafModal') return nudgeModal(e.target);
   const b = e.target.closest('button'); if (!b) return;
   if (b.dataset.pf === 'close') return closePfaf();
   if (b.dataset.pf === 'more') { PF.n += 50; renderPfafRes(); return; }
@@ -10656,7 +10659,7 @@ function useMapPosition() {
   S.aerHidden = false; saveGarden(); closeMapPicker(); resetView(); renderAll();
 }
 $('mapModal').addEventListener('click', e => {
-  if (e.target.id === 'mapModal') { closeMapPicker(); return; }
+  if (e.target.id === 'mapModal') { nudgeModal(e.target); return; }
   const b = e.target.closest('[data-mp]'); if (b) { if (b.dataset.mp === 'close') closeMapPicker(); if (b.dataset.mp === 'use') useMapPosition(); return; }
   const md = e.target.closest('[data-mpmode]'); if (md) { setMpMode(md.dataset.mpmode); return; }
   const r = e.target.closest('[data-ll]'); if (r && MP.map) { const [la, lo] = r.dataset.ll.split(',').map(Number); MP.map.setView([la, lo], 19); $('mp-res').innerHTML = ''; }
@@ -10725,8 +10728,11 @@ $('mapModal').addEventListener('submit', async e => {
 /* Add plants: tick species from your plant database to bring into this garden's library, or make a new one.
    Plants recorded as existing on another site are never offered: they belong to that garden. */
 const AP = { q: '', sel: new Set() };
-function openAddPlants() { AP.q = ''; AP.sel = new Set(); $('addModal').hidden = false; renderAddPlants(); setTimeout(() => $('ap-q')?.focus(), 0); }
+function openAddPlants() {   /* ticks made earlier in this garden come back if the window was closed before adding them */
+  if (AP.gid !== S.g?.id) { AP.sel = new Set(); AP.gid = S.g?.id; } AP.q = ''; $('addModal').hidden = false; renderAddPlants(); setTimeout(() => $('ap-q')?.focus(), 0); }
 function closeAddPlants() { $('addModal').hidden = true; }
+/* windows where work is under way don't close on a stray click outside them: they pulse instead, and close with their own buttons or Esc */
+function nudgeModal(m) { const c = m.querySelector('.card'); if (!c) return; c.classList.remove('nudge'); void c.offsetWidth; c.classList.add('nudge'); setTimeout(() => c.classList.remove('nudge'), 450); }
 const apFacts = p => { const f = [p.supply, num(p.cost) > 0 ? money(num(p.cost)) : '', p.floweringGroup ? 'Flowering group ' + p.floweringGroup : ''].filter(Boolean); return f.length ? `<span class="apf">${esc(f.join(', '))}</span>` : ''; };   // pot size, price and flowering group
 function renderAddPlants() {
   const lib = libIds(), q = AP.q.trim().toLowerCase();
@@ -10742,12 +10748,12 @@ function renderAddPlants() {
       <span class="row" style="gap:6px"><button class="btn sm" type="button" data-apx="close">Cancel</button><button class="btn sm primary" type="button" data-apx="add"${AP.sel.size ? '' : ' disabled'}>Add ${AP.sel.size ? plural(AP.sel.size, 'plant') : 'plants'}</button></span></div>`;
 }
 $('addModal').addEventListener('click', e => {
-  if (e.target.id === 'addModal') { closeAddPlants(); return; }
+  if (e.target.id === 'addModal') { nudgeModal(e.target); return; }
   const b = e.target.closest('[data-apx]'); if (!b) return;
   if (b.dataset.apx === 'close') closeAddPlants();
   if (b.dataset.apx === 'pfaf') { closeAddPlants(); openPfaf(AP.q); }
   if (b.dataset.apx === 'new') { closeAddPlants(); openPlantEditor(null); if (S.editPlant) { S.editPlant._toGarden = true; } }
-  if (b.dataset.apx === 'add') { const n = addToLibrary([...AP.sel]); closeAddPlants(); renderLibrary(); setStatus(n ? `Added ${plural(n, 'plant')} to this garden` : 'Saved'); }
+  if (b.dataset.apx === 'add') { const n = addToLibrary([...AP.sel]); AP.sel = new Set(); closeAddPlants(); renderLibrary(); setStatus(n ? `Added ${plural(n, 'plant')} to this garden` : 'Saved'); }
 });
 $('addModal').addEventListener('change', e => { const id = e.target.dataset?.ap; if (!id) return; if (e.target.checked) AP.sel.add(id); else AP.sel.delete(id); const a = $('addBody').querySelector('[data-apx=add]'); a.disabled = !AP.sel.size; a.textContent = `Add ${AP.sel.size ? plural(AP.sel.size, 'plant') : 'plants'}`; });
 $('addModal').addEventListener('input', e => { if (e.target.id !== 'ap-q') return; AP.q = e.target.value; const pos = e.target.selectionStart; renderAddPlants(); const i = $('ap-q'); i.focus(); i.setSelectionRange(pos, pos); });
@@ -14357,7 +14363,7 @@ function closeDetails() { $('detailsModal').hidden = true; $('detailsBtn').focus
 $('detailsBtn').addEventListener('click', openDetails);
 $('detailsDone').addEventListener('click', closeDetails);
 $('aerPick2').addEventListener('click', () => { closeDetails(); openMapPicker(); });
-$('detailsModal').addEventListener('click', e => { if (e.target.id === 'detailsModal') closeDetails(); });
+$('detailsModal').addEventListener('click', e => { if (e.target.id === 'detailsModal') nudgeModal(e.target); });
 function layerCounts() {
   const c = {}; if (!S.g) return c;
   const add = (p, q) => { if (!p) return; const k = p.existing ? 'existing' : layerOf(p.role); c[k] = (c[k] || 0) + q; };
@@ -14905,7 +14911,7 @@ $('importBody').addEventListener('click', async e => {
     } catch (err) { b.disabled = false; b.textContent = 'Save'; I.err = err?.code === 'quota_exceeded' ? 'Storage is full. Delete an old availability list first.' : 'Couldn’t save: ' + (err?.message || 'try again'); renderImport(); }
   }
 });
-$('importModal').addEventListener('click', e => { if (e.target.id === 'importModal') closeImport(); });
+$('importModal').addEventListener('click', e => { if (e.target.id === 'importModal') nudgeModal(e.target); });
 async function renderAvailability() {
   const L = $('avList');
   L.innerHTML = AV.lists.length ? AV.lists.slice().sort((a, b) => b.importedAt - a.importedAt).map(l => `<option value="${l.id}"${l.id === AV.listId ? ' selected' : ''}>${esc(l.supplier)} · ${esc(l.name)} (${(l.count || 0).toLocaleString('en-GB')})</option>`).join('') : '<option value="">No lists imported yet</option>';
@@ -15213,7 +15219,7 @@ $('batchModal').addEventListener('change', e => {
   if (t.dataset.bpick) { if (t.checked) BATCH.pick.add(t.dataset.bpick); else BATCH.pick.delete(t.dataset.bpick); BATCH.msg = ''; renderBatch(); $('batchBody').querySelector(`[data-bpick="${t.dataset.bpick}"]`)?.focus(); }
 });
 $('batchModal').addEventListener('click', e => {
-  if (e.target.id === 'batchModal') return closeBatch();
+  if (e.target.id === 'batchModal') return nudgeModal(e.target);
   const b = e.target.closest('[data-bact]'); if (!b) return; e.stopPropagation();
   const a = b.dataset.bact;
   if (a === 'close') closeBatch();

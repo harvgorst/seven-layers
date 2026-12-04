@@ -1072,6 +1072,32 @@ test('plant library filters: by layer, in this garden, grouped, remembered', asy
   eq(await names(), ['p3'], 'the filter is remembered');
 });
 
+test('a stray click outside Add plants keeps the window and its ticks; reopening keeps them too', async open => {
+  const app = await open(sample());
+  await app.page.click('#detailsBtn'); await app.page.click('#newGardenBtn');
+  await app.page.fill('#ng-name', 'Back border'); await app.page.uncheck('#ng-map'); await app.page.click('#newGardenForm button[type=submit]'); await app.page.waitForTimeout(400);
+  await app.page.click('#addPlantBtn');
+  await app.page.check('#addModal [data-ap=p1]'); await app.page.check('#addModal [data-ap=p4]');
+  await app.page.mouse.click(5, 5); await app.page.waitForTimeout(200);
+  ok(!(await app.page.$eval('#addModal', m => m.hidden)), 'a click outside does not close it');
+  eq(await app.page.$$eval('#addModal [data-ap]:checked', l => l.map(x => x.dataset.ap)), ['p1', 'p4'], 'ticks still there');
+  await app.page.keyboard.press('Escape'); ok(await app.page.$eval('#addModal', m => m.hidden), 'Esc closes it');
+  await app.page.click('#addPlantBtn');
+  eq(await app.page.$$eval('#addModal [data-ap]:checked', l => l.map(x => x.dataset.ap)), ['p1', 'p4'], 'reopening brings the ticks back');
+  await app.page.click('[data-apx=add]');
+  await app.page.click('#addPlantBtn');
+  eq(await app.page.$$eval('#addModal [data-ap]:checked', l => l.length), 0, 'after adding, it starts fresh');
+  await app.page.click('[data-apx=close]');
+  // other work windows hold on too
+  for (const [btn, id] of [['#detailsBtn', 'detailsModal']]) {
+    if (await app.page.$eval('#' + id, m => m.hidden)) await app.page.click(btn);
+    await app.page.mouse.click(5, 5); await app.page.waitForTimeout(150);
+    ok(!(await app.page.$eval('#' + id, m => m.hidden)), id + ' stays open on a stray click');
+    await app.page.keyboard.press('Escape');
+  }
+  eq(app.errors, [], 'no errors');
+});
+
 test('each garden has its own plant library; the database stays whole; existing plants stay with their garden', async open => {
   const seed = sample(); Object.assign(seed['plants/p1'], { cultivar: 'Hidcote', supply: '2L pot', cost: 6.5, floweringGroup: '3' });
   const app = await open(seed);
