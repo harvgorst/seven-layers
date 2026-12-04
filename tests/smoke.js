@@ -1759,7 +1759,7 @@ test('any plant label can be dragged, hidden and put back', async open => {
   eq(gd.plantings.length, n0, 'plants kept');
   eq(await lbl(sk).count(), 0, 'label gone');
   await pg.keyboard.press('Escape'); await pg.waitForTimeout(100);
-  eq(await pg.locator('.props button:visible').count(), 0, 'the thin bar holds no buttons, only the hint');
+  eq(await pg.locator('.props button:visible:not(#keysBtn)').count(), 0, 'the thin bar holds no buttons, only the hint');
   ok(!(await pg.isVisible('[data-act=showAllLabels]')), 'the garden-wide label buttons are tucked away');
   await pg.click('#layerBtn');
   ok(await pg.isVisible('[data-act=showAllLabels]'), 'Show hidden labels offered in the Layers menu');

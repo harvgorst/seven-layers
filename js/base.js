@@ -36,7 +36,7 @@ const HINTS = {
   bed: 'Click round the edge and then on the first point again, or choose Rectangle or Circle and drag. Click an area to change it.',
   block: 'Click each corner; click the first again to close a building. Enter finishes a fence, Esc cancels.',
   plant: 'Pick a species in the plant library, then click or drag on the plan to place it.',
-  crop: 'Drag a box round the part of the plan to keep. Esc cancels; Ctrl+Z puts it back.',
+  crop: 'Crop the plot: drag a box round the part to keep. Esc cancels; Ctrl+Z puts it back.',
   scale: 'Click two points a known distance apart, such as the ends of a measured fence.',
 };
 
