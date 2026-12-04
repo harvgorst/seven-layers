@@ -11879,6 +11879,12 @@ function renderMap() {
     }
     const sb = beds().find(b => b.id === S.bedSel);
     if (sb && !B.length && !(S.drag?.bed && S.drag.vert == null)) segs(sb.pts, true, sb.straight ? 0 : BED_K).forEach(([p1, c1, c2, p2], i) => { const mx = +((p1[0] + 3 * c1[0] + 3 * c2[0] + p2[0]) / 8).toFixed(3), my = +((p1[1] + 3 * c1[1] + 3 * c2[1] + p2[1]) / 8).toFixed(3); parts.push(`<circle data-kind="bedm" data-id="${sb.id}" data-i="${i}" data-x="${mx}" data-y="${my}" cx="${mx}" cy="${my}" r="${px * 4}" style="fill:var(--accent);stroke:var(--panel);cursor:copy" fill-opacity="0.75" stroke-width="1.5" vector-effect="non-scaling-stroke"><title>Drag to add a point here</title></circle>`); });
+    if (sb && !B.length && !(S.drag?.bed && S.drag.vert == null && !S.drag.rot)) {   // the turn handle, above the area
+      const [cx] = bedCentre(sb), top = Math.min(...sb.pts.map(q => q[1])), hy = top - px * 30;
+      parts.push(`<line x1="${cx}" y1="${top}" x2="${cx}" y2="${hy}" style="stroke:var(--accent)" stroke-width="1.5" vector-effect="non-scaling-stroke" pointer-events="none"/>`,
+        `<g data-kind="bedr" data-id="${sb.id}" style="cursor:grab"><title>Drag to turn the area (Shift: 15° steps)</title><circle cx="${cx}" cy="${hy}" r="${px * 8}" style="fill:var(--accent);stroke:var(--panel)" stroke-width="2" vector-effect="non-scaling-stroke"/>
+        <path d="M${cx - px * 3.6} ${hy + px * 1.2} A${px * 3.8} ${px * 3.8} 0 1 1 ${cx + px * 1.5} ${hy + px * 3.5}" fill="none" style="stroke:var(--panel)" stroke-width="1.6" vector-effect="non-scaling-stroke" pointer-events="none"/></g>`);
+    }
     if (sb && !B.length) sb.pts.forEach((q, i) => parts.push(`<circle data-kind="bedh" data-id="${sb.id}" data-i="${i}" cx="${q[0]}" cy="${q[1]}" r="${px * 6}" style="fill:var(--panel);stroke:var(--accent);cursor:grab" stroke-width="2" vector-effect="non-scaling-stroke"/>`));
   }
   svg.innerHTML = spreadLabels(parts.join(''), LBL, halo, ls, pr, edgeLabels() ? { W, D, pad, ex, fs: lfs, NAME, NUM, sbEnd: showScale ? northAt(W, D, pad, fs).end : 0 } : null);
@@ -12063,7 +12069,7 @@ function renderInspector() {
           ${plantable(sb) ? `<label class="pf"><span>Drawing</span><select id="area-draw" aria-label="How the planting in this bed is drawn"><option value="circles">Tight circles</option><option value="oudolf"${odBed(sb) ? ' selected' : ''}>Oudolf</option></select></label>` : ''}
           <label class="checks"><input type="checkbox" id="area-straight"${sb.straight ? ' checked' : ''}> Straight edges</label>
           <span class="pv">${({ wood: `${bedAreaOf(sb).toFixed(0)} m² of existing woodland, kept. Its canopy casts shade in the Sun view, and shade plants can go beneath it as in any bed. `, building: 'A building: it casts shade in the Sun view at its height. Plants can still go on it, for a green roof. ', hedge: 'A hedge: it casts shade in the Sun view at its height (lighter when a deciduous hedge is bare), Draw it as a strip along its line. ', path: 'A path or hard surface. ', water: 'Water: aquatic and marginal plants can go in it or along its edge. ', guild: 'A guild: a group of plants that support each other, named after its tallest plant unless you name it, and listed together in the schedule and presentation. ', bed: 'A border bed. ' })[areaKind(sb)] || ''}${bedAreaOf(sb).toFixed(2)} m² · drag it to move it (its planting comes too), drag a point to reshape it, drag a small dot between points to add one, double-tap a point to remove it.${plantable(sb) ? ' The planting grid is centred on the bed, and Oudolf areas stop at its edge.' : ''}</span>
-        <span class="acts"><button class="btn sm" type="button" data-act="bedList" title="Plants for this area that aren’t placed one by one, such as a mixed hedge: counted in the schedule and listed under its name">Plant list${listItems(sb).length ? ` (${listTotal(sb)})` : '…'}</button><button class="btn sm danger" type="button" data-act="bedDel">Remove area</button><button class="btn sm" type="button" data-act="bedNew" title="Draw another area: outline, rectangle or circle (Esc)">New area</button><button class="btn sm" type="button" data-act="bedOff">Done</button></span>`;
+        <span class="acts"><button class="btn sm" type="button" data-act="bedList" title="Plants for this area that aren’t placed one by one, such as a mixed hedge: counted in the schedule and listed under its name">Plant list${listItems(sb).length ? ` (${listTotal(sb)})` : '…'}</button><span class="seg" role="group" aria-label="Turn the area"><button class="btn sm" type="button" data-act="bedTurn" data-deg="-15" title="Turn 15° anticlockwise (or drag the round handle above the area)" aria-label="Turn 15 degrees anticlockwise">↺</button><button class="btn sm" type="button" data-act="bedTurn" data-deg="15" title="Turn 15° clockwise (or drag the round handle above the area)" aria-label="Turn 15 degrees clockwise">↻</button></span><button class="btn sm danger" type="button" data-act="bedDel">Remove area</button><button class="btn sm" type="button" data-act="bedNew" title="Draw another area: outline, rectangle or circle (Esc)">New area</button><button class="btn sm" type="button" data-act="bedOff">Done</button></span>`;
       return;
     }
     hint.hidden = true; el.hidden = false; const sh = bedShape();
@@ -13079,9 +13085,9 @@ svg.addEventListener('pointerdown', e => {
   let hit = e.target.closest('[data-kind]');
   if (hit?.dataset.kind === 'rowc' && S.tool === 'row' && !S.row?.a) { S.drag = { rowBend: hit.dataset.id, moved: false, before: JSON.stringify(S.g), start: toM(e) }; return; }
   /* the Bed tool picks a bed wherever you click inside it, even through the planting drawn over it */
-  let bedHit = S.tool === 'bed' && !S.bedDraw?.pts.length ? (hit?.dataset.kind === 'bedh' || hit?.dataset.kind === 'bedm' ? beds().find(x => x.id === hit.dataset.id) : (() => { const q = toM(e); return bedAt(q.x, q.y, true); })()) : null;
+  let bedHit = S.tool === 'bed' && !S.bedDraw?.pts.length ? (['bedh', 'bedm', 'bedr'].includes(hit?.dataset.kind) ? beds().find(x => x.id === hit.dataset.id) : (() => { const q = toM(e); return bedAt(q.x, q.y, true); })()) : null;
   /* drawing a rectangle or circle: a drag that starts inside another area draws a new one there (a building on the lawn); a click still picks it */
-  if (bedHit && bedShape() !== 'outline' && bedHit.id !== S.bedSel && !['bedh', 'bedm'].includes(hit?.dataset.kind)) bedHit = null;
+  if (bedHit && bedShape() !== 'outline' && bedHit.id !== S.bedSel && !['bedh', 'bedm', 'bedr'].includes(hit?.dataset.kind)) bedHit = null;
   if (bedHit) {
     const b = bedHit;
     S.bedSel = b.id; renderInspector(); renderMap();
@@ -13091,6 +13097,11 @@ svg.addEventListener('pointerdown', e => {
       S.bedTap = null;
       if (b.pts.length > 3) { pushHistory(before); b.pts = b.pts.filter((_, i) => i !== +hit.dataset.i); saveGarden(); refreshDerived(); }
       renderInspector(); renderMap(); return;
+    }
+    if (hit?.dataset.kind === 'bedr') {
+      const c = bedCentre(b), q = toM(e);
+      S.drag = { bed: b, rot: true, c, a0: Math.atan2(q.y - c[1], q.x - c[0]), start: q, orig: b.pts.map(q => q.slice()), moved: false, before, anchor: Number.isFinite(b.ox) ? [b.ox, b.oy] : null, plants: bedInside(b) };
+      return;
     }
     let vert = hit?.dataset.kind === 'bedh' ? +hit.dataset.i : null, moved = false;
     if (hit?.dataset.kind === 'bedm') {   // drag a halfway handle to add a point there
@@ -13162,6 +13173,11 @@ svg.addEventListener('pointermove', e => {
     if (!d.moved && Math.hypot(dx, dy) * pxPerM() < 3) return;
     if (!d.moved) pushHistory(d.before); d.moved = true;
     const b = beds().find(x => x.id === d.bed.id); if (!b) return;
+    if (d.rot) {
+      let a = (Math.atan2(p.y - d.c[1], p.x - d.c[0]) - d.a0) * 180 / Math.PI; a = ((a + 540) % 360) - 180;
+      a = e.shiftKey ? Math.round(a / 15) * 15 : Math.round(a); const q = Math.round(a / 90) * 90; if (!e.shiftKey && Math.abs(a - q) <= 3) a = q;
+      turnBed(b, d.c, a, d.orig, d.anchor, d.plants); d.angle = a; setStatus(`Turned ${a > 0 ? '+' : ''}${a}°`); renderMapSoon(); return;
+    }
     if (d.vert != null) { const q = bedSnap(d.orig[d.vert][0] + dx, d.orig[d.vert][1] + dy, b.id, d.vert); b.pts = d.orig.map((o, i) => i === d.vert ? q : o.slice()); }
     else {
       const mx = r2(dx), my = r2(dy); b.pts = d.orig.map(([x, y]) => [r2(x + mx), r2(y + my)]); d.off = [mx, my];
@@ -14340,6 +14356,7 @@ app.addEventListener('click', async e => {
   if (act === 'bedNoCol') { const b = beds().find(x => x.id === S.bedSel); if (b) { checkpoint(); delete b.color; saveGarden(); renderInspector(); renderMap(); } }
   if (act === 'bedOff') setTool('select');
   if (act === 'bedList' && S.bedSel) openList(S.bedSel);
+  if (act === 'bedTurn' && S.bedSel) { const t = beds().find(x => x.id === S.bedSel); if (t) { checkpoint(); turnBed(t, bedCentre(t), num(b.dataset.deg, 15), t.pts.map(q => q.slice()), Number.isFinite(t.ox) ? [t.ox, t.oy] : null, bedInside(t)); saveGarden(); refreshDerived(); renderMap(); } }
   if (act === 'bedNew') { S.bedSel = null; renderInspector(); renderMap(); }
   if (act === 'blkCancel') setTool('select');
   if (act === 'resetLabel') { const it = findSel(); if (it) resetLabelAt([(S.sel?.kind === 'area' ? 'a' : 'p') + it.id, 's' + it.plantId]); }
@@ -15571,6 +15588,14 @@ function bedSnap(x, y, bedId, skip) {
   return best ? [best[0], best[1]] : [+(Math.round(x / 0.02) * 0.02).toFixed(2), +(Math.round(y / 0.02) * 0.02).toFixed(2)];
 }
 /* the Area tool draws an outline point by point, or drags out a rectangle (corner to corner) or a circle (centre out) */
+/* turn an area about a centre: its points, its name's anchor and the plants placed inside it, from where they started */
+function turnBed(b, c, deg, orig, anchor, plants) {
+  const a = deg * Math.PI / 180, co = Math.cos(a), si = Math.sin(a), T = (x, y) => [c[0] + (x - c[0]) * co - (y - c[1]) * si, c[1] + (x - c[0]) * si + (y - c[1]) * co];
+  b.pts = orig.map(([x, y]) => T(x, y).map(r2));
+  if (anchor) [b.ox, b.oy] = T(anchor[0], anchor[1]).map(r2);
+  for (const m of plants || []) { const [x, y] = T(m.x, m.y); m.pl.x = +x.toFixed(3); m.pl.y = +y.toFixed(3); }
+}
+const bedInside = b => { const P0 = bedPoly(b); return S.g.plantings.filter(pl => onGrid(plantById(pl.plantId)) && pointInPoly(pl.x, pl.y, P0)).map(pl => ({ pl, x: pl.x, y: pl.y })); };
 const bedShape = () => ['rect', 'circle'].includes(S.bedShape) ? S.bedShape : 'outline';
 function shapePts(a, b) {
   if (bedShape() === 'rect') {

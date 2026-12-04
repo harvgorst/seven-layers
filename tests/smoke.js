@@ -2500,6 +2500,35 @@ test('a new garden goes to the map next, with a way to skip; the plot is drawn, 
   eq(app.errors, [], 'no errors');
 });
 
+test('an area turns: drag its round handle (snapping square), or the turn buttons; plants inside turn with it; one undo each', async open => {
+  const seed = sample(); seed['gardens/g1'].underlay = null; seed['gardens/g1'].plantings = [{ id: 'gp', plantId: 'p3', x: 7.5, y: 4, qty: 1 }];
+  seed['gardens/g1'].beds = [{ id: 'bR', pts: [[4, 3], [8, 3], [8, 5], [4, 5]], straight: true }];
+  const app = await open(seed), p = app.page;
+  await p.keyboard.press('b'); await app.clickPlan(5, 4); await p.waitForTimeout(100);
+  const h = await p.locator('[data-kind=bedr] circle').boundingBox(); ok(h, 'a turn handle above the selected area');
+  // from straight above the centre round to straight right of it: a quarter turn clockwise
+  const C = await app.planXY(6, 4), cx = h.x + h.width / 2, cy = h.y + h.height / 2, R = Math.hypot(cx - C.x, cy - C.y);
+  await p.mouse.move(cx, cy); await p.mouse.down();
+  for (let k = 1; k <= 8; k++) { const a = -Math.PI / 2 + (Math.PI / 2 + 0.03) * k / 8; await p.mouse.move(C.x + R * Math.cos(a), C.y + R * Math.sin(a)); }
+  await p.mouse.up(); await p.waitForTimeout(900);
+  const g = await app.store('gardens/g1'), pts = g.beds[0].pts;
+  const xs = pts.map(q => q[0]), ys = pts.map(q => q[1]);
+  ok(Math.abs(Math.max(...xs) - Math.min(...xs) - 2) < 0.05 && Math.abs(Math.max(...ys) - Math.min(...ys) - 4) < 0.05, 'turned a quarter, snapped square: 2 m across and 4 m deep now, got ' + JSON.stringify(pts));
+  ok(Math.abs(Math.min(...xs) - 5) < 0.05 && Math.abs(Math.min(...ys) - 2) < 0.05, 'about its centre, got ' + JSON.stringify(pts));
+  const pl = g.plantings.find(x => x.id === 'gp');
+  ok(Math.abs(pl.x - 6) < 0.05 && Math.abs(pl.y - 5.5) < 0.05, 'the plant inside turned with it, got ' + pl.x + ', ' + pl.y);
+  await p.click('#undoBtn'); await p.waitForTimeout(900);
+  eq(JSON.stringify((await app.store('gardens/g1')).beds[0].pts), JSON.stringify([[4, 3], [8, 3], [8, 5], [4, 5]]), 'one undo puts it back');
+  // the buttons: 15° each way
+  await app.clickPlan(5, 4); await p.click('[data-act=bedTurn][data-deg="15"]'); await p.waitForTimeout(900);
+  const t = (await app.store('gardens/g1')).beds[0].pts[0];
+  ok(Math.abs(t[0] - (6 + (-2) * Math.cos(Math.PI / 12) + 1 * Math.sin(Math.PI / 12))) < 0.02 && Math.abs(t[1] - (4 + (-2) * Math.sin(Math.PI / 12) - 1 * Math.cos(Math.PI / 12))) < 0.02, 'the turn button turns it 15°, got ' + t);
+  await p.click('[data-act=bedTurn][data-deg="-15"]'); await p.waitForTimeout(900);
+  const back = (await app.store('gardens/g1')).beds[0].pts;
+  ok(back.every((q, i) => Math.abs(q[0] - [[4, 3], [8, 3], [8, 5], [4, 5]][i][0]) < 0.02 && Math.abs(q[1] - [[4, 3], [8, 3], [8, 5], [4, 5]][i][1]) < 0.02), 'and back, got ' + JSON.stringify(back));
+  eq(app.errors, [], 'no errors');
+});
+
 test('Area tool: drag out a rectangle or a circle, even over another area; a click still picks an area; one undo each', async open => {
   const app = await open(sample()), p = app.page;
   await p.click('[data-tool=bed]'); await p.waitForTimeout(150);
