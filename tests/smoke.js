@@ -2510,4 +2510,40 @@ test('plant library rows: a long name gives way to its On plan badge, never the 
   eq(app.errors, [], 'no errors');
 });
 
+test('plant lists: a foraging hedge drawn as one area, its plants typed in or worked out from a mix, counted in the schedule and listed under its name', async open => {
+  const app = await open(sample()), p = app.page;
+  const sched0 = Object.fromEntries((await p.evaluate(() => window.__mp.sched())).map(r => [r.id, r.qty]));
+  // a 20 m hedge strip along the front
+  await p.click('[data-tool=bed]'); await p.click('[data-bedshape=rect]'); await app.dragPlan(0.5, 7.4, 10.5, 8); await p.waitForTimeout(300);
+  await p.fill('#bed-name', 'Foraging hedge'); await p.selectOption('#bed-type', 'hedge'); await p.waitForTimeout(300);
+  await p.click('[data-act=bedList]'); await p.waitForTimeout(150);
+  ok(await p.isVisible('#listModal') && /Foraging hedge/.test(await p.textContent('#listH')), 'the plant list opens for the hedge');
+  ok(/about 10\.0 m/.test(await p.textContent('#listBody')), 'it knows the hedge is 10 m long, got ' + (await p.textContent('#listBody')).match(/about [\d.]+ m/));
+  // typed numbers
+  await p.selectOption('#lst-add', 'p2'); await p.waitForTimeout(100);
+  await p.fill('#lst-qty0', '40'); await p.press('#lst-qty0', 'Enter'); await p.waitForTimeout(100);
+  // a mix: 5 per metre in 2 rows = 100 plants, shared 3 : 1
+  await p.fill('#lst-per', '5'); await p.press('#lst-per', 'Enter'); await p.fill('#lst-rows', '2'); await p.press('#lst-rows', 'Enter');
+  await p.selectOption('#lst-add', 'p4'); await p.waitForTimeout(100);
+  await p.fill('#lst-pct1', '75'); await p.press('#lst-pct1', 'Enter'); await p.selectOption('#lst-add', 'p5'); await p.fill('#lst-pct2', '25'); await p.press('#lst-pct2', 'Enter'); await p.waitForTimeout(100);
+  ok(/100 plants in the mix/.test(await p.textContent('#listBody')), 'the mix is worked out from the length, got ' + await p.textContent('#listBody'));
+  eq([await p.inputValue('#lst-qty0'), await p.getAttribute('#lst-qty1', 'placeholder'), await p.getAttribute('#lst-qty2', 'placeholder')], ['40', '75', '25'], 'a typed number stays; the mix shares out the rest');
+  await p.keyboard.press('Escape'); await p.waitForTimeout(900);
+  ok(/\(140\)/.test(await p.textContent('#inspector')), 'the area bar shows how many are on the list, got ' + await p.textContent('#inspector [data-act=bedList]'));
+  // schedule and presentation
+  const sched = Object.fromEntries((await p.evaluate(() => window.__mp.sched())).map(r => [r.id, r.qty]));
+  ok(sched.p2 - (sched0.p2 || 0) === 40 && sched.p4 - (sched0.p4 || 0) === 75 && sched.p5 - (sched0.p5 || 0) === 25, 'the schedule counts them, got ' + JSON.stringify(sched));
+  await app.go('schedule');
+  eq(await p.textContent('#guildH'), 'Planting lists', 'listed under their own heading');
+  ok(/Foraging hedge/.test(await p.textContent('#guildT')), 'under the hedge’s name');
+  await app.go('presentation'); await p.waitForSelector('.bpage');
+  ok(/Planting lists[\s\S]*Foraging hedge/.test(await p.textContent('body')), 'and in the presentation');
+  await app.go('plan'); await p.waitForTimeout(200);
+  ok(/140 plants/.test(await p.textContent('#map')), 'the hedge on the plan says how many plants it holds');
+  // one undo takes the whole list back
+  await p.click('#undoBtn'); await p.waitForTimeout(1200);
+  ok(!((await app.store('gardens/g1')).beds || []).some(b => b.list), 'one undo takes the list away');
+  eq(app.errors, [], 'no errors');
+});
+
 run();

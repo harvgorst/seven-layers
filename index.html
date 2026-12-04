@@ -901,7 +901,7 @@ html[data-skin=root] ::selection { background: var(--accent); color: var(--accen
     <div class="calhead"><div><span class="lbl">Plant schedule</span><h2 id="schedH">Plant schedule</h2></div>
       <div class="row"><span class="note" id="schedSum"></span><button class="btn sm" id="copyBtn" type="button" title="Copy as rows you can paste into your spreadsheet">Copy for spreadsheet</button></div></div>
     <div style="overflow-x:auto"><table class="sched wide" id="sched"></table></div>
-    <div id="guildWrap" hidden style="display:flex;flex-direction:column;gap:8px"><h2 style="font-size:20px">Guilds</h2><div style="overflow-x:auto"><table class="sched wide" id="guildT"></table></div></div>
+    <div id="guildWrap" hidden style="display:flex;flex-direction:column;gap:8px"><h2 style="font-size:20px" id="guildH">Guilds</h2><div style="overflow-x:auto"><table class="sched wide" id="guildT"></table></div></div>
     <div id="existingWrap" hidden style="display:flex;flex-direction:column;gap:8px"><h2 style="font-size:20px">Existing plants</h2><div style="overflow-x:auto"><table class="sched wide" id="existingT"></table></div></div>
     <div id="orderWrap" hidden style="display:flex;flex-direction:column;gap:14px"><div><h2 style="font-size:20px">Order lists by supplier</h2><p class="note" style="margin:2px 0 0;max-width:75ch">One list for each supplier named on your species. Stock is the figure from the supplier’s availability list on the day you added the plant from it.</p></div><div id="orderLists" style="display:flex;flex-direction:column;gap:20px;overflow-x:auto"></div></div>
   </section>
@@ -933,6 +933,7 @@ html[data-skin=root] ::selection { background: var(--accent); color: var(--accen
 <div class="sheetref" hidden aria-hidden="true"></div>
 <div class="modal" id="plantModal" hidden role="dialog" aria-modal="true" aria-label="Edit species"><div class="card" id="plantModalBody" style="max-width:560px;max-height:min(90vh, 860px);overflow:auto"></div></div>
 <div class="modal" id="pfafModal" hidden role="dialog" aria-modal="true" aria-labelledby="pfH"><div class="card" id="pfafBody" style="max-width:940px;width:100%;max-height:min(92vh, 900px);overflow:auto"></div></div>
+<div class="modal" id="listModal" hidden role="dialog" aria-modal="true" aria-labelledby="listH"><div class="card" id="listBody" style="max-width:620px;max-height:min(92vh, 900px);overflow:auto"></div></div>
 <div class="modal" id="batchModal" hidden role="dialog" aria-modal="true" aria-labelledby="batchH"><div class="card" id="batchBody" style="max-width:640px;max-height:min(92vh, 900px);overflow:auto"></div></div>
 <div class="modal" id="detailsModal" hidden role="dialog" aria-modal="true" aria-labelledby="detailsH">
   <div class="card">
@@ -10035,9 +10036,11 @@ const areaKind = b => b?.wood ? 'wood' : ['guild', 'hedge', 'building', 'path', 
 const plantable = b => { const k = areaKind(b); return k === 'bed' || k === 'guild' || k === 'wood'; };
 const pbeds = () => beds().filter(plantable);
 const surfOf = b => SURFACES[b.surf] ? b.surf : 'paving', waterOf = b => WATERS[b.water] ? b.water : 'pond', bhOf = b => clamp(num(b.bh, b.kind === 'hedge' ? 1.8 : 6), 0.3, 100), leafOf = b => b.leaf === 'deciduous' ? 'deciduous' : 'evergreen';
+const groupsTitle = () => { const g = beds().some(b => areaKind(b) === 'guild'), l = hasList(); return g && l ? 'Guilds and planting lists' : l ? 'Planting lists' : 'Guilds'; };
 function areaSub(b) {
   const k = areaKind(b), named = !!(b.name || '').trim();   // without a name, the heading already says what it is
-  return k === 'wood' ? woodText(b) + ' · retain' : k === 'hedge' ? `${bhOf(b)} m high, ${leafOf(b)}` : k === 'building' ? (named ? 'building, ' : '') + `${bhOf(b)} m high` : k === 'path' ? SURFACES[surfOf(b)][0].toLowerCase() : k === 'water' && named ? WATERS[waterOf(b)].toLowerCase() : '';
+  const n = listTotal(b), more = n ? ` · ${n} plants` : '';
+  return (k === 'wood' ? woodText(b) + ' · retain' : k === 'hedge' ? `${bhOf(b)} m high, ${leafOf(b)}` : k === 'building' ? (named ? 'building, ' : '') + `${bhOf(b)} m high` : k === 'path' ? SURFACES[surfOf(b)][0].toLowerCase() : k === 'water' && named ? WATERS[waterOf(b)].toLowerCase() : '') + more;
 }
 const areaDefault = b => areaKind(b) === 'guild' ? guildAuto(b) : ({ wood: 'Existing woodland', hedge: 'Hedge', building: 'Building', path: 'Path', water: WATERS[waterOf(b)] })[areaKind(b)] || 'Border bed';
 const bedFill = b => /^#[0-9a-f]{6}$/i.test(b.color || '') ? b.color : b.wood ? WOOD_COL : ({ hedge: '#8BA676', building: '#BDB5AA', path: SURFACES[surfOf(b)][1], water: '#9EC3D8' })[areaKind(b)] || 'var(--ground)';
@@ -10053,18 +10056,39 @@ function guildName(b) {
   const auto = guildAuto(b), same = beds().filter(o => areaKind(o) === 'guild' && !(o.name || '').trim() && guildAuto(o) === auto);
   return same.length > 1 ? `${auto} ${same.indexOf(b) + 1}` : auto;
 }
-/* what each guild holds, listed from the tallest layer down */
+/* an area's own plant list: plants not placed one by one (a mixed foraging hedge, a wildflower strip). Each is a number typed in,
+   or a share of a mix worked out from the area's length, plants per metre and rows; a typed number always wins */
+function areaLength(b) {   // the long side of the smallest box round the area
+  const P = bedPoly(b); let best = null;
+  for (let a = 0; a < 180; a += 1) { const t = a * Math.PI / 180, c = Math.cos(t), s = Math.sin(t), us = P.map(([x, y]) => x * c + y * s), vs = P.map(([x, y]) => y * c - x * s);
+    const w = Math.max(...us) - Math.min(...us), h = Math.max(...vs) - Math.min(...vs); if (!best || w * h < best.a - 1e-9) best = { a: w * h, l: Math.max(w, h) }; }
+  return best ? best.l : 0;
+}
+const listRowsOf = b => clamp(Math.round(num(b.listRows, 1)), 1, 6);
+function listMixTotal(b) { const per = num(b.listPer, 0); return per > 0 ? Math.round(areaLength(b) * per * listRowsOf(b)) : 0; }
+function listItems(b) {
+  const L = (Array.isArray(b?.list) ? b.list : []).filter(it => plantById(it.pid)); if (!L.length) return [];
+  const total = listMixTotal(b), pct = L.reduce((t, it) => t + Math.max(0, num(it.pct, 0)), 0);
+  return L.map(it => { const share = Math.max(0, num(it.pct, 0)), auto = total && pct && share ? Math.max(1, Math.round(total * share / pct)) : 0, set = it.qty != null && it.qty !== '';
+    return { pid: it.pid, p: plantById(it.pid), qty: set ? Math.max(0, Math.round(num(it.qty, 0))) : auto, auto, pct: share, set }; });
+}
+const listTotal = b => listItems(b).reduce((t, r) => t + r.qty, 0);
+const hasList = () => beds().some(b => listItems(b).length);
+/* what each guild holds, and each area's plant list, listed from the tallest layer down */
 function guildRows() {
-  const gs = beds().filter(b => areaKind(b) === 'guild'); if (!gs.length || !S.g) return [];
+  const gs = beds().filter(b => areaKind(b) === 'guild' || listItems(b).length); if (!gs.length || !S.g) return [];
   const od = anyOudolf() ? oudolfRegions() : null;
   return gs.map(b => {
-    const P = bedPoly(b), m = new Map(), add = (pid, n) => m.set(pid, (m.get(pid) || 0) + n);
+    const P = bedPoly(b), m = new Map(), add = (pid, n) => m.set(pid, (m.get(pid) || 0) + n), guild = areaKind(b) === 'guild';
+    for (const r of listItems(b)) if (r.qty) add(r.pid, r.qty);
+    if (guild) {
     for (const pl of S.g.plantings) if (!(od && od.inc.has(pl.id)) && pointInPoly(pl.x, pl.y, P)) add(pl.plantId, pl.qty || 1);
     if (od) { for (const r of od.regions) if (r.bed === b.id) add(r.pid, r.qty); for (const c of od.singles) if (pointInPoly(c.x, c.y, P)) add(c.pid, 1); }
     for (const a of S.g.areas || []) if (a.kind === 'drift' && a.plantId && a.pts?.length) { const cx = a.pts.reduce((t, q) => t + q[0], 0) / a.pts.length, cy = a.pts.reduce((t, q) => t + q[1], 0) / a.pts.length; if (pointInPoly(cx, cy, P)) add(a.plantId, driftQty(a)); }
+    }
     const items = [...m].map(([pid, qty]) => ({ p: plantById(pid), qty })).filter(r => r.p)
       .sort((x, y) => LAYER_ORDER.indexOf(layerOf(x.p.role)) - LAYER_ORDER.indexOf(layerOf(y.p.role)) || num(y.p.height) - num(x.p.height) || (x.p.botanical || x.p.common || '').localeCompare(y.p.botanical || y.p.common || ''));
-    return { b, name: guildName(b), items, total: items.reduce((t, r) => t + r.qty, 0) };
+    return { b, name: guild ? guildName(b) : (b.name || '').trim() || areaDefault(b), items, total: items.reduce((t, r) => t + r.qty, 0) };
   });
 }
 /* the texture drawn over each kind of area, in plan metres, scaled up on large sites so it never turns to noise */
@@ -10504,7 +10528,7 @@ $('map').addEventListener('error', e => { if (e.target.classList?.contains('aert
 /* the map window: find the garden, then draw the plot on the photo as a box, and move, resize or turn it there.
    The box is held on the ground (its centre, size in metres and turn), so it pans and zooms with the map. */
 const MP = { map: null, box: null, mode: 'pan', drag: null };
-if (window.__mock) window.__mp = { MERC, MP };   // for the tests
+if (window.__mock) window.__mp = { MERC, MP, sched: () => scheduleRows().map(r => ({ id: r.id, qty: r.qty })) };   // for the tests
 const deg = Math.PI / 180, turn = (x, y, a) => [x * Math.cos(a) - y * Math.sin(a), x * Math.sin(a) + y * Math.cos(a)];
 const normRot = r => { r = ((r + 180) % 360 + 360) % 360 - 180; return Math.round((r === -180 ? 180 : r) * 10) / 10; };
 /* the box's corners on the ground, top-left (the plan's origin) first, then clockwise as on the plan */
@@ -11983,7 +12007,7 @@ function renderInspector() {
           ${plantable(sb) ? `<label class="pf"><span>Drawing</span><select id="area-draw" aria-label="How the planting in this bed is drawn"><option value="circles">Tight circles</option><option value="oudolf"${odBed(sb) ? ' selected' : ''}>Oudolf</option></select></label>` : ''}
           <label class="checks"><input type="checkbox" id="area-straight"${sb.straight ? ' checked' : ''}> Straight edges</label>
           <span class="pv">${({ wood: `${bedAreaOf(sb).toFixed(0)} m² of existing woodland, kept. Its canopy casts shade in the Sun view, and shade plants can go beneath it as in any bed. `, building: 'A building: it casts shade in the Sun view at its height. Plants can still go on it, for a green roof. ', hedge: 'A hedge: it casts shade in the Sun view at its height (lighter when a deciduous hedge is bare), Draw it as a strip along its line. ', path: 'A path or hard surface. ', water: 'Water: aquatic and marginal plants can go in it or along its edge. ', guild: 'A guild: a group of plants that support each other, named after its tallest plant unless you name it, and listed together in the schedule and presentation. ', bed: 'A border bed. ' })[areaKind(sb)] || ''}${bedAreaOf(sb).toFixed(2)} m² · drag it to move it (its planting comes too), drag a point to reshape it, drag a small dot between points to add one, double-tap a point to remove it.${plantable(sb) ? ' The planting grid is centred on the bed, and Oudolf areas stop at its edge.' : ''}</span>
-        <span class="acts"><button class="btn sm danger" type="button" data-act="bedDel">Remove area</button><button class="btn sm" type="button" data-act="bedNew" title="Draw another area: outline, rectangle or circle (Esc)">New area</button><button class="btn sm" type="button" data-act="bedOff">Done</button></span>`;
+        <span class="acts"><button class="btn sm" type="button" data-act="bedList" title="Plants for this area that aren’t placed one by one, such as a mixed hedge: counted in the schedule and listed under its name">Plant list${listItems(sb).length ? ` (${listTotal(sb)})` : '…'}</button><button class="btn sm danger" type="button" data-act="bedDel">Remove area</button><button class="btn sm" type="button" data-act="bedNew" title="Draw another area: outline, rectangle or circle (Esc)">New area</button><button class="btn sm" type="button" data-act="bedOff">Done</button></span>`;
       return;
     }
     hint.hidden = true; el.hidden = false; const sh = bedShape();
@@ -12204,6 +12228,7 @@ function scheduleRows() {
   for (const pl of S.g?.plantings || []) if (!isEx(pl.plantId) && !(inc && inc.has(pl.id))) m.set(pl.plantId, (m.get(pl.plantId) || 0) + (pl.qty || 1));
   if (od) { const o = oudolfRegions(); for (const r of o.regions) if (!isEx(r.pid)) m.set(r.pid, (m.get(r.pid) || 0) + r.qty); for (const c of o.singles) if (!isEx(c.pid)) m.set(c.pid, (m.get(c.pid) || 0) + 1); }
   for (const a of S.g?.areas || []) if (a.kind === 'drift' && a.plantId && !isEx(a.plantId)) m.set(a.plantId, (m.get(a.plantId) || 0) + driftQty(a));
+  for (const b of beds()) for (const r of listItems(b)) if (r.qty && !isEx(r.pid)) m.set(r.pid, (m.get(r.pid) || 0) + r.qty);   // areas' plant lists, not placed one by one
   return [...m.entries()].map(([id, qty]) => ({ p: plantById(id), id, qty })).sort((a, b) => (a.p?.common || '').localeCompare(b.p?.common || ''));
 }
 function existingRows() {
@@ -12218,7 +12243,8 @@ function renderSchedule() {
   $('schedH').textContent = S.g ? S.g.name + (S.g.client ? ' · ' + S.g.client : '') : 'Plant schedule';
   const woods = woodRows(), guilds = guildRows();
   $('guildWrap').hidden = !guilds.length;
-  $('guildT').innerHTML = guilds.length ? `<thead><tr><th>Guild</th><th>Layer</th><th>Plant</th><th class="n">Qty</th></tr></thead><tbody>${guilds.map(gd => gd.items.length ? gd.items.map((r, i) => `<tr><td>${i ? '' : `<b>${esc(gd.name)}</b>`}</td><td>${esc(ROLES[layerOf(r.p.role)] || '')}</td><td><i>${esc(r.p.botanical || '')}</i> ${esc(r.p.common || '')}${r.p.existing ? ' <span class="note">existing</span>' : ''}</td><td class="n">${r.qty}</td></tr>`).join('') : `<tr><td><b>${esc(gd.name)}</b></td><td colspan="3" class="note">Nothing planted in it yet</td></tr>`).join('')}</tbody>` : '';
+  $('guildH').textContent = groupsTitle();
+  $('guildT').innerHTML = guilds.length ? `<thead><tr><th>${hasList() ? 'Group' : 'Guild'}</th><th>Layer</th><th>Plant</th><th class="n">Qty</th></tr></thead><tbody>${guilds.map(gd => gd.items.length ? gd.items.map((r, i) => `<tr><td>${i ? '' : `<b>${esc(gd.name)}</b>`}</td><td>${esc(ROLES[layerOf(r.p.role)] || '')}</td><td><i>${esc(r.p.botanical || '')}</i> ${esc(r.p.common || '')}${r.p.existing ? ' <span class="note">existing</span>' : ''}</td><td class="n">${r.qty}</td></tr>`).join('') : `<tr><td><b>${esc(gd.name)}</b></td><td colspan="3" class="note">Nothing planted in it yet</td></tr>`).join('')}</tbody>` : '';
   $('existingWrap').hidden = !exRows.length && !woods.length;
   $('existingT').innerHTML = exRows.length || woods.length ? `<thead><tr><th>Species</th><th>Botanical name</th><th class="n">Retain</th><th class="n">Prune</th><th class="n">Remove</th><th>Notes</th></tr></thead><tbody>${exRows.map(r => `<tr><td>${esc(r.p?.common || '')}</td><td><i>${esc(r.p?.botanical || '')}</i></td><td class="n">${r.retain || '–'}</td><td class="n">${r.prune || '–'}</td><td class="n"${r.remove ? ' style="color:var(--crit)"' : ''}>${r.remove || '–'}</td><td>${esc([...r.notes].join('; '))}</td></tr>`).join('')}${woods.map(w => `<tr><td>${esc(w.name)}</td><td><i>Existing woodland, ${esc(w.desc)}</i></td><td class="n">${Math.round(w.area)} m²</td><td class="n">–</td><td class="n">–</td><td>Kept; not counted as plants</td></tr>`).join('')}</tbody>` : '';
   const t = $('sched');
@@ -13596,8 +13622,8 @@ function bookletPages(planImg, forExport) {
     const gr = guildRows().filter(gd => gd.items.length), rows = gr.flatMap(gd => gd.items.map((r, i) => `<tr${i ? '' : ' class="gstart"'}><td>${i ? '' : `<b>${esc(gd.name)}</b>`}</td><td><span class="lr" style="background:${lc(r.p)}"></span>${esc(ROLES[layerOf(r.p.role)] || '')}</td><td>${paletteNumber(r.p.id) ? `<span class="lnum">${paletteNumber(r.p.id)}</span>` : ''}${presName(r.p)}${r.p.existing ? ' <span class="cmn">existing</span>' : ''}</td><td class="n">${r.qty}</td></tr>`));
     // a guild carried over onto the next page gets its name again there
     const owner = gr.flatMap(gd => gd.items.map(() => gd.name)), cont = (part, i) => part.map((r, j) => i && !j && r.startsWith('<tr>') ? r.replace('<td></td>', `<td><b>${esc(owner[i * 16])}</b> <span class="cmn">cont.</span></td>`) : r);
-    chunk(rows, 16).map((part, i) => cont(part, i)).forEach((part, i, all) => pages.push({ html: `${head('Guilds')}<h3>Guilds${all.length > 1 ? ` <span class="pg">${i + 1} / ${all.length}</span>` : ''}</h3><p class="bsub">Groups of plants that support each other, from the tallest layer down</p>
-      <table class="btable"><thead><tr><th>Guild</th><th>Layer</th><th>Plant</th><th class="n">Qty</th></tr></thead><tbody>${part.join('')}</tbody></table>` }));
+    chunk(rows, 16).map((part, i) => cont(part, i)).forEach((part, i, all) => pages.push({ html: `${head(groupsTitle())}<h3>${groupsTitle()}${all.length > 1 ? ` <span class="pg">${i + 1} / ${all.length}</span>` : ''}</h3><p class="bsub">${hasList() ? 'Plants grouped together, from the tallest layer down' : 'Groups of plants that support each other, from the tallest layer down'}</p>
+      <table class="btable"><thead><tr><th>${hasList() ? 'Group' : 'Guild'}</th><th>Layer</th><th>Plant</th><th class="n">Qty</th></tr></thead><tbody>${part.join('')}</tbody></table>` }));
   }
   const itemised = b.prices === 'itemised';
   if (b.pages.schedule && (pal.length || exRows.length)) {
@@ -13660,7 +13686,7 @@ function renderPresSettings() {
     <div class="field"><span>Logo</span><div class="row" style="flex-wrap:nowrap;align-items:center">${logoUrl() ? `<img src="${esc(logoUrl())}" alt="Your logo" style="max-width:96px;max-height:40px;object-fit:contain">` : ''}<label class="btn sm" style="cursor:pointer">${logoUrl() ? 'Replace' : 'Add your logo'}<input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml,.svg" data-logo hidden></label>${logoUrl() ? '<button class="btn sm" type="button" data-logodel>Remove</button>' : ''}</div></div>
     <label style="display:flex;flex-direction:column;gap:4px"><span class="lbl">Introduction (cover)</span><textarea rows="3" data-bk="intro" placeholder="A short note about the planting concept">${esc(b.intro)}</textarea></label>
     <label class="field"><span>Plan labels</span><select data-bk="planLabels" aria-label="How plants are labelled on the presentation plan"><option value="names">Plant names</option><option value="numbers"${b.planLabels === 'numbers' ? ' selected' : ''}>Numbers, with the list beside the plan</option></select></label>
-    <fieldset><legend>Pages</legend><div class="pageopts">${pg('cover', 'Cover')}${pg('plan', 'Planting plan')}${pg('palette', 'Plant palette')}${pg('guilds', 'Guilds')}${pg('schedule', 'Plant schedule')}${pg('calendar', 'Interest calendar')}${pg('pricing', 'Pricing')}</div></fieldset>
+    <fieldset><legend>Pages</legend><div class="pageopts">${pg('cover', 'Cover')}${pg('plan', 'Planting plan')}${pg('palette', 'Plant palette')}${pg('guilds', 'Guilds and planting lists')}${pg('schedule', 'Plant schedule')}${pg('calendar', 'Interest calendar')}${pg('pricing', 'Pricing')}</div></fieldset>
     <fieldset><legend>Pricing</legend>
       <label class="field"><span>Prices</span><select data-bk="prices" aria-label="How prices show in the booklet">${[['none', 'None'], ['rough', 'Rough estimate'], ['itemised', 'Itemised']].map(([v, l]) => `<option value="${v}"${b.prices === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
       ${b.prices === 'rough' ? `<label class="field"><span>Give or take %</span><input type="number" min="0" max="50" step="5" data-bk="band" value="${num(b.band, 15)}"></label>` : ''}
@@ -14232,6 +14258,7 @@ app.addEventListener('click', async e => {
   if (act === 'bedDel') removeBed();
   if (act === 'bedNoCol') { const b = beds().find(x => x.id === S.bedSel); if (b) { checkpoint(); delete b.color; saveGarden(); renderInspector(); renderMap(); } }
   if (act === 'bedOff') setTool('select');
+  if (act === 'bedList' && S.bedSel) openList(S.bedSel);
   if (act === 'bedNew') { S.bedSel = null; renderInspector(); renderMap(); }
   if (act === 'blkCancel') setTool('select');
   if (act === 'resetLabel') { const it = findSel(); if (it) resetLabelAt([(S.sel?.kind === 'area' ? 'a' : 'p') + it.id, 's' + it.plantId]); }
@@ -14448,6 +14475,7 @@ $('clearYes').addEventListener('click', () => {
 document.addEventListener('keydown', e => {
   if (!$('pfafModal').hidden) { if (e.key === 'Escape') { e.preventDefault(); closePfaf(); } return; }
   if (!$('batchModal').hidden) { if (e.key === 'Escape') { e.preventDefault(); closeBatch(); } return; }
+  if (!$('listModal').hidden) { if (e.key === 'Escape') { e.preventDefault(); closeList(); } return; }
   if (!$('importModal').hidden) { if (e.key === 'Escape') { e.preventDefault(); closeImport(); } return; }
   if (!$('detailsModal').hidden) { if (e.key === 'Escape') { e.preventDefault(); closeDetails(); } return; }
   if (!$('ulMenu').hidden && e.key === 'Escape') { closeUlMenu(); $('ulMenuBtn').focus(); return; }
@@ -15054,6 +15082,50 @@ function openSpeciesBatch(ids, pick) {
   renderBatch(); $('batchModal').hidden = false; setTimeout(() => $('batchBody').querySelector('[data-bf]')?.focus(), 0);
 }
 function closeBatch() { $('batchModal').hidden = true; }
+/* an area's plant list, in its own window: one undo step for everything changed while it's open */
+const LST = { id: null, cp: false };
+const lstBed = () => beds().find(b => b.id === LST.id);
+function openList(id) { LST.id = id; LST.cp = false; renderList(); $('listModal').hidden = false; setTimeout(() => $('lst-add')?.focus(), 0); }
+function closeList() { $('listModal').hidden = true; LST.id = null; renderAll(); }
+function listChanged() { if (!LST.cp) { checkpoint(); LST.cp = true; } }
+function renderList() {
+  const b = lstBed(); if (!b) { closeList(); return; }
+  const focus = document.activeElement?.closest('#listBody') ? (document.activeElement.id || document.activeElement.dataset.lf) : null;
+  const items = listItems(b), L = areaLength(b), mix = listMixTotal(b), name = (b.name || '').trim() || (areaKind(b) === 'guild' ? guildName(b) : areaDefault(b));
+  const inList = new Set(items.map(r => r.pid)), lib = [...libIds()].map(plantById).filter(p => p && !p.existing && !inList.has(p.id)).sort((a, c) => (a.common || '').localeCompare(c.common || ''));
+  $('listBody').innerHTML = `<div class="card-h"><h2 id="listH">Plant list · ${esc(name)}</h2><button class="btn sm primary" type="button" data-lst="close">Done</button></div>
+    <p class="note" style="margin:0">Plants for this area that aren’t placed one by one on the plan. They’re counted in the schedule and listed under “${esc(name)}” in the presentation. Type how many of each, or give each a share of a mix and set the spacing: the numbers are worked out from its length, about ${L.toFixed(1)} m.</p>
+    <div class="row" style="gap:16px"><label class="pf"><span>Plants per metre</span><input id="lst-per" data-lf="per" class="n" type="number" min="0" max="50" step="0.5" value="${num(b.listPer, 0) || ''}" placeholder="–"></label>
+      <label class="pf"><span>Rows</span><input id="lst-rows" data-lf="rows" class="n" type="number" min="1" max="6" step="1" value="${listRowsOf(b)}"></label>
+      <span class="pv">${mix ? `${mix} plants in the mix` : 'No spacing: type the numbers'}</span></div>
+    ${items.length ? `<table class="sched"><thead><tr><th>Plant</th><th class="n">Mix %</th><th class="n">Qty</th><th></th></tr></thead><tbody>${items.map((r, i) => `<tr><td>${plantSwatch(r.p, 12)} ${esc(withCultivar(r.p.common || r.p.botanical || 'Plant', r.p))} <i class="note">${esc(r.p.botanical || '')}</i></td>
+      <td class="n"><input data-lpct="${i}" data-lf="pct${i}" id="lst-pct${i}" class="n" type="number" min="0" max="100" step="1" value="${r.pct || ''}" placeholder="–" aria-label="Share of the mix, per cent" style="width:4.5em"></td>
+      <td class="n"><input data-lqty="${i}" data-lf="qty${i}" id="lst-qty${i}" class="n" type="number" min="0" max="100000" step="1" value="${r.set ? r.qty : ''}" placeholder="${r.auto || 0}" aria-label="How many" style="width:5.5em"></td>
+      <td><button class="btn sm quiet" type="button" data-ldel="${i}" aria-label="Take ${esc(r.p.common || 'it')} off the list">Remove</button></td></tr>`).join('')}</tbody>
+      <tfoot><tr><td><b>Total</b></td><td></td><td class="n"><b>${listTotal(b)}</b></td><td></td></tr></tfoot></table>` : '<p class="note" style="margin:0">Nothing on the list yet.</p>'}
+    <div class="row"><select id="lst-add" data-lf="add" aria-label="Add a plant to the list"><option value="">Add a plant from this garden’s library…</option>${lib.map(p => `<option value="${p.id}">${esc(withCultivar(p.common || p.botanical || 'Plant', p))}</option>`).join('')}</select></div>
+    ${lib.length || items.length ? '' : '<p class="note" style="margin:0">Add the plants to this garden’s library first (Add plants, beside the library).</p>'}
+    <p class="note" style="margin:0">A typed quantity overrides the mix. Clear it to go back to the worked-out number.</p>`;
+  if (focus) { const el = $('listBody').querySelector(`[data-lf="${focus}"]`) || $(focus); el?.focus(); }
+}
+$('listModal').addEventListener('click', e => {
+  if (e.target.id === 'listModal' || e.target.closest('[data-lst=close]')) { closeList(); return; }
+  const d = e.target.closest('[data-ldel]'), b = lstBed(); if (!d || !b) return;
+  listChanged(); b.list = (b.list || []).filter(it => plantById(it.pid)).filter((_, i) => i !== +d.dataset.ldel); if (!b.list.length) delete b.list;
+  saveGarden(); renderList();
+});
+$('listModal').addEventListener('change', e => {
+  const b = lstBed(), t = e.target; if (!b) return;
+  const L = (b.list || []).filter(it => plantById(it.pid)), v = t.value.trim(), n = v === '' ? null : num(v, 0);
+  listChanged();
+  if (t.id === 'lst-add') { if (!t.value) return; L.push({ pid: t.value, qty: num(b.listPer, 0) > 0 ? null : 1, pct: num(b.listPer, 0) > 0 ? Math.max(1, Math.round(100 / (L.length + 1))) : null }); b.list = L; }
+  else if (t.id === 'lst-per') { if (n > 0) b.listPer = clamp(n, 0.1, 50); else delete b.listPer; }
+  else if (t.id === 'lst-rows') { const r = clamp(Math.round(num(v, 1)), 1, 6); if (r > 1) b.listRows = r; else delete b.listRows; }
+  else if (t.dataset.lpct != null) { const it = L[+t.dataset.lpct]; if (it) it.pct = n == null ? null : clamp(n, 0, 100); b.list = L; }
+  else if (t.dataset.lqty != null) { const it = L[+t.dataset.lqty]; if (it) it.qty = n == null ? null : clamp(Math.round(n), 0, 100000); b.list = L; }
+  else return;
+  saveGarden(); renderList(); if (t.id === 'lst-add') $('lst-add')?.focus();
+});
 /* species changed together are saved one by one and undone together */
 async function saveBatch(ps, change) {
   const changes = []; let failed = 0;
@@ -15537,7 +15609,9 @@ function cleanGarden(d) {
   if (d.sheet && typeof d.sheet === 'object') g.sheet = { paper: PAPER[d.sheet.paper] ? d.sheet.paper : 'A3', scale: SCALES.includes(+d.sheet.scale) ? +d.sheet.scale : 0, numbered: !!d.sheet.numbered, phase: [1, 2, 3].includes(+d.sheet.phase) ? +d.sheet.phase : 0, orient: ['landscape', 'portrait'].includes(d.sheet.orient) ? d.sheet.orient : 'auto' };
   if (d.example) g.example = true;
   if (Array.isArray(d.phaseNames) && d.phaseNames.some(v => typeof v === 'string' && v.trim())) g.phaseNames = [0, 1, 2].map(i => str(d.phaseNames[i], 80));
-  if (Array.isArray(d.beds)) { const beds = d.beds.map(b => Object.assign({ id: safeId(b?.id) || uid(), pts: (Array.isArray(b?.pts) ? b.pts : []).filter(q => Array.isArray(q)).slice(0, 400).map(([x, y]) => [r2(clamp(numOrNull(x) ?? 0, -1000, 2000)), r2(clamp(numOrNull(y) ?? 0, -1000, 2000))]) }, Number.isFinite(b?.ox) && Number.isFinite(b?.oy) ? { ox: r2(clamp(b.ox, -1000, 2000)), oy: r2(clamp(b.oy, -1000, 2000)) } : {}, b?.name ? { name: str(b.name, 60) } : {}, hexOrNull(b?.color) ? { color: b.color } : {}, ['guild', 'hedge', 'building', 'path', 'water'].includes(b?.kind) ? { kind: b.kind } : {}, typeof b?.oudolf === 'boolean' ? { oudolf: b.oudolf } : {}, b?.leaf === 'deciduous' || b?.leaf === 'evergreen' ? { leaf: b.leaf } : {}, b?.straight === true || b?.straight === false ? { straight: b.straight } : {}, Number.isFinite(b?.bh) ? { bh: clamp(b.bh, 0.3, 100) } : {}, SURFACES[b?.surf] ? { surf: b.surf } : {}, WATERS[b?.water] ? { water: b.water } : {}, b?.wood && typeof b.wood === 'object' ? { wood: { h: clamp(numOrNull(b.wood.h) ?? 12, 1, 60), dens: WOOD_DENS[b.wood.dens] ? b.wood.dens : 'light', leaf: b.wood.leaf === 'evergreen' ? 'evergreen' : 'deciduous' } } : {})).filter(b => b.pts.length >= 3); if (beds.length) g.beds = beds; }
+  if (Array.isArray(d.beds)) { const beds = d.beds.map(b => Object.assign({ id: safeId(b?.id) || uid(), pts: (Array.isArray(b?.pts) ? b.pts : []).filter(q => Array.isArray(q)).slice(0, 400).map(([x, y]) => [r2(clamp(numOrNull(x) ?? 0, -1000, 2000)), r2(clamp(numOrNull(y) ?? 0, -1000, 2000))]) }, Number.isFinite(b?.ox) && Number.isFinite(b?.oy) ? { ox: r2(clamp(b.ox, -1000, 2000)), oy: r2(clamp(b.oy, -1000, 2000)) } : {}, b?.name ? { name: str(b.name, 60) } : {}, hexOrNull(b?.color) ? { color: b.color } : {}, ['guild', 'hedge', 'building', 'path', 'water'].includes(b?.kind) ? { kind: b.kind } : {}, typeof b?.oudolf === 'boolean' ? { oudolf: b.oudolf } : {}, b?.leaf === 'deciduous' || b?.leaf === 'evergreen' ? { leaf: b.leaf } : {}, b?.straight === true || b?.straight === false ? { straight: b.straight } : {}, Number.isFinite(b?.bh) ? { bh: clamp(b.bh, 0.3, 100) } : {}, SURFACES[b?.surf] ? { surf: b.surf } : {}, WATERS[b?.water] ? { water: b.water } : {}, b?.wood && typeof b.wood === 'object' ? { wood: { h: clamp(numOrNull(b.wood.h) ?? 12, 1, 60), dens: WOOD_DENS[b.wood.dens] ? b.wood.dens : 'light', leaf: b.wood.leaf === 'evergreen' ? 'evergreen' : 'deciduous' } } : {},
+      Array.isArray(b?.list) ? { list: b.list.slice(0, 300).map(it => ({ pid: safeId(it?.pid), qty: numOrNull(it?.qty) == null ? null : clamp(Math.round(it.qty), 0, 100000), pct: numOrNull(it?.pct) == null ? null : clamp(+it.pct, 0, 100) })).filter(it => it.pid) } : {},
+      numOrNull(b?.listPer) > 0 ? { listPer: clamp(+b.listPer, 0.1, 50) } : {}, numOrNull(b?.listRows) > 1 ? { listRows: clamp(Math.round(b.listRows), 1, 6) } : {})).filter(b => b.pts.length >= 3); if (beds.length) g.beds = beds; }
   if (d.aerial && Number.isFinite(+d.aerial.lat) && Number.isFinite(+d.aerial.lon) && Math.abs(d.aerial.lat) < 85 && Math.abs(d.aerial.lon) <= 180) g.aerial = { lat: +d.aerial.lat, lon: +d.aerial.lon, opacity: clamp(numOrNull(d.aerial.opacity) ?? 0.9, 0.1, 1) };
   if (Array.isArray(d.rows)) { const pt = v => Array.isArray(v) ? [r2(clamp(numOrNull(v[0]) ?? 0, -1000, 2000)), r2(clamp(numOrNull(v[1]) ?? 0, -1000, 2000))] : null;
     const rows = d.rows.slice(0, 500).map(r => ({ id: safeId(r?.id), a: pt(r?.a), b: pt(r?.b), c: pt(r?.c), gap: clamp(numOrNull(r?.gap) ?? 0.3, 0.05, 20) })).filter(r => r.id && r.a && r.b && r.c); if (rows.length) g.rows = rows; }
