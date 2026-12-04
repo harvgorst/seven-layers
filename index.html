@@ -9939,13 +9939,13 @@ const latinOf = p => String(p?.botanical || '').replace(/\s*['‘’"“”][^'�
 const bkFonts = exp => ({ body: exp && BK.noplex ? 'Helvetica, Arimo, "Liberation Sans", Arial, sans-serif' : '"IBM Plex Sans Condensed", "Arial Narrow", sans-serif',
   bot: exp ? '"Times New Roman", Tinos, "Liberation Serif", Times, serif' : '"Source Serif 4", Georgia, serif' });
 let measureCtx;
-function textW(t, font) { measureCtx ||= document.createElement('canvas').getContext('2d'); measureCtx.font = font; return measureCtx.measureText(t).width; }
+function fontW(t, font) { measureCtx ||= document.createElement('canvas').getContext('2d'); measureCtx.font = font; return measureCtx.measureText(t).width; }
 /* the lines a plant's name takes when wrapped word by word to width w: the common name in semibold, the Latin in italic */
 function keyLines(p, fs, w, exp) {
   const F = bkFonts(exp), cm = String(p?.common || '').trim(), parts = cm ? [[withCultivar(cm, p), `600 ${fs}px ${F.body}`], [latinOf(p), `italic ${fs}px ${F.bot}`]] : [[withCultivar(latinOf(p) || String(p?.botanical || ''), p), `italic 600 ${fs}px ${F.bot}`]];
   let lines = 1, x = 0;
   for (const [txt, font] of parts) for (const wd of String(txt || '').split(/\s+/).filter(Boolean)) {
-    const ww = textW(wd, font) * 1.04, sp = x ? textW(' ', font) : 0;
+    const ww = fontW(wd, font) * 1.04, sp = x ? fontW(' ', font) : 0;
     if (x && x + sp + ww > w) { lines++; x = ww; } else x += sp + ww;
     if (ww > w) { lines += Math.ceil(ww / w) - 1; x = ww % w; }
   }
@@ -13651,7 +13651,7 @@ function bookletPages(planImg, forExport) {
     const numd = b.planLabels === 'numbers', unl = numd ? palP : P ? palP.filter(r => !P.named.has(r.id)) : [];
     const KEYH = 402 - 26 - 21 - 5 - (exRows.length ? 18 : 0),   /* the key cell, less its padding, heading and gaps */ KL = [[268, 1, 11.5], [340, 1, 11], [340, 1, 10], [340, 1, 9], [380, 2, 9], [380, 2, 8]];
     const rowH = (r, [w, cols, fs]) => { const kn = String(numd ? r.n : P?.coded.has(r.id) ? code(r.p) : ''), colW = (w - 32 - (cols - 1) * 10) / cols;
-      return keyLines(r.p, fs, colW - 15 - 12 - textW(kn, `600 ${fs}px ${bkFonts(forExport).body}`) - 2, forExport) * fs * 1.2 + (fs > 9 ? 5 : 3); };
+      return keyLines(r.p, fs, colW - 15 - 12 - fontW(kn, `600 ${fs}px ${bkFonts(forExport).body}`) - 2, forExport) * fs * 1.2 + (fs > 9 ? 5 : 3); };
     const keyFit = L => { const hs = unl.map(r => rowH(r, L)), cols = Array(L[1]).fill(0); let n = 0;   // grid rows: each row as tall as its taller entry
       for (let i = 0; i < hs.length; i += L[1]) { const h = Math.max(...hs.slice(i, i + L[1])); if (cols[0] + h > KEYH + (L[0] >= 380 ? 17 : 0) - (i + L[1] < hs.length ? 18 : 0)) break;   /* the widest panel's title block is shorter */ cols[0] += h; n = Math.min(hs.length, i + L[1]); } return n; };
     let KLy = KL.find(L => keyFit(L) >= unl.length) || KL[KL.length - 1]; if (!unl.length) KLy = KL[0];
