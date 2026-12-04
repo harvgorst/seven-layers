@@ -491,6 +491,24 @@ test('booklet PDF: searchable text and a vector plan', async open => {
   else console.log('     (pdftotext not installed, so the text layer was not read back)');
 });
 
+test('booklet: a tall plan can go on an A4 portrait page, chosen by hand or by whichever draws it larger; the PDF turns that page', async open => {
+  const seed = sample(), g = seed['gardens/g1']; Object.assign(g, { width: 6, depth: 24, underlay: null, booklet: { planLabels: 'numbers' } });
+  g.plantings = g.plantings.filter(q => q.x < 6).concat(Array.from({ length: 6 }, (_, i) => ({ id: 'n' + i, plantId: 'p' + (i % 5), x: 1 + (i % 3) * 1.8, y: 8 + Math.floor(i / 3) * 3, qty: 1 })));
+  const app = await open(seed, { hash: '#presentation' }), p = app.page; await p.waitForSelector('.bpage.bsheet'); await p.waitForTimeout(300);
+  const sheet = () => p.$eval('.bpage.bsheet', el => { const w = el.closest('.pwrap').getBoundingClientRect(), i = el.querySelector('.bplan img').getBoundingClientRect(); return { port: el.classList.contains('bport'), w: el.offsetWidth, h: el.offsetHeight, tall: w.height > w.width, imgH: i.height / w.height }; });
+  ok(!(await sheet()).port && await p.inputValue('[data-bk=planOrient]') === 'landscape', 'landscape unless asked');
+  await p.selectOption('[data-bk=planOrient]', 'portrait'); await p.waitForSelector('.bpage.bsheet.bport .bplan img'); await p.waitForTimeout(300);
+  let s = await sheet(); ok(s.port && s.w === 794 && s.h === 1123 && s.tall, 'the plan sheet turns to A4 portrait, shown upright, got ' + JSON.stringify(s));
+  ok(s.imgH > 0.75, 'and the tall plan fills most of its height, got ' + s.imgH);
+  ok(await p.$$eval('.bpage:not(.bsheet)', l => l.every(x => !x.classList.contains('bport') && x.offsetWidth === 1123)), 'the other pages stay landscape');
+  await p.selectOption('[data-bk=planOrient]', 'auto'); await p.waitForTimeout(600);
+  ok((await sheet()).port, 'whichever is larger: portrait for a tall numbered plan');
+  await p.click('#presPdf'); await p.waitForFunction(() => /PDF saved|Couldn/.test(document.getElementById('presMsg').textContent), null, { timeout: 60000 });
+  const boxes = [...(await app.savedBytes(0)).toString('latin1').matchAll(/\/MediaBox \[([^\]]+)\]/g)].map(m => m[1].trim().split(/\s+/).map(Number)).map(([, , w, h]) => w > h ? 'L' : 'P');
+  eq(boxes.join(''), 'LPLLLL', 'in the PDF the plan page alone is portrait');
+  eq(app.errors, [], 'no errors');
+});
+
 test('one plan, three layers: structure placed freely, planting on the grid, bulbs over the top', async open => {
   const seed = sample(); seed['gardens/g1'].plantings = [];
   const app = await open(seed);

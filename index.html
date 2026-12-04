@@ -329,6 +329,7 @@ fieldset.pref { border: 1px solid var(--line); border-radius: 12px; padding: 14p
 .bpage { --bk-sheet: #F8F9F5; --bk-film: #ECEEE8; --bk-ink: #1F2B26; --bk-muted: #5F6964; --bk-line: #CCD2CA; --bk-soft: #DFE3DC; --bk-accent: #2F5A3C;
   --f-display: "IBM Plex Sans Condensed", "Arial Narrow", sans-serif; --f-body: "IBM Plex Sans Condensed", "Arial Narrow", sans-serif; --f-bot: "Source Serif 4", Georgia, serif;
   width: 1123px; height: 794px; background: var(--bk-sheet); color: var(--bk-ink); font-family: var(--f-body); font-variant-numeric: tabular-nums; position: relative; overflow: hidden; box-sizing: border-box; padding: 50px 60px 60px; display: flex; flex-direction: column; }
+.bpage.bport { width: 794px; height: 1123px; }   /* a planting plan sheet on A4 portrait */
 .bpage i { font-family: var(--f-bot); font-style: italic; }
 .pdfhost .bpage { --f-bot: "Times New Roman", Tinos, "Liberation Serif", Times, serif; }
 .pdfhost.noplex .bpage { --f-display: Helvetica, Arimo, "Liberation Sans", Arial, sans-serif; --f-body: Helvetica, Arimo, "Liberation Sans", Arial, sans-serif; }
@@ -13503,7 +13504,7 @@ $('lib').addEventListener('click', e => {
 });
 /* ---------- presentation booklet ---------- */
 const BK_DEFAULT = () => ({ subtitle: 'Planting proposal', designer: '', site: '', date: new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }), intro: '',
-  pages: { cover: true, plan: true, palette: true, guilds: true, schedule: true, calendar: true, pricing: true }, numberPlan: true, planLabels: 'names',
+  pages: { cover: true, plan: true, palette: true, guilds: true, schedule: true, calendar: true, pricing: true }, numberPlan: true, planLabels: 'names', planOrient: 'landscape',
   includeSupply: true, prices: 'rough', band: 15, lines: [{ label: 'Planting design fee', amount: 0 }], vat: 0, notes: 'Plant prices are indicative and subject to availability at the time of ordering.' });
 const BK = { plans: null, timer: null, busy: false, localPhotos: {}, localLogo: null };
 const PAPER = { A4: [297, 210], A3: [420, 297], A2: [594, 420], A1: [841, 594] }, SCALES = [10, 20, 25, 50, 100, 200, 250, 500, 1000];
@@ -13729,12 +13730,9 @@ async function planImage(mode = 'named', phase = 0) {
       for (const p of S.plants) { const l = plantLabel(p); if (have.has(l)) (p.common ? named : coded).add(p.id); else if (have.has(code(p))) coded.add(p.id); }
     }
     /* the picture takes in every piece of lettering, so no number is ever cut off at its edge */
-    let [x0, y0, w0, h0] = vb.split(' ').map(Number), x1 = x0 + w0, y1 = y0 + h0; const m = Math.max(w0, h0) * 0.01;
-    for (const t of svg.querySelectorAll('text')) { if (!t.textContent.trim()) continue; let b; try { b = t.getBBox(); } catch { continue; } if (!b.width) continue;
-      x0 = Math.min(x0, b.x - m); y0 = Math.min(y0, b.y - m); x1 = Math.max(x1, b.x + b.width + m); y1 = Math.max(y1, b.y + b.height + m); }
-    vb = [x0, y0, x1 - x0, y1 - y0].map(v => +v.toFixed(4)).join(' ');
   }
   finally { S.print = null; Object.assign(S, { zoom: save.zoom, cx: save.cx, cy: save.cy, sel: save.sel, multi: save.multi, drag: save.drag, cal: save.cal }); S.prefs.labelMode = save.mode; S.prefs.labelQty = save.qty; S.prefs.labelSize = save.size; S.prefs.labelCultivar = save.cv; S.prefs.showLabels = save.show; renderMap(); }
+  vb = printBox(markup, vb, font).join(' ');
   const ref = document.querySelector('.sheetref'), cs = getComputedStyle(ref);
   markup = markup.replace(/var\((--[\w-]+)\)/g, (m, n) => cs.getPropertyValue(n).trim() || '#999');
   const hrefs = [...new Set([...markup.matchAll(/href="([^"]+)"/g)].map(m => m[1]))];
@@ -13784,7 +13782,10 @@ function bookletPages(planImg, forExport) {
        the first layout whose wrapped lines fit, from a 268 px panel at full size to a wider one in smaller type, then two columns;
        whatever still won't fit carries on to the next page (numbered) or is left to the plant schedule */
     const numd = b.planLabels === 'numbers', unl = numd ? palP : P ? palP.filter(r => !P.named.has(r.id)) : [];
-    const KEYH = 402 - 26 - 21 - 5 - (exRows.length ? 18 : 0),   /* the key cell, less its padding, heading and gaps */ KL = [[268, 1, 11.5], [340, 1, 11], [340, 1, 10], [340, 1, 9], [380, 2, 9], [380, 2, 8]];
+    /* an A4 portrait sheet keeps the key down the right, so a tall plan gets the page's full height; Automatic takes whichever draws the plan larger */
+    const cellFor = pt => pt ? [468 - 44, 1021] : [797 - 44, 692], fitIn = pt => P?.vb ? Math.min(cellFor(pt)[0] / P.vb[0], cellFor(pt)[1] / P.vb[1]) : 0;
+    const port = b.planOrient === 'portrait' || (b.planOrient === 'auto' && fitIn(true) > fitIn(false) * 1.08);
+    const KEYH = 402 - 26 - 21 - 5 - (exRows.length ? 18 : 0) + (port ? 329 : 0),   /* the key cell, less its padding, heading and gaps */ KL = [[268, 1, 11.5], [340, 1, 11], [340, 1, 10], [340, 1, 9], [380, 2, 9], [380, 2, 8]];
     const rowH = (r, [w, cols, fs]) => { const kn = String(numd ? r.n : P?.coded.has(r.id) ? code(r.p) : ''), colW = (w - 32 - (cols - 1) * 10) / cols;
       return keyLines(r.p, fs, colW - 15 - 12 - fontW(kn, `600 ${fs}px ${bkFonts(forExport).body}`) - 2, forExport) * fs * 1.2 + (fs > 9 ? 5 : 3); };
     const keyFit = L => { const hs = unl.map(r => rowH(r, L)), cols = Array(L[1]).fill(0); let n = 0;   // grid rows: each row as tall as its taller entry
@@ -13792,13 +13793,13 @@ function bookletPages(planImg, forExport) {
     let KLy = KL.find(L => keyFit(L) >= unl.length) || KL[KL.length - 1]; if (!unl.length) KLy = KL[0];
     const fit = Math.max(1, keyFit(KLy)), unlShown = unl.slice(0, fit), [tbW, keyCols, keyFs] = KLy;
     /* the plan's scale on the A4 page: the picture fills the plan cell of the sheet (796 × 736 px with the usual panel, less 22 px padding) */
-    const cellW = 796 - (tbW - 268), vb = P?.vb, ppm = vb ? Math.min((cellW - 44) / vb[0], 692 / vb[1]) : 0, mmPx = 297 / 1123;
+    const cellW = (port ? 468 : 796) - (tbW - 268), vb = P?.vb, ppm = vb ? Math.min((cellW - 44) / vb[0], (port ? 1021 : 692) / vb[1]) : 0, mmPx = 297 / 1123;
     const ratio = ppm ? 1000 / (ppm * mmPx) : 0, nice = ratio ? (ratio < 100 ? Math.round(ratio / 5) * 5 : Math.round(ratio / 10) * 10) : 0;
     const barM = ppm ? [100, 50, 20, 10, 5, 2, 1, 0.5].find(m => m * ppm <= 150) || 0.5 : 0, barW = barM * ppm;
     const scaleBar = ppm ? `<div class="sb"><svg width="${barW.toFixed(1)}" height="6" viewBox="0 0 ${barW.toFixed(1)} 6"><rect x="0.5" y="0.5" width="${(barW - 1).toFixed(1)}" height="5" fill="none" stroke="#1F2B26" stroke-width="1"/>${[0, 2].map(q => `<rect x="${(q * barW / 4).toFixed(1)}" y="0" width="${(barW / 4).toFixed(1)}" height="6" fill="#1F2B26"/>`).join('')}</svg><div class="sbl" style="width:${barW.toFixed(1)}px"><span>0</span><span>${barM} m</span></div></div>` : '';
     const north = `<div class="na"><svg width="26" height="26" viewBox="-13 -13 26 26"><circle r="12" fill="none" stroke="#1F2B26" stroke-width="1"/><g transform="rotate(${num(g.north, 0)})"><path d="M0,-10 L4.5,6 L0,3 L-4.5,6 Z" fill="#1F2B26"/></g></svg><span>N</span></div>`;
     const meta = [['Client', g.client], ['Site', b.site]].filter(([, v]) => v);
-    pages.push({ cls: 'bsheet', foot: false, html: `<div class="frame"><div class="bplan">${pimg ? `<img data-plan="named" data-phase="${ph}" src="${pimg}" alt="${ph ? esc(phaseTitle(ph)) : 'Planting plan'}">` : ''}</div>
+    pages.push({ cls: 'bsheet' + (port ? ' bport' : ''), foot: false, html: `<div class="frame"><div class="bplan">${pimg ? `<img data-plan="named" data-phase="${ph}" src="${pimg}" alt="${ph ? esc(phaseTitle(ph)) : 'Planting plan'}">` : ''}</div>
       <div class="tb" style="width:${tbW}px"><div class="key">${unl.length ? `<div class="t">${numd ? 'Plant key' : 'Not labelled on the plan'}</div>
       <div class="unl${keyCols > 1 ? ' two' : ''}${keyFs <= 9 ? ' tiny' : ''}" style="font-size:${keyFs}px">${unlShown.map(r => `<div class="kr">${plantSwatch(r.p, 11)}${numd ? `<span class="kn">${r.n}</span>` : P?.coded.has(r.id) ? `<span class="kn">${esc(code(r.p))}</span>` : '<span></span>'}<span class="kt">${presName(r.p)}</span></div>`).join('')}</div>
       ${unl.length > unlShown.length ? `<div class="t">and ${unl.length - unlShown.length} more ${numd ? 'on the next page' : 'in the plant schedule'}</div>` : ''}` : ''}${exRows.length ? `<div class="kex"><span class="d"></span>Dashed: existing trees and shrubs</div>` : ''}</div>
@@ -13884,7 +13885,7 @@ function renderPresSettings() {
   const b = bk(), el = $('presSet'); el.dataset.for = S.g.id;
   const pg = (k, l) => `<label class="checks"><input type="checkbox" data-bkpage="${k}"${b.pages[k] ? ' checked' : ''}> ${l}</label>`;
   el.innerHTML = `<div><span class="lbl">Presentation</span><h2 id="presH">Client booklet</h2></div>
-    <p class="note" style="margin:0">A4 landscape. The garden name and client come from Garden details.</p>
+    <p class="note" style="margin:0">A4 landscape; the planting plan can go portrait. The garden name and client come from Garden details.</p>
     <label class="field"><span>Heading</span><input type="text" data-bk="subtitle" value="${esc(b.subtitle)}"></label>
     <label class="field"><span>Site</span><input type="text" data-bk="site" value="${esc(b.site)}" placeholder="Address or site name"></label>
     <label class="field"><span>Designer</span><input type="text" data-bk="designer" value="${esc(b.designer)}" placeholder="Your name or studio"></label>
@@ -13892,6 +13893,7 @@ function renderPresSettings() {
     <div class="field"><span>Logo</span><div class="row" style="flex-wrap:nowrap;align-items:center">${logoUrl() ? `<img src="${esc(logoUrl())}" alt="Your logo" style="max-width:96px;max-height:40px;object-fit:contain">` : ''}<label class="btn sm" style="cursor:pointer">${logoUrl() ? 'Replace' : 'Add your logo'}<input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml,.svg" data-logo hidden></label>${logoUrl() ? '<button class="btn sm" type="button" data-logodel>Remove</button>' : ''}</div></div>
     <label style="display:flex;flex-direction:column;gap:4px"><span class="lbl">Introduction (cover)</span><textarea rows="3" data-bk="intro" placeholder="A short note about the planting concept">${esc(b.intro)}</textarea></label>
     <label class="field"><span>Plan labels</span><select data-bk="planLabels" aria-label="How plants are labelled on the presentation plan"><option value="names">Plant names</option><option value="numbers"${b.planLabels === 'numbers' ? ' selected' : ''}>Numbers, with the list beside the plan</option></select></label>
+    <label class="field"><span>Plan page</span><select data-bk="planOrient" aria-label="Which way up the planting plan page is">${[['landscape', 'Landscape'], ['portrait', 'Portrait, for a tall plan'], ['auto', 'Whichever draws the plan larger']].map(([v, l]) => `<option value="${v}"${b.planOrient === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
     <fieldset><legend>Pages</legend><div class="pageopts">${pg('cover', 'Cover')}${pg('plan', 'Planting plan')}${pg('palette', 'Plant palette')}${pg('guilds', 'Guilds and planting lists')}${pg('schedule', 'Plant schedule')}${pg('calendar', 'Interest calendar')}${pg('pricing', 'Pricing')}</div></fieldset>
     <fieldset><legend>Pricing</legend>
       <label class="field"><span>Prices</span><select data-bk="prices" aria-label="How prices show in the booklet">${[['none', 'None'], ['rough', 'Rough estimate'], ['itemised', 'Itemised']].map(([v, l]) => `<option value="${v}"${b.prices === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
@@ -13937,7 +13939,7 @@ async function renderPages() {
   if (gen !== pagesGen) return;
   const pages = bookletPages(img, false);
   const w = Math.min(wrap.clientWidth - 12, 1123), k = Math.max(0.3, w / 1123);
-  wrap.innerHTML = pages.length ? pages.map(h => `<div class="pwrap" style="width:${1123 * k}px;height:${794 * k}px">${h.replace('<div class="bpage', `<div style="transform:scale(${k})" class="bpage`)}</div>`).join('') : '<p class="empty">Turn on at least one page.</p>';
+  wrap.innerHTML = pages.length ? pages.map(h => `<div class="pwrap" style="width:${(/^<div class="bpage [^"]*\bbport\b/.test(h) ? 794 : 1123) * k}px;height:${(/^<div class="bpage [^"]*\bbport\b/.test(h) ? 1123 : 794) * k}px">${h.replace('<div class="bpage', `<div style="transform:scale(${k})" class="bpage`)}</div>`).join('') : '<p class="empty">Turn on at least one page.</p>';
 }
 window.addEventListener('resize', () => { clearTimeout(BK.timer); BK.timer = setTimeout(() => renderPages(), 200); });
 /* ---------- PDFs: the plan as true vector lines, a scaled plan sheet, and the booklet ---------- */
@@ -13974,6 +13976,24 @@ async function underlayPicture(u, bg) {
   const ctx = c.getContext('2d'); ctx.fillStyle = bg; ctx.fillRect(0, 0, c.width, c.height); ctx.globalAlpha = clamp(num(u.opacity, 0.6), 0.1, 1); ctx.drawImage(img, 0, 0, c.width, c.height);
   return c.toDataURL('image/jpeg', 0.88);
 }
+/* a booklet plan is cut to what is drawn: the plot and every piece of lettering (rulers, labels, the scale bar), not the
+   margin kept for the longest name either side, so a tall plan fills a tall page and no number is cut off at the edge */
+function printBox(markup, vb, font) {
+  const W = num(S.g.width), D = num(S.g.depth), m = Math.max(W, D) * 0.01, V = (Array.isArray(vb) ? vb : String(vb).split(' ')).map(Number);
+  let x0 = -m, y0 = -m, x1 = W + m, y1 = D + m, seen = 0;
+  /* the live plan is hidden on the presentation page, so the lettering is measured in an unseen copy of the drawing */
+  const host = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  host.setAttribute('viewBox', V.join(' ')); host.setAttribute('font-family', font || 'sans-serif');
+  host.style.cssText = 'position:fixed;left:0;top:0;width:1200px;height:1200px;visibility:hidden;pointer-events:none';
+  host.innerHTML = markup; document.body.appendChild(host);
+  try {
+    const inv = host.getScreenCTM()?.inverse(); if (!inv) return V;
+    for (const t of host.querySelectorAll('text')) { if (!t.textContent.trim()) continue; const r = t.getBoundingClientRect(); if (!r.width) continue;
+      const a = new DOMPoint(r.left, r.top).matrixTransform(inv), c = new DOMPoint(r.right, r.bottom).matrixTransform(inv); seen++;
+      x0 = Math.min(x0, a.x - m); y0 = Math.min(y0, a.y - m); x1 = Math.max(x1, c.x + m); y1 = Math.max(y1, c.y + m); }
+  } finally { host.remove(); }
+  return seen || !host.querySelector('text') ? [x0, y0, x1 - x0, y1 - y0].map(v => +v.toFixed(4)) : V;
+}
 async function planVectorMarkup(o) {
   if (aerialOn()) await aerialReady(S.g.aerial).p;
   const font = await printFont();
@@ -13983,7 +14003,7 @@ async function planVectorMarkup(o) {
   if (o.mode === 'clean') S.prefs.showLabels = false;   // the presentation's two plans, as planImage draws them
   if (o.mode === 'named') { S.prefs.showLabels = true; if (bk().planLabels === 'numbers') { S.prefs.labelMode = 'number'; S.prefs.labelQty = false; } else { S.prefs.labelMode = 'common'; S.prefs.labelCultivar = true; } }
   let markup, vb;
-  try { renderMap(); markup = svg.innerHTML; vb = svg.getAttribute('viewBox').split(' ').map(Number); }
+  try { renderMap(); markup = svg.innerHTML; vb = svg.getAttribute('viewBox').split(' ').map(Number); if (!o.sheet) vb = printBox(markup, vb, font); }
   finally { S.print = null; Object.assign(S, { zoom: save.zoom, cx: save.cx, cy: save.cy, sel: save.sel, multi: save.multi, drag: save.drag, cal: save.cal }); S.prefs.labelMode = save.mode; S.prefs.labelQty = save.qty; S.prefs.labelSize = save.size; S.prefs.labelCultivar = save.cv; S.prefs.showLabels = save.show; renderMap(); }
   const cs = getComputedStyle(document.querySelector('.sheetref')), bg = cs.getPropertyValue('--ground').trim() || '#F1EBDF';
   markup = pdfText(vectorise(markup.replace(/var\((--[\w-]+)\)/g, (m, n) => cs.getPropertyValue(n).trim() || '#999'), o.lw));
@@ -14095,7 +14115,7 @@ async function exportSheet() {
    drawn into the PDF in its place: coloured blocks and rules as shapes, words as real text, photos cropped to fill
    their frame, swatches as vector shapes. Nothing is turned into a picture, so it's quick, sharp, and searchable. */
 async function paintPage(pdf, page) {
-  const box = page.getBoundingClientRect(), k = 297 / box.width, X = v => (v - box.left) * k, Y = v => (v - box.top) * k;
+  const box = page.getBoundingClientRect(), k = 297 / 1123, X = v => (v - box.left) * k, Y = v => (v - box.top) * k;
   const rgba = c => { const m = /rgba?\(([^)]+)\)/.exec(c || ''); if (!m) return null; const v = m[1].split(/[\s,/]+/).filter(Boolean).map(Number); const a = v.length > 3 ? v[3] : 1; return a > 0.02 ? { r: v[0], g: v[1], b: v[2], a } : null; };
   const opacity = a => { try { pdf.setGState(new pdf.GState({ opacity: a })); } catch {} };
   const range = document.createRange();
@@ -14187,8 +14207,8 @@ async function exportPdf() {
     BK.noplex = host.classList.contains('noplex'); host.innerHTML = bookletPages(img, true).join(''); BK.noplex = false; document.body.appendChild(host);
     await Promise.all([...host.querySelectorAll('img')].map(im => im.complete ? 0 : new Promise(r => { im.onload = im.onerror = r; })));
     await document.fonts?.ready;
-    const pdf = new window.jspdf.jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4', compress: true });
-    const els = [...host.children], k = 297 / 1123;
+    const els = [...host.children], k = 297 / 1123, orient = el => el.classList.contains('bport') ? 'portrait' : 'landscape';
+    const pdf = new window.jspdf.jsPDF({ orientation: orient(els[0]), unit: 'mm', format: 'a4', compress: true });
     const vecs = {};   // the plan as vector lines, drawn over the page picture where the plan image sits: one for each kind of plan
     for (let i = 0; i < els.length; i++) {
       msg.textContent = `Building page ${i + 1} of ${els.length}…`;
@@ -14202,7 +14222,7 @@ async function exportPdf() {
           spot = { vec, x: (r.left - pb.left) * k + (r.width * k - w) / 2, y: (r.top - pb.top) * k + (r.height * k - h) / 2, w, h }; pim.style.visibility = 'hidden';
         } catch { spot = null; pim.style.visibility = ''; }
       }
-      if (i) pdf.addPage('a4', 'landscape');
+      if (i) pdf.addPage('a4', orient(els[i]));
       await paintPage(pdf, els[i]);
       if (spot) { pdf.setFillColor('#F8F9F5'); pdf.rect(spot.x, spot.y, spot.w, spot.h, 'F'); await drawPlanVector(pdf, spot.vec, spot.x, spot.y, spot.w, spot.h); }
     }
@@ -15844,7 +15864,7 @@ function cleanGarden(d) {
     g.underlay = { assetId: safeId(u.assetId), kind: str(u.kind, 20), name: str(u.name, 200), natW: +u.natW, natH: +u.natH, mPerPx: numOrNull(u.mPerPx) > 0 ? +u.mPerPx : 0.01, opacity: clamp(numOrNull(u.opacity) ?? 0.6, 0.1, 1), calibrated: !!u.calibrated, ...(numOrNull(u.ox) ? { ox: +u.ox } : {}), ...(numOrNull(u.oy) ? { oy: +u.oy } : {}) };
   const b = d.booklet;
   if (b && typeof b === 'object') g.booklet = { subtitle: str(b.subtitle, 200), designer: str(b.designer, 200), site: str(b.site, 300), date: str(b.date, 80), intro: str(b.intro, 2000), notes: str(b.notes, 4000),
-    numberPlan: !!b.numberPlan, planLabels: b.planLabels === 'numbers' ? 'numbers' : 'names', includeSupply: !!b.includeSupply, vat: clamp(numOrNull(b.vat) ?? 0, 0, 50),
+    numberPlan: !!b.numberPlan, planLabels: b.planLabels === 'numbers' ? 'numbers' : 'names', planOrient: ['portrait', 'auto'].includes(b.planOrient) ? b.planOrient : 'landscape', includeSupply: !!b.includeSupply, vat: clamp(numOrNull(b.vat) ?? 0, 0, 50),
     prices: ['none', 'rough', 'itemised'].includes(b.prices) ? b.prices : 'rough', band: clamp(numOrNull(b.band) ?? 15, 0, 50),
     pages: Object.fromEntries(Object.keys(BK_DEFAULT().pages).map(k => [k, b.pages?.[k] !== false])),
     lines: (Array.isArray(b.lines) ? b.lines : []).slice(0, 40).map(l => ({ label: str(l?.label, 200), amount: numOrNull(l?.amount) ?? 0 })) };
