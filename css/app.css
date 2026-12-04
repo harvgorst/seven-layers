@@ -316,6 +316,15 @@ fieldset.pref { border: 1px solid var(--line); border-radius: 12px; padding: 14p
 .presset .field { grid-template-columns: 84px 1fr; }
 .presset fieldset { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin: 0; display: flex; flex-direction: column; gap: 8px; }
 .presset legend { font-family: var(--f-display); font-weight: 600; font-size: 16px; padding: 0 4px; }
+.presbar { position: sticky; top: -16px; z-index: 2; margin: -16px -16px 0; padding: 16px 16px 10px; background: var(--panel); border-bottom: 1px solid var(--line); display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.secbtn { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+.secbtn::before { content: "▾"; font-size: 12px; color: var(--muted); }
+.secbtn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+.psec.shut { padding-bottom: 0; border-bottom-color: transparent; border-left-color: transparent; border-right-color: transparent; }
+.psec.shut > :not(legend) { display: none !important; }
+.psec.shut .secbtn::before { content: "▸"; }
+.presset details.more > summary { cursor: pointer; font-size: 13px; color: var(--muted); }
+.presset details.more[open] { display: flex; flex-direction: column; gap: 8px; }
 .pageopts { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 10px; font-size: 13.5px; }
 .bkline { display: grid; grid-template-columns: 1fr 88px 28px; gap: 6px; align-items: center; }
 .prespages { overflow: auto; min-height: 0; display: flex; flex-direction: column; align-items: center; gap: 18px; padding: 4px 4px 24px; }

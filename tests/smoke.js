@@ -1694,7 +1694,7 @@ test('plant database: rows ruled in their layer colour, the species form grouped
   const hex = rule.col.replace('#', ''), rgb = [0, 2, 4].map(i => parseInt(hex.slice(i, i + 2), 16)).join(', ');
   ok(rule.sh.includes(rgb), 'the rule is the layer colour ' + rule.col + ', got ' + rule.sh);
   await app.page.click('#dbMine [data-edit=p0]'); await app.page.waitForSelector('#plantModal:not([hidden])');
-  for (const h of ['Identity', 'Interest', 'Size']) ok(await app.page.isVisible(`#plantModalBody .fgrp:text-is("${h}")`), h + ' heading shown');
+  for (const h of ['Name', 'Look and season', 'Size', 'Buying']) ok(await app.page.isVisible(`#plantModalBody .fgrp:text-is("${h}")`), h + ' heading shown');
   eq(app.errors, [], 'no errors');
   await app.close();
   app = await open({ ...sample(), 'settings/prefs': { theme: 'eiderdown', themeV: 1 } });

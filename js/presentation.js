@@ -378,43 +378,46 @@ function renderPresentation(full) {
   if (full || !el.dataset.for || el.dataset.for !== S.g.id) renderPresSettings();
   renderPages();
 }
+let PRES_SHUT = {}; try { PRES_SHUT = JSON.parse(localStorage.getItem('sl-presShut') || '{}') || {}; } catch (e) { /* a private window: everything starts open */ }
 function renderPresSettings() {
   const b = bk(), el = $('presSet'); el.dataset.for = S.g.id;
-  const pg = (k, l) => `<label class="checks"><input type="checkbox" data-bkpage="${k}"${b.pages[k] ? ' checked' : ''}> ${l}</label>`;
-  el.innerHTML = `<div><span class="lbl">Presentation</span><h2 id="presH">Client booklet</h2></div>
-    <p class="note" style="margin:0">A4 landscape; the planting plan can go portrait. The garden name and client come from Garden details.</p>
-    <label class="field"><span>Heading</span><input type="text" data-bk="subtitle" value="${esc(b.subtitle)}"></label>
-    <label class="field"><span>Site</span><input type="text" data-bk="site" value="${esc(b.site)}" placeholder="Address or site name"></label>
-    <label class="field"><span>Designer</span><input type="text" data-bk="designer" value="${esc(b.designer)}" placeholder="Your name or studio"></label>
-    <label class="field"><span>Date</span><input type="text" data-bk="date" value="${esc(b.date)}"></label>
-    <div class="field"><span>Logo</span><div class="row" style="flex-wrap:nowrap;align-items:center">${logoUrl() ? `<img src="${esc(logoUrl())}" alt="Your logo" style="max-width:96px;max-height:40px;object-fit:contain">` : ''}<label class="btn sm" style="cursor:pointer">${logoUrl() ? 'Replace' : 'Add your logo'}<input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml,.svg" data-logo hidden></label>${logoUrl() ? '<button class="btn sm" type="button" data-logodel>Remove</button>' : ''}</div></div>
-    <label style="display:flex;flex-direction:column;gap:4px"><span class="lbl">Introduction (cover)</span><textarea rows="3" data-bk="intro" placeholder="A short note about the planting concept">${esc(b.intro)}</textarea></label>
-    <label class="field"><span>Plan labels</span><select data-bk="planLabels" aria-label="How plants are labelled on the presentation plan"><option value="names">Plant names</option><option value="numbers"${b.planLabels === 'numbers' ? ' selected' : ''}>Numbers, with the list beside the plan</option></select></label>
-    <label class="field"><span>Plan page</span><select data-bk="planOrient" aria-label="Which way up the planting plan page is">${[['landscape', 'Landscape'], ['portrait', 'Portrait, for a tall plan'], ['auto', 'Whichever draws the plan larger']].map(([v, l]) => `<option value="${v}"${b.planOrient === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
-    <fieldset><legend>Pages</legend><div class="pageopts">${pg('cover', 'Cover')}${pg('plan', 'Planting plan')}${pg('palette', 'Plant palette')}${pg('guilds', 'Guilds and planting lists')}${pg('schedule', 'Plant schedule')}${pg('calendar', 'Interest calendar')}${pg('pricing', 'Pricing')}</div></fieldset>
-    <fieldset><legend>Pricing</legend>
-      <label class="field"><span>Prices</span><select data-bk="prices" aria-label="How prices show in the booklet">${[['none', 'None'], ['rough', 'Rough estimate'], ['itemised', 'Itemised']].map(([v, l]) => `<option value="${v}"${b.prices === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
+  const pg = (k, l, off) => `<label class="checks"${off ? ' title="There are no guilds or planting lists in this garden yet" style="opacity:.55"' : ''}><input type="checkbox" data-bkpage="${k}"${b.pages[k] && !off ? ' checked' : ''}${off ? ' disabled' : ''}> ${l}</label>`;
+  /* each part of the booklet folds away, and stays folded; the download sits at the top */
+  const sec = (k, title, body) => `<fieldset class="psec${PRES_SHUT[k] ? ' shut' : ''}" data-sec="${k}"><legend><button type="button" class="secbtn" data-sectog="${k}" aria-expanded="${!PRES_SHUT[k]}">${title}</button></legend>
+      ${body}</fieldset>`;
+  el.innerHTML = `<div class="presbar"><div><span class="lbl">Presentation</span><h2 id="presH">Client booklet</h2></div>
+    <button class="btn primary" type="button" id="presPdf">Download booklet PDF</button></div>
+    ${sec('cover', 'Cover', `<p class="note" style="margin:0">The garden name and client come from Garden details.</p>
+      <label class="field"><span>Heading</span><input type="text" data-bk="subtitle" value="${esc(b.subtitle)}"></label>
+      <label class="field"><span>Site</span><input type="text" data-bk="site" value="${esc(b.site)}" placeholder="Address or site name"></label>
+      <label class="field"><span>Designer</span><input type="text" data-bk="designer" value="${esc(b.designer)}" placeholder="Your name or studio"></label>
+      <label class="field"><span>Date</span><input type="text" data-bk="date" value="${esc(b.date)}"></label>
+      <div class="field"><span>Logo</span><div class="row" style="flex-wrap:nowrap;align-items:center">${logoUrl() ? `<img src="${esc(logoUrl())}" alt="Your logo" style="max-width:96px;max-height:40px;object-fit:contain">` : ''}<label class="btn sm" style="cursor:pointer">${logoUrl() ? 'Replace' : 'Add your logo'}<input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml,.svg" data-logo hidden></label>${logoUrl() ? '<button class="btn sm" type="button" data-logodel>Remove</button>' : ''}</div></div>
+      <label style="display:flex;flex-direction:column;gap:4px"><span class="lbl">Introduction (cover)</span><textarea rows="3" data-bk="intro" placeholder="A short note about the planting concept">${esc(b.intro)}</textarea></label>`)}
+    ${sec('pages', 'Pages', `<div class="pageopts">${pg('cover', 'Cover')}${pg('plan', 'Planting plan')}${pg('palette', 'Plant palette')}${pg('guilds', 'Guilds and planting lists', !guildRows().some(gd => gd.items.length))}${pg('schedule', 'Plant schedule')}${pg('calendar', 'Interest calendar')}${pg('pricing', 'Pricing')}</div>
+      <label class="field"><span>Plan page</span><select data-bk="planOrient" aria-label="Which way up the planting plan page is">${[['landscape', 'Landscape'], ['portrait', 'Portrait, for a tall plan'], ['auto', 'Whichever draws the plan larger']].map(([v, l]) => `<option value="${v}"${b.planOrient === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
+      <label class="field"><span>Plan labels</span><select data-bk="planLabels" aria-label="How plants are labelled on the presentation plan"><option value="names">Plant names</option><option value="numbers"${b.planLabels === 'numbers' ? ' selected' : ''}>Numbers, with the list beside the plan</option></select></label>`)}
+    ${sec('pricing', 'Pricing', `<label class="field"><span>Prices</span><select data-bk="prices" aria-label="How prices show in the booklet">${[['none', 'None'], ['rough', 'Rough estimate'], ['itemised', 'Itemised']].map(([v, l]) => `<option value="${v}"${b.prices === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
       ${b.prices === 'rough' ? `<label class="field"><span>Give or take %</span><input type="number" min="0" max="50" step="5" data-bk="band" value="${num(b.band, 15)}"></label>` : ''}
       <p class="note" style="margin:0">${b.prices === 'itemised' ? 'The schedule shows each plant’s price and the pricing page the exact total.' : b.prices === 'rough' ? 'The schedule shows no prices; the pricing page gives plant supply as a rounded range.' : 'No prices anywhere in the booklet. The Plant schedule tab still shows them to you.'}</p>
-      <label class="checks"><input type="checkbox" data-bk="includeSupply"${b.includeSupply ? ' checked' : ''}> Include plant supply from the schedule</label>
       ${b.lines.map((l, i) => `<div class="bkline"><input type="text" data-bkline="${i}" data-bkfield="label" value="${esc(l.label)}" placeholder="e.g. Site survey" aria-label="Item"><input type="number" step="0.01" data-bkline="${i}" data-bkfield="amount" value="${num(l.amount) || ''}" placeholder="0.00" aria-label="Amount"><button class="btn sm" type="button" data-bkdel="${i}" aria-label="Remove line">×</button></div>`).join('')}
       <button class="btn sm" type="button" data-bkadd style="align-self:flex-start">Add line</button>
+      <details class="more"${b.vat || !b.includeSupply ? ' open' : ''}><summary>More pricing options</summary>
+      <label class="checks"><input type="checkbox" data-bk="includeSupply"${b.includeSupply ? ' checked' : ''}> Include plant supply from the schedule</label>
       <label class="field"><span>VAT %</span><input type="number" min="0" max="50" step="0.5" data-bk="vat" value="${num(b.vat) || ''}" placeholder="None"></label>
-      <label style="display:flex;flex-direction:column;gap:4px"><span class="lbl">Notes</span><textarea rows="3" data-bk="notes">${esc(b.notes)}</textarea></label></fieldset>
-    <button class="btn primary" type="button" id="presPdf">Download booklet PDF</button>
-    ${phased() ? `<fieldset><legend>Phases</legend><p class="note" style="margin:0">Each phase gets its own plan page, with earlier phases faint, and a subtotal in the schedule.</p>
-      ${[1, 2, 3].map(k => `<label class="field"><span>Phase ${k}</span><input type="text" data-phname="${k}" value="${esc(phaseName(k))}" placeholder="e.g. ${['Structure and hedging', 'Year 2 planting', 'Underplanting'][k - 1]}"></label>`).join('')}</fieldset>` : ''}
-    <fieldset><legend>Scaled plan sheet</legend>
-      <p class="note" style="margin:0">The plan on its own at a true scale, with a title block and plant key, for setting out on site.</p>
+      <label style="display:flex;flex-direction:column;gap:4px"><span class="lbl">Notes</span><textarea rows="3" data-bk="notes">${esc(b.notes)}</textarea></label></details>`)}
+    ${phased() ? sec('phases', 'Phases', `<p class="note" style="margin:0">Each phase gets its own plan page, with earlier phases faint, and a subtotal in the schedule.</p>
+      ${[1, 2, 3].map(k => `<label class="field"><span>Phase ${k}</span><input type="text" data-phname="${k}" value="${esc(phaseName(k))}" placeholder="e.g. ${['Structure and hedging', 'Year 2 planting', 'Underplanting'][k - 1]}"></label>`).join('')}`) : ''}
+    ${sec('sheet', 'Scaled plan sheet', `<p class="note" style="margin:0">The plan on its own at a true scale, with a title block and plant key, for setting out on site.</p>
       <label class="field"><span>Paper</span><select data-sheet="paper">${Object.keys(PAPER).map(k => `<option${sheetOpts().paper === k ? ' selected' : ''}>${k}</option>`).join('')}</select></label>
       <label class="field"><span>Orientation</span><select data-sheet="orient">${[['auto', 'Whichever fits best'], ['landscape', 'Landscape'], ['portrait', 'Portrait']].map(([v, l]) => `<option value="${v}"${sheetOpts().orient === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
       <label class="field"><span>Scale</span><select data-sheet="scale"><option value="0">Largest that fits</option>${[20, 25, 50, 100, 200, 250, 500].map(n => `<option value="${n}"${sheetOpts().scale === n ? ' selected' : ''}>1:${n}</option>`).join('')}</select></label>
       ${phased() || sheetOpts().phase ? `<label class="field"><span>Phase</span><select data-sheet="phase"><option value="0">All phases</option>${[1, 2, 3].map(k => `<option value="${k}"${sheetOpts().phase === k ? ' selected' : ''}>${esc(phaseTitle(k))}</option>`).join('')}</select></label>` : ''}
       <label class="checks"><input type="checkbox" data-sheet="numbered"${sheetOpts().numbered ? ' checked' : ''}> Number plants to match the schedule</label>
       <p class="note" id="sheetNote" style="margin:0">${esc(sheetNote())}</p>
-      <button class="btn" type="button" id="sheetPdf" style="align-self:flex-start">Download plan sheet</button></fieldset>
-    <button class="btn" type="button" id="findMissing" style="align-self:flex-start"${paletteRows().some(r => !photoUrl(r.p)) ? '' : ' disabled'}>Find missing photos online</button>
-    <p class="note" id="presMsg" style="margin:0" aria-live="polite">Click “Add photo” on a plant in the palette to use your own close-up, or “Find photo” to choose one from Wikimedia Commons.</p>`;
+      <button class="btn" type="button" id="sheetPdf" style="align-self:flex-start">Download plan sheet</button>`)}
+    ${sec('photos', 'Photos', `<p class="note" id="presMsg" style="margin:0" aria-live="polite">Click “Add photo” on a plant in the palette to use your own close-up, or “Find photo” to choose one from Wikimedia Commons.</p>
+      <button class="btn" type="button" id="findMissing" style="align-self:flex-start"${paletteRows().some(r => !photoUrl(r.p)) ? '' : ' disabled'}>Find missing photos online</button>`)}`;
 }
 $('presSet').addEventListener('click', e => {
   if (!S.g) return;
@@ -423,6 +426,7 @@ $('presSet').addEventListener('click', e => {
   if (e.target.closest('[data-bkadd]')) { b.lines = [...b.lines, { label: '', amount: 0 }]; S.g.booklet = b; saveGarden(); renderPresSettings(); renderPages(); return; }
   const del = e.target.closest('[data-bkdel]'); if (del) { b.lines = b.lines.filter((_, i) => i !== +del.dataset.bkdel); S.g.booklet = b; saveGarden(); renderPresSettings(); renderPages(); return; }
   if (e.target.closest('[data-logodel]')) { const old = S.prefs.logoId; delete S.prefs.logoId; savePrefs(); if (BK.localLogo) { URL.revokeObjectURL(BK.localLogo); BK.localLogo = null; } if (old && S.assets) S.assets.delete(old).catch(() => {}); renderPresSettings(); renderPages(); return; }
+  const tog = e.target.closest('[data-sectog]'); if (tog) { const k = tog.dataset.sectog; PRES_SHUT[k] = !PRES_SHUT[k]; try { localStorage.setItem('sl-presShut', JSON.stringify(PRES_SHUT)); } catch (err) { /* not kept */ } tog.closest('.psec').classList.toggle('shut', PRES_SHUT[k]); tog.setAttribute('aria-expanded', String(!PRES_SHUT[k])); return; }
   if (e.target.id === 'presPdf') exportPdf();
   if (e.target.id === 'sheetPdf') exportSheet();
 });

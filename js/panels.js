@@ -343,7 +343,7 @@ function renderPlantEditor(el) {
   el.innerHTML = `<div class="card-h sphead"><h2 style="font-size:17px">${p._new ? 'New species' : 'Edit species'}${p.example ? ' <span class="ex">Example</span>' : ''}</h2>
       <span class="row" style="gap:6px"><button class="btn sm" type="button" data-act="cancelPlant">Cancel</button><button class="btn sm primary" type="button" data-act="savePlant">Save</button></span></div>
     <p class="note" id="plantErr" style="margin:0;color:var(--crit)"></p>
-    <h3 class="fgrp">Identity</h3>
+    <h3 class="fgrp">Name</h3>
     <label class="field"><span>Botanical</span><input id="sp-bot" type="text" data-p="botanical" value="${esc(p.botanical)}" autocomplete="off" placeholder="Start typing to look it up"></label>
     <div class="field" id="pfafRow" hidden><span></span><div class="pfafsug" id="pfafSug" role="listbox" aria-label="Matches from Plants For A Future"></div></div>
     ${p.pfaf ? `<p class="note" id="pfafNote" style="margin:0">${p._pfafGot ? (p._pfafGot.length ? 'Filled in ' + esc(p._pfafGot.join(', ')) + '. ' : 'Nothing left to fill in. ') : ''}Details from <a href="https://pfaf.org" target="_blank" rel="noopener">Plants For A Future</a> (CC BY 4.0): check them, and choose the colour yourself.</p>` : ''}
@@ -352,10 +352,7 @@ function renderPlantEditor(el) {
     <label class="field"><span>Layer</span><select id="sp-role" data-p="role">${opt(ROLES, p.role)}</select></label>
     <label class="field"><span>Cultivar / rootstock</span><input id="sp-cult" type="text" data-p="cultivar" value="${esc(p.cultivar)}"></label>
     <label class="field"><span>Flowering group</span><input id="sp-fg" type="text" data-p="floweringGroup" value="${esc(p.floweringGroup)}" placeholder="e.g. 3, to pick pollination partners"></label>
-    ${p.existing ? '' : `<label class="field"><span>Pot size</span><input id="sp-sup" type="text" data-p="supply" value="${esc(p.supply)}" placeholder="2L pot, bare-root…"></label>
-    <label class="field"><span>Price (${esc(S.prefs.currency || '£')})</span><input id="sp-cost" type="number" min="0" step="0.01" data-p="cost" value="${p.cost ?? ''}"></label>
-    ${(p.sizes || []).length ? `<div class="field"><span>Other sizes</span><div class="szs">${p.sizes.map((x, i) => `<button class="btn sm" type="button" data-usesize="${i}" title="Use this pot size and price">${esc(x.supply || 'Another size')}${x.cost != null && x.cost !== '' ? ' · ' + money(num(x.cost)) : ''}</button>`).join('')}</div></div>` : ''}`}
-    <h3 class="fgrp">Interest</h3>
+    <h3 class="fgrp">Look and season</h3>
     <div class="field" style="align-items:start"><span style="padding-top:4px">Interest</span><div style="display:flex;flex-direction:column;gap:6px;flex:1">
       <select id="sp-kind" aria-label="What the plant is grown for: its interest" style="align-self:flex-start">${Object.entries(KINDS).map(([k, v]) => `<option value="${k}"${interestOf(p) === k ? ' selected' : ''}>${v[0]}</option>`).join('')}</select>
       ${monthSlider(p)}</div></div>
@@ -367,6 +364,10 @@ function renderPlantEditor(el) {
     <h3 class="fgrp">Size</h3>
     <div class="field"><span>${p.existing ? 'Current height × spread' : 'Height × spread'}</span><div class="pair"><input id="sp-h" aria-label="Mature height in metres" type="number" min="0" step="0.05" data-p="height" value="${p.height ?? ''}"><input id="sp-s" aria-label="Mature spread in metres" type="number" min="0.05" step="0.05" data-p="spread" value="${p.spread ?? ''}"></div></div>
     <div class="field"><span>Photo</span><div class="row" style="flex-wrap:nowrap;align-items:center">${photoUrl(p) ? `<img src="${esc(photoUrl(p))}" alt="" style="width:56px;height:56px;object-fit:cover;border-radius:8px;border:1px solid var(--line)">` : ''}<label class="btn sm" style="cursor:pointer">${photoUrl(p) ? 'Replace photo' : 'Add a close-up photo'}<input type="file" accept="image/*" data-photo-edit hidden></label><button class="btn sm" type="button" data-act="findPhotoEdit">Find a photo online</button>${p.photoId ? '<button class="btn sm" type="button" data-act="clearPhoto">Remove</button>' : ''}</div>${p.photoCredit && p.photoId ? `<span class="note">${esc(photoCreditText(p.photoCredit))}</span>` : ''}</div>
+    ${p.existing ? '' : '<h3 class="fgrp">Buying</h3>'}
+    ${p.existing ? '' : `<label class="field"><span>Pot size</span><input id="sp-sup" type="text" data-p="supply" value="${esc(p.supply)}" placeholder="2L pot, bare-root…"></label>
+    <label class="field"><span>Price (${esc(S.prefs.currency || '£')})</span><input id="sp-cost" type="number" min="0" step="0.01" data-p="cost" value="${p.cost ?? ''}"></label>
+    ${(p.sizes || []).length ? `<div class="field"><span>Other sizes</span><div class="szs">${p.sizes.map((x, i) => `<button class="btn sm" type="button" data-usesize="${i}" title="Use this pot size and price">${esc(x.supply || 'Another size')}${x.cost != null && x.cost !== '' ? ' · ' + money(num(x.cost)) : ''}</button>`).join('')}</div></div>` : ''}`}
     <details class="more" id="sp-more"${S.moreOpen || p.existing ? ' open' : ''}><summary>More details</summary><div class="morebody">
     <h3 class="fgrp">On site</h3>
     ${getPage() === 'database' && !p.existing ? '' : `<div class="field"><span>On site</span><label class="checks"><input type="checkbox" id="sp-existing" data-pb="existing"${p.existing ? ' checked' : ''}> Existing plant, already in the garden</label></div>`}
