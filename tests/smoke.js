@@ -2550,13 +2550,16 @@ test('plant lists: a foraging hedge drawn as one area, its plants typed in or wo
   await p.click('[data-act=bedList]'); await p.waitForTimeout(150);
   ok(await p.isVisible('#listModal') && /Foraging hedge/.test(await p.textContent('#listH')), 'the plant list opens for the hedge');
   ok(/about 10\.0 m/.test(await p.textContent('#listBody')), 'it knows the hedge is 10 m long, got ' + (await p.textContent('#listBody')).match(/about [\d.]+ m/));
+  // plants are added the same way as to the garden: tick them in the Add plants window
+  const pick = async (...ids) => { await p.click('#lst-add'); ok(await p.isVisible('#addModal') && /plant list/.test(await p.textContent('#addH')), 'Add plants opens for the list');
+    for (const id of ids) await p.check(`#addModal [data-ap=${id}]`); await p.click('[data-apx=add]'); await p.waitForTimeout(100); ok(await p.isVisible('#listModal'), 'and goes back to the list'); };
   // typed numbers
-  await p.selectOption('#lst-add', 'p2'); await p.waitForTimeout(100);
+  await pick('p2');
   await p.fill('#lst-qty0', '40'); await p.press('#lst-qty0', 'Enter'); await p.waitForTimeout(100);
   // a mix: 5 per metre in 2 rows = 100 plants, shared 3 : 1
   await p.fill('#lst-per', '5'); await p.press('#lst-per', 'Enter'); await p.fill('#lst-rows', '2'); await p.press('#lst-rows', 'Enter');
-  await p.selectOption('#lst-add', 'p4'); await p.waitForTimeout(100);
-  await p.fill('#lst-pct1', '75'); await p.press('#lst-pct1', 'Enter'); await p.selectOption('#lst-add', 'p5'); await p.fill('#lst-pct2', '25'); await p.press('#lst-pct2', 'Enter'); await p.waitForTimeout(100);
+  await pick('p4', 'p5');
+  await p.fill('#lst-pct1', '75'); await p.press('#lst-pct1', 'Enter'); await p.fill('#lst-pct2', '25'); await p.press('#lst-pct2', 'Enter'); await p.waitForTimeout(100);
   ok(/100 plants in the mix/.test(await p.textContent('#listBody')), 'the mix is worked out from the length, got ' + await p.textContent('#listBody'));
   eq([await p.inputValue('#lst-qty0'), await p.getAttribute('#lst-qty1', 'placeholder'), await p.getAttribute('#lst-qty2', 'placeholder')], ['40', '75', '25'], 'a typed number stays; the mix shares out the rest');
   await p.keyboard.press('Escape'); await p.waitForTimeout(900);
@@ -2574,6 +2577,28 @@ test('plant lists: a foraging hedge drawn as one area, its plants typed in or wo
   // one undo takes the whole list back
   await p.click('#undoBtn'); await p.waitForTimeout(1200);
   ok(!((await app.store('gardens/g1')).beds || []).some(b => b.list), 'one undo takes the list away');
+  eq(app.errors, [], 'no errors');
+});
+
+test('plant lists: Add plants picks from the whole database; new ones join the garden; a new species made there goes on the list', async open => {
+  const app = await open(sample()), p = app.page;
+  await p.click('#detailsBtn'); await p.click('#newGardenBtn');
+  await p.fill('#ng-name', 'Back border'); await p.uncheck('#ng-map'); await p.click('#newGardenForm button[type=submit]'); await p.waitForTimeout(400);
+  await p.click('[data-tool=bed]'); await p.click('[data-bedshape=rect]'); await app.dragPlan(1, 1, 6, 1.6); await p.waitForTimeout(300);
+  await p.click('[data-act=bedList]'); await p.click('#lst-add');
+  const offered = await p.$$eval('#addModal [data-ap]', l => l.map(x => x.dataset.ap));
+  ok(offered.length === 6 && !offered.includes('ex1'), 'the whole database is offered though the library is empty, got ' + offered);
+  await p.check('#addModal [data-ap=p1]'); await p.check('#addModal [data-ap=p3]');
+  await p.mouse.click(5, 5); ok(await p.isVisible('#addModal'), 'a stray click keeps it');
+  await p.click('[data-apx=add]'); await p.waitForTimeout(100);
+  eq(await p.$$eval('#listBody tbody tr', l => l.length), 2, 'both on the list');
+  await p.click('#lst-add');
+  eq(await p.$$eval('#addModal [data-ap]', l => l.filter(x => ['p1', 'p3'].includes(x.dataset.ap)).length), 0, 'what is on the list is not offered again');
+  await p.click('[data-apx=new]'); await p.fill('#sp-common', 'Blackthorn'); await p.click('[data-act=savePlant]'); await p.waitForTimeout(600);
+  ok(await p.isVisible('#listModal') && /Blackthorn/.test(await p.textContent('#listBody')), 'a new species made from the list goes on it and the list opens again');
+  await p.click('[data-lst=close]'); await p.waitForTimeout(900);
+  const lib = await p.$$eval('#lib li[data-pid]', l => l.map(x => x.dataset.pid));
+  ok(lib.length === 3 && lib.includes('p1') && lib.includes('p3'), 'they joined the garden’s library too, got ' + lib);
   eq(app.errors, [], 'no errors');
 });
 

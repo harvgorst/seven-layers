@@ -10727,24 +10727,35 @@ $('mapModal').addEventListener('submit', async e => {
 
 /* Add plants: tick species from your plant database to bring into this garden's library, or make a new one.
    Plants recorded as existing on another site are never offered: they belong to that garden. */
-const AP = { q: '', sel: new Set() };
-function openAddPlants() {   /* ticks made earlier in this garden come back if the window was closed before adding them */
-  if (AP.gid !== S.g?.id) { AP.sel = new Set(); AP.gid = S.g?.id; } AP.q = ''; $('addModal').hidden = false; renderAddPlants(); setTimeout(() => $('ap-q')?.focus(), 0); }
-function closeAddPlants() { $('addModal').hidden = true; }
+const AP = { q: '', sel: new Set(), bed: null, sels: {} };
+const apBed = () => AP.bed ? beds().find(b => b.id === AP.bed) : null;
+function openAddPlants(bedId = null) {   /* ticks made earlier come back if the window was closed before adding them; kept apart for the garden and for each area's list */
+  AP.bed = bedId; const key = (S.g?.id || '') + '|' + (bedId || ''); AP.sel = AP.sels[key] ||= new Set();
+  AP.q = ''; $('addModal').hidden = false; renderAddPlants(); setTimeout(() => $('ap-q')?.focus(), 0); }
+function closeAddPlants() { $('addModal').hidden = true; if (AP.bed) { const id = AP.bed; AP.bed = null; if (beds().some(b => b.id === id)) openList(id, true); } }
+/* an area's plant list takes the ticked species; they join this garden's library too */
+function addToList(b, ids) {
+  const L = (b.list || []).filter(it => plantById(it.pid)), have = new Set(L.map(it => it.pid)), add = ids.filter(id => !have.has(id) && plantById(id)); if (!add.length) return 0;
+  if (!(LST.cp && LST.sid === b.id)) { checkpoint(); LST.cp = true; LST.sid = b.id; } const mixed = num(b.listPer, 0) > 0;
+  for (const id of add) L.push({ pid: id, qty: mixed ? null : 1, pct: mixed ? Math.max(1, Math.round(100 / (L.length + 1))) : null });
+  b.list = L; const lib = libIds(), nl = add.filter(id => !lib.has(id)); if (nl.length) S.g.palette = [...new Set([...(S.g.palette || [...lib]), ...nl])];
+  saveGarden(); return add.length;
+}
 /* windows where work is under way don't close on a stray click outside them: they pulse instead, and close with their own buttons or Esc */
 function nudgeModal(m) { const c = m.querySelector('.card'); if (!c) return; c.classList.remove('nudge'); void c.offsetWidth; c.classList.add('nudge'); setTimeout(() => c.classList.remove('nudge'), 450); }
 const apFacts = p => { const f = [p.supply, num(p.cost) > 0 ? money(num(p.cost)) : '', p.floweringGroup ? 'Flowering group ' + p.floweringGroup : ''].filter(Boolean); return f.length ? `<span class="apf">${esc(f.join(', '))}</span>` : ''; };   // pot size, price and flowering group
 function renderAddPlants() {
-  const lib = libIds(), q = AP.q.trim().toLowerCase();
-  const all = S.plants.filter(p => !p.existing && !lib.has(p.id)), list = all.filter(p => !q || [p.common, p.botanical, p.cultivar, p.supply, ROLES[layerOf(p.role)]].join(' ').toLowerCase().includes(q))
+  const lib = libIds(), q = AP.q.trim().toLowerCase(), tb = apBed(), onList = new Set((tb?.list || []).map(it => it.pid));
+  const all = S.plants.filter(p => !p.existing && (tb ? !onList.has(p.id) : !lib.has(p.id))), list = all.filter(p => !q || [p.common, p.botanical, p.cultivar, p.supply, ROLES[layerOf(p.role)]].join(' ').toLowerCase().includes(q))
     .sort((a, b) => (LAYER_ORDER.indexOf(layerOf(a.role)) - LAYER_ORDER.indexOf(layerOf(b.role))) || (a.common || '').localeCompare(b.common || ''));
   const rows = list.map((p, i) => (i === 0 || layerOf(list[i - 1].role) !== layerOf(p.role) ? `<div class="lh" style="--lc:var(--r-${layerOf(p.role)})">${esc(ROLES[layerOf(p.role)])}</div>` : '')
     + `<label><input type="checkbox" data-ap="${p.id}"${AP.sel.has(p.id) ? ' checked' : ''}>${plantSwatch(p)}<span><b>${esc(p.common ? withCultivar(p.common, p) : 'Unnamed')}</b> <i>${esc(p.botanical || '')}</i>${apFacts(p)}</span><span class="pv">${num(p.spread).toFixed(1)} m</span></label>`).join('');
-  $('addBody').innerHTML = `<div class="card-h"><h2 id="addH">Add plants to ${esc(S.g?.name || 'this garden')}</h2><button class="btn sm" type="button" data-apx="close">Close</button></div>
-    <p class="note" style="margin:0">Tick species from your plant database to use in this design, or make a new one. Plants already in this garden aren’t listed, and plants recorded as existing on another site stay with that garden.</p>
+  const tn = tb ? ((tb.name || '').trim() || (areaKind(tb) === 'guild' ? guildName(tb) : areaDefault(tb))) : '';
+  $('addBody').innerHTML = `<div class="card-h"><h2 id="addH">Add plants to ${esc(tb ? tn + '’s plant list' : S.g?.name || 'this garden')}</h2><button class="btn sm" type="button" data-apx="close">${tb ? 'Back to the list' : 'Close'}</button></div>
+    <p class="note" style="margin:0">${tb ? `Tick species from your plant database to put on the list, or make a new one. Any not yet in this garden’s library join it too. Plants already on the list aren’t shown.` : `Tick species from your plant database to use in this design, or make a new one. Plants already in this garden aren’t listed, and plants recorded as existing on another site stay with that garden.`}</p>
     <input type="text" id="ap-q" value="${esc(AP.q)}" placeholder="Search your plant database" autocomplete="off">
-    <div class="addlist" id="ap-list">${rows || `<p class="empty" style="margin:8px">${all.length ? 'Nothing in your database matches. Try Search Plants For A Future below.' : 'Every species in your database is already in this garden.'}</p>`}</div>
-    <div class="row" style="justify-content:space-between"><span class="row" style="gap:6px"><button class="btn sm" type="button" data-apx="new">New species…</button><button class="btn sm" type="button" data-apx="pfaf" title="Search the whole Plants For A Future list and add from it">Search Plants For A Future…</button></span>
+    <div class="addlist" id="ap-list">${rows || `<p class="empty" style="margin:8px">${all.length ? 'Nothing in your database matches. Try Search Plants For A Future below.' : (tb ? 'Every species in your database is already on the list.' : 'Every species in your database is already in this garden.')}</p>`}</div>
+    <div class="row" style="justify-content:space-between"><span class="row" style="gap:6px"><button class="btn sm" type="button" data-apx="new">New species…</button>${tb ? '' : '<button class="btn sm" type="button" data-apx="pfaf" title="Search the whole Plants For A Future list and add from it">Search Plants For A Future…</button>'}</span>
       <span class="row" style="gap:6px"><button class="btn sm" type="button" data-apx="close">Cancel</button><button class="btn sm primary" type="button" data-apx="add"${AP.sel.size ? '' : ' disabled'}>Add ${AP.sel.size ? plural(AP.sel.size, 'plant') : 'plants'}</button></span></div>`;
 }
 $('addModal').addEventListener('click', e => {
@@ -10752,8 +10763,11 @@ $('addModal').addEventListener('click', e => {
   const b = e.target.closest('[data-apx]'); if (!b) return;
   if (b.dataset.apx === 'close') closeAddPlants();
   if (b.dataset.apx === 'pfaf') { closeAddPlants(); openPfaf(AP.q); }
-  if (b.dataset.apx === 'new') { closeAddPlants(); openPlantEditor(null); if (S.editPlant) { S.editPlant._toGarden = true; } }
-  if (b.dataset.apx === 'add') { const n = addToLibrary([...AP.sel]); AP.sel = new Set(); closeAddPlants(); renderLibrary(); setStatus(n ? `Added ${plural(n, 'plant')} to this garden` : 'Saved'); }
+  if (b.dataset.apx === 'new') { const tb = AP.bed; AP.bed = null; closeAddPlants(); openPlantEditor(null); if (S.editPlant) { S.editPlant._toGarden = true; if (tb) S.editPlant._toList = tb; } }
+  if (b.dataset.apx === 'add') {
+    const tb = apBed(), n = tb ? addToList(tb, [...AP.sel]) : addToLibrary([...AP.sel]); AP.sel.clear(); closeAddPlants(); renderLibrary();
+    setStatus(n ? `Added ${plural(n, 'plant')} to ${tb ? 'the list' : 'this garden'}` : 'Saved');
+  }
 });
 $('addModal').addEventListener('change', e => { const id = e.target.dataset?.ap; if (!id) return; if (e.target.checked) AP.sel.add(id); else AP.sel.delete(id); const a = $('addBody').querySelector('[data-apx=add]'); a.disabled = !AP.sel.size; a.textContent = `Add ${AP.sel.size ? plural(AP.sel.size, 'plant') : 'plants'}`; });
 $('addModal').addEventListener('input', e => { if (e.target.id !== 'ap-q') return; AP.q = e.target.value; const pos = e.target.selectionStart; renderAddPlants(); const i = $('ap-q'); i.focus(); i.setSelectionRange(pos, pos); });
@@ -14329,7 +14343,7 @@ app.addEventListener('click', async e => {
     if (num(p.height) < 0 || num(p.potSpread) < 0 || num(p.spread) < 0) { $('plantErr').textContent = 'Heights and spreads can’t be less than 0.'; return; }
     if (num(p.height) > 120 || num(p.spread) > 60) { $('plantErr').textContent = 'That height or spread looks too big: sizes are in metres.'; return; }
     if (!(num(p.spread) > 0)) { $('plantErr').textContent = 'Mature spread must be more than 0 m.'; return; }
-    const body = { ...p }; delete body._new; delete body.id; delete body.example; delete body._toGarden; delete body._touched; delete body._pfafGot; delete body.check; body.updatedAt = Date.now();
+    const body = { ...p }; delete body._new; delete body.id; delete body.example; delete body._toGarden; delete body._toList; delete body._touched; delete body._pfafGot; delete body.check; body.updatedAt = Date.now();
     const orig = plantById(p.id);
     if (p.existing && !p._new && orig && !orig.existing && S.g && getPage() !== 'database') {
       /* ticking On site makes this garden its own copy: the database species, and every other garden using it, stay as they were */
@@ -14347,7 +14361,9 @@ app.addEventListener('click', async e => {
     pushHistory({ plants: [{ id: p.id, before: was ? { ...was } : null, after: { id: p.id, ...body } }] });
     upsertPlant({ id: p.id, ...body });
     if (S.g && getPage() !== 'database' && (p._new || p._toGarden)) addToLibrary([p.id]);   // made from this garden's library: it joins it
-    S.editPlant = null; S.activePlant = p.id; S.tool = 'plant'; renderAll();
+    const lb = p._toList && beds().find(x => x.id === p._toList);   // made from an area's plant list: it goes on the list, which opens again
+    if (lb) addToList(lb, [p.id]);
+    S.editPlant = null; S.activePlant = p.id; S.tool = 'plant'; renderAll(); if (lb) openList(lb.id);
   }
 });
 $('vPlanted').addEventListener('click', () => { S.view = S.view === 'planted' ? 'mature' : 'planted'; renderAll(); });   // mature spread is the usual view; As planted switches to pot size and back
@@ -15108,14 +15124,13 @@ function closeBatch() { $('batchModal').hidden = true; }
 /* an area's plant list, in its own window: one undo step for everything changed while it's open */
 const LST = { id: null, cp: false };
 const lstBed = () => beds().find(b => b.id === LST.id);
-function openList(id) { LST.id = id; LST.cp = false; renderList(); $('listModal').hidden = false; setTimeout(() => $('lst-add')?.focus(), 0); }
+function openList(id, back = false) { if (!back || LST.sid !== id) LST.cp = false; LST.id = LST.sid = id;   /* back from Add plants: still the same undo step */ renderList(); $('listModal').hidden = false; setTimeout(() => $('lst-add')?.focus(), 0); }
 function closeList() { $('listModal').hidden = true; LST.id = null; renderAll(); }
 function listChanged() { if (!LST.cp) { checkpoint(); LST.cp = true; } }
 function renderList() {
   const b = lstBed(); if (!b) { closeList(); return; }
   const focus = document.activeElement?.closest('#listBody') ? (document.activeElement.id || document.activeElement.dataset.lf) : null;
   const items = listItems(b), steps = seqSteps(b), L = areaLength(b), mix = listMixTotal(b), name = (b.name || '').trim() || (areaKind(b) === 'guild' ? guildName(b) : areaDefault(b));
-  const inList = new Set(items.map(r => r.pid)), lib = [...libIds()].map(plantById).filter(p => p && !p.existing && !inList.has(p.id)).sort((a, c) => (a.common || '').localeCompare(c.common || ''));
   $('listBody').innerHTML = `<div class="card-h"><h2 id="listH">Plant list · ${esc(name)}</h2><button class="btn sm primary" type="button" data-lst="close">Done</button></div>
     <p class="note" style="margin:0">Plants for this area that aren’t placed one by one on the plan. They’re counted in the schedule and listed under “${esc(name)}” in the presentation. Type how many of each, or give each a share of a mix and set the spacing: the numbers are worked out from its length, about ${L.toFixed(1)} m.</p>
     <div class="row" style="gap:16px"><label class="pf"><span>Plants per metre</span><input id="lst-per" data-lf="per" class="n" type="number" min="0" max="50" step="0.5" value="${num(b.listPer, 0) || ''}" placeholder="–"></label>
@@ -15126,8 +15141,7 @@ function renderList() {
       <td class="n"><input data-lqty="${i}" data-lf="qty${i}" id="lst-qty${i}" class="n" type="number" min="0" max="100000" step="1" value="${r.set ? r.qty : ''}" placeholder="${r.auto || 0}" aria-label="How many" style="width:5.5em"></td>
       <td><button class="btn sm quiet" type="button" data-ldel="${i}" aria-label="Take ${esc(r.p.common || 'it')} off the list">Remove</button></td></tr>`).join('')}</tbody>
       <tfoot><tr><td><b>Total</b></td><td></td><td class="n"><b>${listTotal(b)}</b></td><td></td></tr></tfoot></table>` : '<p class="note" style="margin:0">Nothing on the list yet.</p>'}
-    <div class="row"><select id="lst-add" data-lf="add" aria-label="Add a plant to the list"><option value="">Add a plant from this garden’s library…</option>${lib.map(p => `<option value="${p.id}">${esc(withCultivar(p.common || p.botanical || 'Plant', p))}</option>`).join('')}</select></div>
-    ${lib.length || items.length ? '' : '<p class="note" style="margin:0">Add the plants to this garden’s library first (Add plants, beside the library).</p>'}
+    <div class="row"><button class="btn sm" type="button" id="lst-add" data-lf="add">Add plants…</button></div>
     <p class="note" style="margin:0">A typed quantity overrides the mix. Clear it to go back to the worked-out number.</p>
     ${items.length ? `<h3 style="margin:6px 0 0">Planting order</h3>
     <p class="note" style="margin:0">The order the plants go in along the line, with any gaps, such as a gateway or room for a tree later. It’s shown with the list in the schedule and presentation.</p>
@@ -15141,6 +15155,7 @@ function renderList() {
 }
 $('listModal').addEventListener('click', e => {
   if (e.target.id === 'listModal' || e.target.closest('[data-lst=close]')) { closeList(); return; }
+  if (e.target.closest('#lst-add')) { const id = LST.id; $('listModal').hidden = true; LST.id = null; openAddPlants(id); return; }
   const b0 = lstBed(), sb = e.target.closest('[data-sup], [data-sdn], [data-sdel], [data-sgapadd]');
   if (sb && b0) {
     const st = seqSteps(b0); listChanged();
@@ -15158,8 +15173,7 @@ $('listModal').addEventListener('change', e => {
   const b = lstBed(), t = e.target; if (!b) return;
   const L = (b.list || []).filter(it => plantById(it.pid)), v = t.value.trim(), n = v === '' ? null : num(v, 0);
   listChanged();
-  if (t.id === 'lst-add') { if (!t.value) return; L.push({ pid: t.value, qty: num(b.listPer, 0) > 0 ? null : 1, pct: num(b.listPer, 0) > 0 ? Math.max(1, Math.round(100 / (L.length + 1))) : null }); b.list = L; }
-  else if (t.id === 'lst-per') { if (n > 0) b.listPer = clamp(n, 0.1, 50); else delete b.listPer; }
+  if (t.id === 'lst-per') { if (n > 0) b.listPer = clamp(n, 0.1, 50); else delete b.listPer; }
   else if (t.id === 'lst-rows') { const r = clamp(Math.round(num(v, 1)), 1, 6); if (r > 1) b.listRows = r; else delete b.listRows; }
   else if (t.dataset.lpct != null) { const it = L[+t.dataset.lpct]; if (it) it.pct = n == null ? null : clamp(n, 0, 100); b.list = L; }
   else if (t.dataset.lqty != null) { const it = L[+t.dataset.lqty]; if (it) it.qty = n == null ? null : clamp(Math.round(n), 0, 100000); b.list = L; }
@@ -15167,7 +15181,7 @@ $('listModal').addEventListener('change', e => {
   else if (t.dataset.sgap != null) { const st = seqSteps(b), x = st[+t.dataset.sgap]; if (x) x.gap = clamp(n ?? 1, 0.1, 100); b.seq = st; }
   else if (t.id === 'seq-rep') { if (t.checked) b.seqRepeat = true; else delete b.seqRepeat; }
   else return;
-  saveGarden(); renderList(); if (t.id === 'lst-add' || t.id === 'seq-add') $(t.id)?.focus();
+  saveGarden(); renderList(); if (t.id === 'seq-add') $(t.id)?.focus();
 });
 /* species changed together are saved one by one and undone together */
 async function saveBatch(ps, change) {
