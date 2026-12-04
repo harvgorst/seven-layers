@@ -1365,6 +1365,7 @@ test('existing woodland: a bed set as woodland is drawn with its plain outline, 
   await app.page.waitForTimeout(900);
   const b = (await app.store('gardens/g1')).beds[0];
   eq(b.wood, { h: 15, dens: 'dense', leaf: 'deciduous' }, 'saved as woodland');
+  await app.page.click('#layerBtn'); await app.page.check('#areaInfoToggle'); await app.page.keyboard.press('Escape'); await app.page.waitForTimeout(200);   // its canopy shows with Area details on
   ok(/OAK COPSE/.test(await app.page.textContent('#map')) && /canopy c\. 15 m, dense, deciduous/.test(await app.page.textContent('#map')), 'named on the plan with its canopy');
   ok(!/A/.test(await app.page.$eval('#map [data-kind=bed] path', p => p.getAttribute('d'))), 'a plain outline, no scalloped crown edge');
   await app.page.click('[data-act=bedOff]').catch(() => {});
@@ -2501,6 +2502,28 @@ test('a new garden goes to the map next, with a way to skip; the plot is drawn, 
   await p.fill('#mp-rot', '0'); ok(Math.abs((await corner())[1] - (await centre('#mp-box .edge'))[1]) > 5, 'typing a turn redraws the box');
   await p.keyboard.press('Escape'); await p.waitForTimeout(100);
   ok(await p.isHidden('#mapModal'), 'Escape closes the map');
+  eq(app.errors, [], 'no errors');
+});
+
+test('a double-click selects whatever is under it and switches to the tool that edits it, placing nothing', async open => {
+  const seed = sample(); seed['gardens/g1'].underlay = null;
+  seed['gardens/g1'].beds = [{ id: 'bB', kind: 'building', pts: [[8.5, 5.5], [11.5, 5.5], [11.5, 8], [8.5, 8]], straight: true }, { id: 'bL', kind: 'line', pts: [[0.3, 0.3], [11.7, 0.3], [11.7, 8.3], [0.3, 8.3]], straight: true }];
+  const app = await open(seed), p = app.page;
+  const g0 = await app.store('gardens/g1'), apple = g0.plantings.find(x => x.plantId === 'p5');
+  // the Plant tool, with a species picked: a double-click on the apple selects it instead of planting
+  await p.click('#lib li[data-pid=p1]'); await p.waitForTimeout(100);
+  ok(await p.getAttribute('[data-tool=plant]', 'aria-pressed') === 'true', 'the Plant tool is in use');
+  const a = await app.planXY(apple.x, apple.y); await p.mouse.dblclick(a.x, a.y); await p.waitForTimeout(900);
+  ok(await p.getAttribute('[data-tool=select]', 'aria-pressed') === 'true', 'it switches to Select');
+  ok(/Apple/.test(await p.textContent('#inspector')), 'with the apple selected, got ' + (await p.textContent('#inspector')).slice(0, 80));
+  eq((await app.store('gardens/g1')).plantings.length, g0.plantings.length, 'nothing planted by the two clicks');
+  ok(await p.isDisabled('#undoBtn'), 'and no undo step left behind');
+  // Select tool: a double-click on a building picks it with the Area tool
+  const b = await app.planXY(9, 7.6); await p.mouse.dblclick(b.x, b.y);   // clear of its name, where a double-click puts a moved label back await p.waitForTimeout(200);
+  ok(await p.getAttribute('[data-tool=bed]', 'aria-pressed') === 'true' && await p.inputValue('#bed-type') === 'building', 'a building: the Area tool, with it selected');
+  // a boundary line, on its line
+  await p.keyboard.press('v'); const l = await app.planXY(0.3, 4); await p.mouse.dblclick(l.x, l.y); await p.waitForTimeout(200);
+  eq(await p.inputValue('#bed-type'), 'line', 'the boundary line, double-clicked on its line');
   eq(app.errors, [], 'no errors');
 });
 

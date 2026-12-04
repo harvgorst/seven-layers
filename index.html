@@ -13077,6 +13077,35 @@ function toolClick(tool, p, shift) {
     saveGarden(); renderInspector(); refreshDerived();
   }
 }
+/* a double-click selects whatever is under it, with the tool that edits it, whatever tool is in use. The two clicks before it
+   may have placed a plant or started a drawing with that tool: they are taken back first, leaving no undo steps behind */
+let dblSnap = null;   /* the plan is redrawn under each press, so the browser's own dblclick never comes: a second press close by in time and place is one */
+svg.addEventListener('pointerdown', e => {
+  if (!S.g || e.button || e.pointerType === 'touch' && ptrs.size) return;
+  const now = Date.now(), snap = dblSnap, k0 = e.target.closest?.('[data-kind]')?.dataset.kind;
+  if (snap && now - snap.t < 400 && Math.hypot(e.clientX - snap.x, e.clientY - snap.y) < 6 && !e.shiftKey && !e.altKey
+      && !['lbl', 'lblh', 'bedh', 'bedm', 'bedr', 'handle', 'rowc', 'north', 'pkey'].includes(snap.k0)) {   // judged by what the first press was on: labels put back, points taken out as before
+    dblSnap = null;
+    if (pickUnder(e, snap)) { e.stopPropagation(); e.preventDefault(); }
+    return;
+  }
+  dblSnap = { t: now, x: e.clientX, y: e.clientY, g: JSON.stringify(S.g), h: S.history.length, k0 };
+}, true);
+function pickUnder(e, snap) {
+  if (JSON.stringify(S.g) !== snap.g) { restoreGarden(snap.g); S.history.length = Math.min(S.history.length, snap.h); updateUndo(); saveGarden(); }
+  S.drag = null; renderMap();
+  const kinds = ['planting', 'over', 'region', 'area', 'block'], hit = document.elementsFromPoint(e.clientX, e.clientY).map(el => el.closest?.('#map [data-kind]')).find(el => el && kinds.includes(el.dataset.kind));
+  const p = toM(e), bed = !hit && bedAt(p.x, p.y, true);
+  if (hit) {
+    const k = hit.dataset.kind, id = hit.dataset.id;
+    if (S.tool !== 'select') setTool('select');
+    if (k === 'block') { S.sel = null; S.multi = []; S.blockSel = id; renderInspector(); renderMap(); }
+    else if (k === 'region') selectMany(hit.dataset.ids.split(',').map(id => ({ kind: 'planting', id })));
+    else select(k === 'area' ? 'area' : 'planting', id);
+  } else if (bed) { if (S.tool !== 'bed') setTool('bed'); S.bedDraw = { pts: [] }; S.bedSel = bed.id; renderInspector(); renderMap(); }
+  else { renderInspector(); return false; }
+  return true;
+}
 svg.addEventListener('pointerdown', e => {
   if (!S.g) return;
   if (S.editPlant && getPage() === 'plan') { e.preventDefault(); autoSavePlant(); return; }   // clicking back on the plan saves and closes the species being edited; this click does nothing else
