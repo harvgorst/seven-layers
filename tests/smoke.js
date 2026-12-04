@@ -2731,6 +2731,18 @@ test('plant lists: Add plants picks from the whole database; new ones join the g
   eq(app.errors, [], 'no errors');
 });
 
+test('curved areas: points clicked round a circle make a round edge; four corners stay a rounded oblong', async open => {
+  const app = await open(sample());
+  const r = await app.page.evaluate(() => {
+    const ring = Array.from({ length: 8 }, (_, i) => [5 + 2 * Math.cos(i * Math.PI / 4), 5 + 2 * Math.sin(i * Math.PI / 4)]), P = window.__mp.curve(ring), d = P.map(([x, y]) => Math.hypot(x - 5, y - 5));
+    const Q = window.__mp.curve([[0.5, 3.4], [7.5, 3.4], [7.5, 6], [0.5, 6]]), xs = Q.map(q => q[0]), ys = Q.map(q => q[1]);
+    return { lo: Math.min(...d), hi: Math.max(...d), out: Math.max(0.5 - Math.min(...xs), Math.max(...xs) - 7.5, 3.4 - Math.min(...ys), Math.max(...ys) - 6) };
+  });
+  ok(r.lo > 1.97 && r.hi < 2.03, 'within 1.5% of the circle, got ' + JSON.stringify(r));
+  ok(r.out < 0.25, 'the oblong bulges less than 25 cm past its sides, got ' + r.out);
+  eq(app.errors, [], 'no errors');
+});
+
 test('plant lists: a planting order along the hedge, with gaps, repeated; shown in the schedule and presentation', async open => {
   const seed = sample(); seed['gardens/g1'].beds = [{ id: 'h1', name: 'Foraging hedge', kind: 'hedge', straight: true, pts: [[0.5, 7.4], [10.5, 7.4], [10.5, 8], [0.5, 8]], list: [{ pid: 'p2', qty: 20, typed: true }, { pid: 'p4', qty: 10, typed: true }] }];
   const app = await open(seed), p = app.page;
