@@ -2482,4 +2482,19 @@ test('Area tool: drag out a rectangle or a circle, even over another area; a cli
 });
 function areaKindOf(g, id) { const b = (g.beds || []).find(x => x.id === id); return b?.kind || b?.type || (b?.building ? 'building' : ''); }
 
+test('Duplicate in the plant library: a copy of a species opens as a new one, saved into this garden, the original untouched', async open => {
+  const app = await open(sample()), p = app.page;
+  const n0 = (await app.store('gardens/g1')).palette.length, orig = await app.store('plants/p1');
+  ok(await p.isVisible('#lib [data-dup=p1]'), 'each plant in the library has Duplicate');
+  await p.click('#lib [data-dup=p1]'); await p.waitForTimeout(200);
+  eq(await p.inputValue('#sp-common'), (orig.common || orig.botanical) + ' (copy)', 'the form opens on the copy, named as a copy');
+  await p.fill('#sp-common', 'Second one'); await p.click('[data-act=savePlant]'); await p.waitForTimeout(1200);
+  const g = await app.store('gardens/g1'), all = await p.evaluate(() => [...window.__mock.store.entries()].filter(([k]) => k.startsWith('plants/')).map(([k, v]) => ({ id: k.slice(7), ...v })));
+  const c = all.find(x => x.common === 'Second one');
+  ok(c && c.id !== 'p1' && c.botanical === orig.botanical && c.spread === orig.spread && c.role === orig.role, 'a new species with the same details, got ' + JSON.stringify(c));
+  ok(g.palette.length === n0 + 1 && g.palette.includes(c.id), 'it joins this garden’s library');
+  eq((await app.store('plants/p1')).common, orig.common, 'the original is unchanged');
+  eq(app.errors, [], 'no errors');
+});
+
 run();
