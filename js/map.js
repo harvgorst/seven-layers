@@ -357,11 +357,15 @@ const planInfo = (W, D) => `Plot ${+W.toFixed(1)} × ${+D.toFixed(1)} m   ·   $
 /* the scale bar's length in metres: a booklet picture's is long enough to see on the page, about a twelfth of the site */
 const scaleBarM = M => S.print?.cells ? [2, 5, 10, 20, 50, 100].find(v => v >= M / 12) || 200 : M > 20 ? 5 : 2;
 function northAt(W, D, pad, fs) {
-  const M = Math.max(W, D), sb = scaleBarM(M), u = Math.max(fs * 0.4, Math.min(fs * 0.85, (pad * 0.9 - fs * 0.2) / 4.5));
+  const M = Math.max(W, D), sb = scaleBarM(M), sy = D + pad * 0.55, cells = !!S.print?.cells;
+  /* the arrow and its N sit centred on the scale bar's line, sized to stay clear of the map above and the page edge below */
+  const h = Math.min(sy - D, D + pad - sy) - fs * 0.2;
+  const u = Math.max(fs * 0.4, Math.min(fs * 0.85, cells ? (2 * h - 1.21 * fs) / 1.7 : h / 1.46));
+  const nfs = cells ? Math.max(u * 0.9, fs * 0.9) : u * 0.9;
   /* on screen it also keeps clear of the plot size and print scale written under the scale bar */
   const info = S.print ? 0 : planInfo(W, D).replace(/\s+/g, " ").length * fs * 0.8 * 0.6 + fs * 0.5;   // allows for a wider fallback font
-  const nx = Math.max(sb + fs * (sb >= 10 ? 3.2 : 2.4) + u * 2.3, info + u * 2.6), ny = D + fs * 0.2 + u * 2.25;
-  return { nx, ny, u, end: nx + u * 2.4 };
+  const nx = Math.max(sb + fs * (2.4 + String(sb).length * 0.5) + u * (S.print ? 0.6 : 2.3), info + u * 2.6)   /* just past the scale bar's "20 m" */, ny = sy + (0.3 * u + 1.34 * nfs) / 2;
+  return { nx, ny, u, nfs, end: nx + u * 2.4 };
 }
 function renderMapSoon() { if (rafPending) return; rafPending = true; requestAnimationFrame(() => { rafPending = false; renderMap(); }); }
 function renderMap() {
@@ -710,11 +714,11 @@ function renderMap() {
   const sb = scaleBarM(M), sy = D + pad * 0.55;
   if (showScale) parts.push(`<g pointer-events="none"><rect x="0" y="${sy - fs * 0.25}" width="${sb / 2}" height="${fs * 0.5}" style="fill:var(--ink)"/><rect x="${sb / 2}" y="${sy - fs * 0.25}" width="${sb / 2}" height="${fs * 0.5}" style="fill:var(--panel);stroke:var(--ink)" stroke-width="1" vector-effect="non-scaling-stroke"/><text x="${sb + fs * 0.5}" y="${sy + fs * 0.35}" font-size="${fs * 0.9}" style="fill:var(--muted)">${sb} m</text>${S.print ? '' : `<text x="0" y="${sy + fs * 1.6}" font-size="${fs * 0.8}" style="fill:var(--muted)" class="planinfo">${planInfo(W, D)}</text>`}</g>`);
   if (showScale) {
-    const { nx, ny, u } = northAt(W, D, pad, fs), deg = num(g.north, 0), rad = deg * Math.PI / 180, isN = S.drag?.north;
-    const nfs = pr?.cells ? Math.max(u * 0.9, fs * 0.9) : u * 0.9, lx = nx + Math.sin(rad) * (u * 1.9 + nfs - u * 0.9), ly = ny - Math.cos(rad) * (u * 1.9 + nfs - u * 0.9);   // a booklet's N is as big as its edge figures
+    const { nx, ny, u, nfs } = northAt(W, D, pad, fs), deg = num(g.north, 0), rad = deg * Math.PI / 180, isN = S.drag?.north;
+    const lx = nx + Math.sin(rad) * (u * 1.9 + nfs - u * 0.9), ly = ny - Math.cos(rad) * (u * 1.9 + nfs - u * 0.9);   // a booklet's N is as big as its edge figures
     parts.push(`<g data-kind="north" style="cursor:${isN ? 'grabbing' : 'grab'}"><title>Drag to turn north to match your site plan (Shift snaps to 15°)</title>
       <circle cx="${nx}" cy="${ny}" r="${u * 2.6}" fill="transparent"/>
-      <circle cx="${nx}" cy="${ny}" r="${u * 2.3}" style="fill:var(--panel)" fill-opacity="0.92"/>
+      ${pr ? '' : `<circle cx="${nx}" cy="${ny}" r="${u * 2.3}" style="fill:var(--panel)" fill-opacity="0.92"/>`}
       ${isN ? `<circle cx="${nx}" cy="${ny}" r="${u * 1.7}" fill="none" style="stroke:var(--accent)" stroke-width="1" stroke-dasharray="3 3" vector-effect="non-scaling-stroke"/>` : ''}
       <g transform="translate(${nx} ${ny}) rotate(${deg})"><path d="M0 ${-u * 1.4} L${u * 0.55} ${u * 0.7} L0 ${u * 0.3} L${-u * 0.55} ${u * 0.7} Z" style="fill:var(--ink)"/></g>
       <text x="${lx}" y="${ly + nfs * 0.36}" font-size="${nfs}" text-anchor="middle" style="fill:var(--ink)">N</text>
