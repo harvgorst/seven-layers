@@ -346,12 +346,12 @@ fieldset.pref { border: 1px solid var(--line); border-radius: 12px; padding: 14p
 .pdfhost .bpage { --f-bot: "Times New Roman", Tinos, "Liberation Serif", Times, serif; }
 .pdfhost.noplex .bpage { --f-display: Helvetica, Arimo, "Liberation Sans", Arial, sans-serif; --f-body: Helvetica, Arimo, "Liberation Sans", Arial, sans-serif; }
 .bpage .bh { display: flex; justify-content: space-between; align-items: baseline; font-size: 12px; color: var(--bk-muted); border-bottom: 1px solid var(--bk-line); padding-bottom: 9px; margin-bottom: 26px; }
-.bpage .bf { position: absolute; left: 60px; right: 60px; bottom: 26px; display: flex; justify-content: space-between; font-size: 11px; color: var(--bk-muted); }
+.bpage .bf { position: absolute; left: 60px; right: 60px; bottom: 26px; display: flex; justify-content: space-between; font-size: 11.5px; color: var(--bk-muted); }
 .bpage h3 { font-family: var(--f-display); font-weight: 600; font-size: 34px; line-height: 1; margin: 0 0 6px; letter-spacing: -0.01em; color: var(--bk-ink); }
 .bpage h3 .pg { font-size: 18px; font-weight: 400; color: var(--bk-muted); letter-spacing: 0; }
 .bpage .bsub { font-size: 13.5px; color: var(--bk-muted); margin: 0 0 22px; }
 .bpage .bbody { flex: 1; min-height: 0; display: flex; gap: 32px; }
-.bpage .lnum { color: var(--bk-muted); margin-right: 6px; }
+.bpage .lnum { color: var(--bk-muted); margin-right: 6px; white-space: nowrap; flex: none; overflow-wrap: normal; }   /* a number never splits, as "22" once did beside a long name */
 /* cover: the seven layers as a full-height stripe, the name large, the plan on the sheet */
 .bcover { padding: 0; flex-direction: row; }
 .bcover .strata { width: 16px; flex: none; display: flex; flex-direction: column; }
@@ -369,8 +369,8 @@ fieldset.pref { border: 1px solid var(--line); border-radius: 12px; padding: 14p
 .bsheet .frame { flex: 1; min-height: 0; display: flex; border: 1px solid var(--bk-ink); }
 .bsheet .bplan { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: center; padding: 22px; }
 .bsheet .tb { width: 268px; flex: none; box-sizing: border-box; border-left: 1px solid var(--bk-ink); display: flex; flex-direction: column; min-height: 0; }
-.bsheet .key { flex: 1; min-height: 0; overflow: hidden; padding: 16px 16px 10px; display: flex; flex-direction: column; gap: 5px; font-size: 11.5px; }
-.bsheet .t, .bsheet .k { font-size: 10.5px; color: var(--bk-muted); }
+.bsheet .key { flex: 1; min-height: 0; overflow: hidden; padding: 16px 16px 10px; display: flex; flex-direction: column; gap: 5px; font-size: 12.5px; }
+.bsheet .t, .bsheet .k { font-size: 11px; color: var(--bk-muted); }
 .bsheet .key .t { margin-bottom: 3px; }
 .bsheet .unl { display: flex; flex-direction: column; gap: 5px; }
 .bsheet .unl.two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 5px 10px; }
@@ -380,10 +380,10 @@ fieldset.pref { border: 1px solid var(--line); border-radius: 12px; padding: 14p
 .bsheet .kr .kt { overflow-wrap: break-word; min-width: 0; }
 .bsheet .unl.two .kr { grid-template-columns: 13px max-content minmax(0, 1fr); gap: 0 4px; }
 .bsheet .unl.tiny { gap: 3px 10px; }
-.bkey { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px 18px; font-size: 12px; }
+.bkey { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px 18px; font-size: 12.5px; }
 .bkey .kr { display: grid; grid-template-columns: 15px max-content minmax(0, 1fr); align-items: baseline; gap: 0 6px; line-height: 1.25; }
 .bkey .kr > :first-child { align-self: center; }
-.bkey .kn { font-weight: 600; }
+.bkey .kn { font-weight: 600; white-space: nowrap; }
 .bsheet .key .kex { display: flex; align-items: center; gap: 6px; color: var(--bk-muted); }
 .bsheet .key .kex .d { width: 10px; height: 10px; border: 1.5px dashed var(--bk-ink); border-radius: 50%; flex: none; box-sizing: border-box; }
 .bsheet .tblock { border-top: 1px solid var(--bk-ink); flex: none; font-size: 12px; }
@@ -400,9 +400,9 @@ fieldset.pref { border: 1px solid var(--line); border-radius: 12px; padding: 14p
 .bsheet .tblock .cells > div:nth-child(2) { flex-grow: 1.6; }
 .bsheet .tblock .cells > div:nth-child(3) { flex-grow: 0.8; }
 .bsheet .tblock .nb { flex-direction: row; align-items: flex-end; justify-content: space-between; padding-top: 10px; padding-bottom: 10px; }
-.bsheet .na { display: flex; flex-direction: column; align-items: center; gap: 1px; font-size: 10.5px; font-weight: 600; }
+.bsheet .na { display: flex; flex-direction: column; align-items: center; gap: 1px; font-size: 11px; font-weight: 600; }
 .bsheet .sb { display: flex; flex-direction: column; gap: 3px; }
-.bsheet .sb .sbl { display: flex; justify-content: space-between; font-size: 10.5px; color: var(--bk-muted); }
+.bsheet .sb .sbl { display: flex; justify-content: space-between; font-size: 11px; color: var(--bk-muted); }
 .bplan { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: center; }
 .blegend .d { display: inline-block; width: 11px; height: 11px; border-radius: 50%; margin-right: 8px; vertical-align: -1px; }
 .bgrid { flex: 1; display: grid; grid-template-columns: repeat(4, 1fr); grid-template-rows: repeat(3, 1fr); gap: 18px 22px; min-height: 0; }
@@ -453,7 +453,7 @@ html[data-skin=xp] .pgrid button { border-radius: 0; }
 .bseq { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 40px; align-items: start; }
 .bseq .bslist td { padding-top: 5px; padding-bottom: 5px; } .bseq .bslist td .sw, .bseq .bslist td svg { margin-right: 6px; vertical-align: -1px; }
 .bseq .seqol { columns: 2; } .bseq .bslist .lnum { color: var(--bk-ink); font-weight: 600; }
-.btable th { text-align: left; font-weight: 400; font-size: 11.5px; color: var(--bk-muted); border-bottom: 1px solid var(--bk-ink); padding: 0 8px 6px; }
+.btable th { text-align: left; font-weight: 400; font-size: 12px; color: var(--bk-muted); border-bottom: 1px solid var(--bk-ink); padding: 0 8px 6px; }
 .btable td { border-bottom: 1px solid var(--bk-soft); padding: 6px 8px; vertical-align: top; }
 .btable .n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .btable .no { width: 28px; color: var(--bk-muted); }
@@ -467,7 +467,7 @@ html[data-skin=xp] .pgrid button { border-radius: 0; }
 .btable tfoot td { border-bottom: 0; font-weight: 600; padding-top: 9px; }
 .btable tr.total td { font-family: var(--f-display); font-size: 22px; font-weight: 600; border-top: 1px solid var(--bk-ink); padding-top: 10px; }
 .bcal { display: grid; grid-template-columns: 310px repeat(12, 1fr); font-size: 12.5px; align-items: center; }
-.bcal .mh { font-size: 11.5px; color: var(--bk-muted); text-align: center; padding-bottom: 6px; border-bottom: 1px solid var(--bk-ink); }
+.bcal .mh { font-size: 12px; color: var(--bk-muted); text-align: center; padding-bottom: 6px; border-bottom: 1px solid var(--bk-ink); }
 .bcal .nm { padding: 6px 8px 6px 0; border-bottom: 1px solid var(--bk-soft); line-height: 1.25; overflow-wrap: anywhere; align-self: stretch; display: flex; align-items: center; }
 .bcal .nm .crop { color: #8A5A1E; font-size: 11px; margin-left: 0.5em; flex: none; white-space: nowrap; }   /* a flex row drops the space before it */
 .bcal .tr { grid-column: 2 / 14; height: 100%; border-bottom: 1px solid var(--bk-soft); background-image: linear-gradient(to right, var(--bk-soft) 1px, transparent 1px); background-size: calc(100% / 12) 100%; }

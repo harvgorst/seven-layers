@@ -1,7 +1,7 @@
 'use strict';
 /* ---------- presentation booklet ---------- */
 const BK_DEFAULT = () => ({ subtitle: 'Planting proposal', designer: '', site: '', date: new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }), intro: '',
-  pages: { cover: true, plan: true, palette: true, guilds: true, schedule: true, calendar: true, pricing: true }, numberPlan: true, planLabels: 'names', planOrient: 'landscape',
+  pages: { cover: true, plan: true, palette: true, guilds: true, schedule: true, calendar: true, pricing: true }, numberPlan: true, numberOrder: 'az', planLabels: 'names', planOrient: 'landscape',
   includeSupply: true, prices: 'rough', band: 15, lines: [{ label: 'Planting design fee', amount: 0 }], vat: 0, notes: 'Plant prices are indicative and subject to availability at the time of ordering.' });
 const BK = { plans: null, timer: null, busy: false, localPhotos: {}, localLogo: null };
 const PAPER = { A4: [297, 210], A3: [420, 297], A2: [594, 420], A1: [841, 594] }, SCALES = [10, 20, 25, 50, 100, 200, 250, 500, 1000];
@@ -15,8 +15,12 @@ const fitScaleText = () => {
 };
 function bk() { const d = BK_DEFAULT(), b = S.g?.booklet || {}; return { ...d, ...b, pages: { ...d.pages, ...(b.pages || {}) }, lines: Array.isArray(b.lines) ? b.lines : d.lines }; }
 const LAYER_ORDER = Object.keys(ROLES);
+/* plant numbers, the same everywhere: A–Z by name (common name, then cultivar) unless the garden asks for layer order */
+const azName = p => withCultivar(p.common || p.botanical || '', p);
+const azCmp = (a, b) => azName(a).localeCompare(azName(b), 'en', { sensitivity: 'base', numeric: true }) || (a.botanical || '').localeCompare(b.botanical || '');
 function paletteRows() {
-  return scheduleRows().filter(r => r.p).sort((a, b) => (LAYER_ORDER.indexOf(layerOf(a.p.role)) - LAYER_ORDER.indexOf(layerOf(b.p.role))) || (a.p.botanical || a.p.common || '').localeCompare(b.p.botanical || b.p.common || ''))
+  const byLayer = S.g?.booklet?.numberOrder === 'layer';
+  return scheduleRows().filter(r => r.p).sort((a, b) => byLayer ? (LAYER_ORDER.indexOf(layerOf(a.p.role)) - LAYER_ORDER.indexOf(layerOf(b.p.role))) || (a.p.botanical || a.p.common || '').localeCompare(b.p.botanical || b.p.common || '') : azCmp(a.p, b.p))
     .map((r, i) => ({ ...r, n: i + 1 }));
 }
 function paletteNumber(id) { const r = paletteRows().find(x => x.id === id); return r ? r.n : 0; }
@@ -200,25 +204,40 @@ function bookletInput(t) {
   if (t.dataset.bkline !== undefined) { const i = +t.dataset.bkline; b.lines = b.lines.map((l, j) => j === i ? { ...l, [t.dataset.bkfield]: t.dataset.bkfield === 'amount' ? num(t.value, 0) : t.value } : l); }
   if (t.dataset.phname !== undefined) { const n = [0, 1, 2].map(i => S.g.phaseNames?.[i] || ''); n[+t.dataset.phname - 1] = t.value.slice(0, 80); S.g.phaseNames = n; BK.plans = null; }
   S.g.booklet = b; saveGarden();
+  if (t.dataset.bk === 'numberOrder') { BK.plans = null; renderMap(); }
   if (t.dataset.bk === 'prices') renderPresSettings();
   clearTimeout(BK.timer); BK.timer = setTimeout(() => renderPages(), 350);
 }
 /* the presentation's plan pictures: 'clean' for the cover, with no lettering, and 'named' for the plan sheet, every label
    the common name with its cultivar. Each is drawn once and kept until the design changes */
+/* the space a booklet plan picture fills, in px of the A4 page: the cover's right half, or the plan sheet's cell beside the
+   widest key panel, landscape or portrait as the Plan page setting asks (both when it picks whichever is larger) */
+function planCells(mode) {
+  if (mode === 'clean') return [[575, 706]];
+  const o = bk().planOrient, land = [797 - 44 - (380 - 268), 692], port = [468 - 44 - (380 - 268), 1021];
+  return o === 'portrait' ? [port] : o === 'auto' ? [land, port] : [land];
+}
 async function planImage(mode = 'named', phase = 0) {
   if (aerialOn()) await aerialReady(S.g.aerial).p;
   const font = await printFont();
-  const ck = mode + (phase || ''), key = JSON.stringify([phase, font, S.g.id, S.g.updatedAt, mode, bk().planLabels, S.prefs.labelQty, S.prefs.labelSize, S.prefs.labelPlace, S.view, aerialOn(), [...S.layers], S.showExisting, S.plants.length, S.prefs.roleColors, S.prefs.pgridSpace, S.prefs.oudolf, S.g.oudolf, S.plants.map(p => [p.planColor, p.planPattern, p.spacing, p.density].join()).join()]);
+  const ck = mode + (phase || ''), key = JSON.stringify([phase, font, S.g.id, S.g.updatedAt, mode, bk().planLabels, bk().planOrient, S.prefs.labelQty, S.prefs.labelSize, S.prefs.labelPlace, S.view, aerialOn(), [...S.layers], S.showExisting, S.plants.length, S.prefs.roleColors, S.prefs.pgridSpace, S.prefs.oudolf, S.g.oudolf, S.plants.map(p => [p.planColor, p.planPattern, p.spacing, p.density].join()).join()]);
   const C = (BK.plans ||= {});
   if (C[ck]?.img && C[ck].key === key) return C[ck].img;
   const save = { zoom: S.zoom, cx: S.cx, cy: S.cy, sel: S.sel, multi: S.multi, mode: S.prefs.labelMode, qty: S.prefs.labelQty, size: S.prefs.labelSize, cv: S.prefs.labelCultivar, show: S.prefs.showLabels, drag: S.drag, cal: S.cal };
-  S.zoom = 1; S.cx = null; S.cy = null; S.sel = null; S.multi = []; S.drag = null; S.cal = null; S.print = { font, img: true, phase };
+  S.zoom = 1; S.cx = null; S.cy = null; S.sel = null; S.multi = []; S.drag = null; S.cal = null; S.print = { font, img: true, phase, cells: planCells(mode) };
   if (mode === 'clean') S.prefs.showLabels = false;
   else if (bk().planLabels === 'numbers') { S.prefs.showLabels = true; S.prefs.labelMode = 'number'; S.prefs.labelQty = false; S.prefs.labelSize = Math.max(num(save.size, 1), 1.6); }
   else { S.prefs.showLabels = true; S.prefs.labelMode = 'common'; S.prefs.labelCultivar = true; }
   let markup; const named = new Set(), coded = new Set();
   try {
     renderMap(); markup = svg.innerHTML; var vb = svg.getAttribute('viewBox');
+    /* the plan's own sizing is an estimate: measure the smallest lettering as it will print and correct it, at most twice */
+    for (let i = 0; i < 2; i++) {
+      const box = printBox(markup, vb, font), mf = Math.min(...[...markup.matchAll(/font-size="([\d.]+)"/g)].map(m => +m[1]));
+      const px = mf * Math.max(...S.print.cells.map(([cw, ch]) => Math.min(cw / box[2], ch / box[3])));
+      if (!(px > 0) || Math.abs(px - 11.2) < 0.4) break;
+      S.print.fix = (S.print.fix || 1) * 11.2 / px; renderMap(); markup = svg.innerHTML; vb = svg.getAttribute('viewBox');
+    }
     /* which species have their name on the plan, and which only a short code (no common name, or a name hidden by hand
        with its patches still coded), so the sheet's key need list only those */
     if (mode === 'named') {
@@ -249,7 +268,8 @@ async function planImage(mode = 'named', phase = 0) {
     const img = new Image(); await new Promise((res, rej) => { img.onload = res; img.onerror = rej; img.src = url; });
     const c = document.createElement('canvas'); c.width = W; c.height = H; const ctx = c.getContext('2d');
     ctx.fillStyle = '#F8F9F5'; ctx.fillRect(0, 0, W, H); ctx.drawImage(img, 0, 0, W, H);
-    C[ck] = { img: c.toDataURL('image/jpeg', 0.92), key, vb: [vw, vh], named, coded };
+    const minFs = Math.min(...[...markup.matchAll(/font-size="([\d.]+)"/g)].map(m => +m[1]));   // its smallest lettering, in plan units: the tests check it prints at 8 pt or more
+    C[ck] = { img: c.toDataURL('image/jpeg', 0.92), key, vb: [vw, vh], named, coded, minFs };
   } catch { C[ck] = null; }
   finally { URL.revokeObjectURL(url); }
   return C[ck]?.img || null;
@@ -282,7 +302,7 @@ function bookletPages(planImg, forExport) {
     /* an A4 portrait sheet keeps the key down the right, so a tall plan gets the page's full height; Automatic takes whichever draws the plan larger */
     const cellFor = pt => pt ? [468 - 44, 1021] : [797 - 44, 692], fitIn = pt => P?.vb ? Math.min(cellFor(pt)[0] / P.vb[0], cellFor(pt)[1] / P.vb[1]) : 0;
     const port = b.planOrient === 'portrait' || (b.planOrient === 'auto' && fitIn(true) > fitIn(false) * 1.08);
-    const KEYH = 402 - 26 - 21 - 5 - (exRows.length ? 18 : 0) + (port ? 329 : 0),   /* the key cell, less its padding, heading and gaps */ KL = [[268, 1, 11.5], [340, 1, 11], [340, 1, 10], [340, 1, 9], [380, 2, 9], [380, 2, 8]];
+    const KEYH = 402 - 26 - 21 - 5 - (exRows.length ? 18 : 0) + (port ? 329 : 0),   /* the key cell, less its padding, heading and gaps */ KL = [[268, 1, 12.5], [340, 1, 12], [340, 1, 11], [380, 2, 11]];   /* never below 11 px: 8 pt on the printed page */
     const rowH = (r, [w, cols, fs]) => { const kn = String(numd ? r.n : P?.coded.has(r.id) ? code(r.p) : ''), colW = (w - 32 - (cols - 1) * 10) / cols;
       return keyLines(r.p, fs, colW - 15 - 12 - fontW(kn, `600 ${fs}px ${bkFonts(forExport).body}`) - 2, forExport) * fs * 1.2 + (fs > 9 ? 5 : 3); };
     const keyFit = L => { const hs = unl.map(r => rowH(r, L)), cols = Array(L[1]).fill(0); let n = 0;   // grid rows: each row as tall as its taller entry
@@ -309,7 +329,7 @@ function bookletPages(planImg, forExport) {
     if (numd && unl.length > unlShown.length) chunk(unl.slice(unlShown.length), 69).forEach((part, i, all) => pages.push({ html: `${head('Planting plan')}<h3>Plant key, continued${all.length > 1 ? ` <span class="pg">${i + 1} / ${all.length}</span>` : ''}</h3><p class="bsub">Numbered as on the plan</p>
       <div class="bkey">${part.map(r => `<div class="kr">${plantSwatch(r.p, 11)}<span class="kn">${r.n}</span><span class="kt">${presName(r.p)}</span></div>`).join('')}</div>` }));
   }
-  if (b.pages.palette && pal.length) chunk(pal, 12).forEach((part, i, all) => pages.push({ html: `${head('Plant palette')}<h3>Plant palette${all.length > 1 ? ` <span class="pg">${i + 1} / ${all.length}</span>` : ''}</h3><p class="bsub">Numbered to match the plant schedule</p>
+  if (b.pages.palette && pal.length) chunk(pal, 12).forEach((part, i, all) => pages.push({ html: `${head('Plant palette')}<h3>Plant palette${all.length > 1 ? ` <span class="pg">${i + 1} / ${all.length}</span>` : ''}</h3><p class="bsub">${b.numberOrder === 'layer' ? 'Numbered by layer' : 'Numbered A–Z by name'}, to match the plan and schedule</p>
       <div class="bgrid">${part.map(r => { const u = photoUrl(r.p), ini = (r.p.botanical || r.p.common || '?').replace(/['"‘’“”()×]/g, '').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join(''); return `<div class="bcard"><div class="ph">${u ? `<img src="${esc(u)}" alt="">` : `<div class="ini">${esc(ini)}</div>${forExport ? '' : `<span class="add"><label style="cursor:pointer"><u>Add photo</u><input type="file" accept="image/*" data-photo-for="${r.id}" hidden></label> · <u data-findphoto="${r.id}">Find photo</u></span>`}`}${u && r.p.photoCredit ? `<div class="cr">${esc(photoCreditText(r.p.photoCredit))}</div>` : ''}<div class="num">${r.n}</div></div><div class="bn" style="--lc:${lc(r.p)}">${r.p.common ? esc(withCultivar(r.p.common, r.p)) : `<i>${esc(withCultivar(latinOf(r.p) || r.p.botanical || '', r.p))}</i>`}</div><div class="cn">${r.p.common && latinOf(r.p) ? `<i class="lat">${esc(latinOf(r.p))}</i> · ` : ''}${esc(ROLES[layerOf(r.p.role)] || '')}</div></div>`; }).join('')}</div>` }));
   if (b.pages.guilds) {
     /* an area with a planting order gets a page of its own: a short list with how many of each beside the order it goes in;
@@ -396,6 +416,7 @@ function renderPresSettings() {
       <label style="display:flex;flex-direction:column;gap:4px"><span class="lbl">Introduction (cover)</span><textarea rows="3" data-bk="intro" placeholder="A short note about the planting concept">${esc(b.intro)}</textarea></label>`)}
     ${sec('pages', 'Pages', `<div class="pageopts">${pg('cover', 'Cover')}${pg('plan', 'Planting plan')}${pg('palette', 'Plant palette')}${pg('guilds', 'Guilds and planting lists', !guildRows().some(gd => gd.items.length))}${pg('schedule', 'Plant schedule')}${pg('calendar', 'Interest calendar')}${pg('pricing', 'Pricing')}</div>
       <label class="field"><span>Plan page</span><select data-bk="planOrient" aria-label="Which way up the planting plan page is">${[['landscape', 'Landscape'], ['portrait', 'Portrait, for a tall plan'], ['auto', 'Whichever draws the plan larger']].map(([v, l]) => `<option value="${v}"${b.planOrient === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
+      <label class="field"><span>Number plants</span><select data-bk="numberOrder" aria-label="How the plants are numbered"><option value="az">A–Z by name</option><option value="layer"${b.numberOrder === 'layer' ? ' selected' : ''}>By layer, canopy first</option></select></label>
       <label class="field"><span>Plan labels</span><select data-bk="planLabels" aria-label="How plants are labelled on the presentation plan"><option value="names">Plant names</option><option value="numbers"${b.planLabels === 'numbers' ? ' selected' : ''}>Numbers, with the list beside the plan</option></select></label>`)}
     ${sec('pricing', 'Pricing', `<label class="field"><span>Prices</span><select data-bk="prices" aria-label="How prices show in the booklet">${[['none', 'None'], ['rough', 'Rough estimate'], ['itemised', 'Itemised']].map(([v, l]) => `<option value="${v}"${b.prices === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
       ${b.prices === 'rough' ? `<label class="field"><span>Give or take %</span><input type="number" min="0" max="50" step="5" data-bk="band" value="${num(b.band, 15)}"></label>` : ''}
@@ -568,23 +589,23 @@ async function exportSheet() {
     if (band) { pdf.line(m, bandTop, f.pw - m, bandTop); pdf.line(m + infoW, bandTop, m + infoW, bottom); } else pdf.line(tx, m, tx, bottom);
     let y = band ? bandTop + 7 : m + 7;
     const rule = () => { pdf.setLineWidth(0.15); pdf.setDrawColor(204, 210, 202); pdf.line(tx, y, tx + infoW, y); y += 5; };
-    const small = t => { pdf.setFont(F, 'normal'); pdf.setFontSize(6.8); pdf.setTextColor(95, 105, 100); pdf.text(pdfText(t), x0, y); y += 3.6; };
+    const small = t => { pdf.setFont(F, 'normal'); pdf.setFontSize(8); pdf.setTextColor(95, 105, 100); pdf.text(pdfText(t), x0, y); y += 4; };
     const para = (t, size, style = 'normal') => { pdf.setFont(F, style === 'bold' ? 'bold' : 'normal'); pdf.setFontSize(size); pdf.setTextColor(31, 43, 38); const lines = pdf.splitTextToSize(pdfText(t), tw); pdf.text(lines, x0, y); y += lines.length * size * 0.42 + 1.6; };
     if (logoUrl()) { try { const im = await imageData(logoUrl()), k = Math.min(tw / im.w, 18 / im.h); pdf.addImage(im.data, 'PNG', x0, y - 2, im.w * k, im.h * k); y += im.h * k + 5; } catch {} }
     { const cs0 = getComputedStyle(document.querySelector('.sheetref')); LAYER_ORDER.forEach((k, i) => { pdf.setFillColor(cs0.getPropertyValue('--r-' + k).trim() || '#999999'); pdf.rect(x0, y - 2.5 + i * 0.85, 6, 0.5, 'F'); }); y += 8; }
     para(g.name || 'Planting plan', 13, 'bold'); if (g.client) para(g.client, 9);
     para((lay.o.phase ? phaseTitle(lay.o.phase) : 'Planting plan') + (lay.o.numbered ? ', numbered' : ''), 9.5, 'bold'); y += 1; rule();
     const meta = [['Scale', `1:${f.scale} at ${lay.o.paper}`], ['Date', b.date], ['Drawn by', b.designer], ['Site', b.site], ['Plants shown', S.view === 'planted' ? 'Trees and shrubs as planted (pot size)' : 'Trees and shrubs at mature spread']].filter(([, v]) => v);
-    if (band) { for (const [k, val] of meta) { pdf.setFont(F, 'normal'); pdf.setFontSize(6.8); pdf.setTextColor(95, 105, 100); pdf.text(pdfText(k), x0, y); pdf.setFontSize(8); pdf.setTextColor(31, 43, 38); pdf.text(pdfText(val), x0 + 24, y); y += 4; } }
+    if (band) { for (const [k, val] of meta) { pdf.setFont(F, 'normal'); pdf.setFontSize(8); pdf.setTextColor(95, 105, 100); pdf.text(pdfText(k), x0, y); pdf.setFontSize(8); pdf.setTextColor(31, 43, 38); pdf.text(pdfText(val), x0 + 24, y); y += 4; } }
     else { for (const [k, val] of meta) { small(k); para(val, 8.5); y += 0.6; } rule(); }
     // plant key: under the details on a landscape sheet; beside them, in up to two columns, on a portrait one
     const rows = paletteRows(), ex = existingRows().filter(r => r.retain + r.prune > 0), cs = getComputedStyle(document.querySelector('.sheetref'));
     const keyX = band ? m + infoW + 5 : x0, keyW = band ? f.pw - 2 * m - infoW - 10 : tw;
     if (band) y = bandTop + 7;
-    const sm = t => { pdf.setFont(F, 'normal'); pdf.setFontSize(6.8); pdf.setTextColor(95, 105, 100); pdf.text(pdfText(t), keyX, y); y += 3.6; };
+    const sm = t => { pdf.setFont(F, 'normal'); pdf.setFontSize(8); pdf.setTextColor(95, 105, 100); pdf.text(pdfText(t), keyX, y); y += 4; };
     sm(`Plant key · ${rows.reduce((t, r) => t + r.qty, 0)} plants`); y += 1;
-    const keyTop = y, noteH = band ? 8 : 16, room = bottom - noteH - y - (ex.length ? 6 : 0), cols = band && rows.length * 3.7 > room ? 2 : 1, colW = (keyW - (cols - 1) * 6) / cols;
-    let rh = 3.7, size = 7; if (rows.length * rh > room * cols) { const k = Math.max(0.68, room * cols / (rows.length * rh)); rh *= k; size *= k; }
+    const keyTop = y, noteH = band ? 10 : 18, room = bottom - noteH - y - (ex.length ? 6 : 0), cols = band && rows.length * 4.2 > room ? 2 : 1, colW = (keyW - (cols - 1) * 6) / cols;
+    let rh = 4.2, size = 8.5; if (rows.length * rh > room * cols) { const k = Math.max(8 / 8.5, room * cols / (rows.length * rh)); rh *= k; size *= k; }
     const fitN = Math.max(0, Math.floor(room / rh) * cols), shown = rows.length > fitN ? rows.slice(0, Math.max(0, fitN - 1)) : rows, lblW = lay.o.numbered ? 6 : 13, perCol = Math.ceil(shown.length / cols);
     let x0k = keyX;
     for (const [ri, r] of shown.entries()) {
@@ -601,8 +622,8 @@ async function exportSheet() {
       pdf.setFont(F, 'normal'); pdf.text(String(r.qty), x0 + tw, y, { align: 'right' }); y += rh;
     }
     if (shown.length < rows.length) { pdf.setFont('times', 'italic'); pdf.setFontSize(size); pdf.text(`and ${rows.length - shown.length} more species: see the plant schedule`, x0k, y); y += rh; }
-    if (ex.length) { y += 1.5; pdf.setFont(F, 'normal'); pdf.setFontSize(6.5); pdf.setTextColor(95, 105, 100); pdf.text(`Dashed outlines: ${plural(ex.reduce((t, r) => t + r.retain + r.prune, 0), 'existing plant')} kept`, keyX, y); }
-    pdf.setFont(F, 'normal'); pdf.setFontSize(6.8); pdf.setTextColor(95, 105, 100);
+    if (ex.length) { y += 1.5; pdf.setFont(F, 'normal'); pdf.setFontSize(8); pdf.setTextColor(95, 105, 100); pdf.text(`Dashed outlines: ${plural(ex.reduce((t, r) => t + r.retain + r.prune, 0), 'existing plant')} kept`, keyX, y); }
+    pdf.setFont(F, 'normal'); pdf.setFontSize(8); pdf.setTextColor(95, 105, 100);
     pdf.text(pdf.splitTextToSize(`Print at 100% (actual size) on ${lay.o.paper} for the scale to be true. Check all dimensions on site.`, band ? keyW : tw), band ? keyX : x0, bottom - noteH + (band ? 3.5 : 5));
     const blob = pdf.output('blob'), name = `${(g.name || 'Planting plan').replace(/[\\/:*?"<>|]+/g, '').trim()} - planting plan 1-${f.scale} ${lay.o.paper}.pdf`;
     await saveFile(name, blob);

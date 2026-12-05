@@ -354,11 +354,13 @@ function spreadLabels(html, LBL, halo, ls, pr, edge) {
 /* the north arrow sits just after the scale bar under the plan, where the bottom row of labels already keeps clear and no
    canopy or leader line reaches; sized to the margin so the N, wherever it turns, stays clear of the plan's edge */
 const planInfo = (W, D) => `Plot ${+W.toFixed(1)} × ${+D.toFixed(1)} m   ·   ${fitScaleText()}`;
+/* the scale bar's length in metres: a booklet picture's is long enough to see on the page, about a twelfth of the site */
+const scaleBarM = M => S.print?.cells ? [2, 5, 10, 20, 50, 100].find(v => v >= M / 12) || 200 : M > 20 ? 5 : 2;
 function northAt(W, D, pad, fs) {
-  const M = Math.max(W, D), sb = M > 20 ? 5 : 2, u = Math.max(fs * 0.4, Math.min(fs * 0.85, (pad * 0.9 - fs * 0.2) / 4.5));
+  const M = Math.max(W, D), sb = scaleBarM(M), u = Math.max(fs * 0.4, Math.min(fs * 0.85, (pad * 0.9 - fs * 0.2) / 4.5));
   /* on screen it also keeps clear of the plot size and print scale written under the scale bar */
   const info = S.print ? 0 : planInfo(W, D).replace(/\s+/g, " ").length * fs * 0.8 * 0.6 + fs * 0.5;   // allows for a wider fallback font
-  const nx = Math.max(sb + fs * 2.4 + u * 2.3, info + u * 2.6), ny = D + fs * 0.2 + u * 2.25;
+  const nx = Math.max(sb + fs * (sb >= 10 ? 3.2 : 2.4) + u * 2.3, info + u * 2.6), ny = D + fs * 0.2 + u * 2.25;
   return { nx, ny, u, end: nx + u * 2.4 };
 }
 function renderMapSoon() { if (rafPending) return; rafPending = true; requestAnimationFrame(() => { rafPending = false; renderMap(); }); }
@@ -368,7 +370,8 @@ function renderMap() {
   svg.classList.toggle('over-photo', !S.print && aerialOn());
   if (!S.drag && beds().some(b => !Number.isFinite(b.ox))) settleBeds();
   const W = g.width, D = g.depth, M = Math.max(W, D);
-  const pr = S.print, pad = pr?.pad ?? M * 0.07, fs = pr?.fs ?? M / 55 / S.zoom, showScale = S.prefs.showScale || !!pr?.sheet;
+  const pr = S.print, showScale = S.prefs.showScale || !!pr?.sheet;
+  let pad = pr?.pad ?? M * 0.07;
   /* a label with a halo in the sheet colour; the print version draws the halo as its own layer, which PDFs need */
   const PT = planType(), PV = phaseView(), phS = x => phaseState(x, PV);
   const halo = (x, y, size, txt, o = {}) => {
@@ -389,11 +392,23 @@ function renderMap() {
   /* on screen, plant names are never smaller than about 10 px at 100% label size: the margin for edge labels grows with them,
      which shrinks the drawing a little, so settle the size in a few passes. Prints keep their own sizes. */
   /* with "labels grow with the plan" the size is settled as at 100% zoom and then kept on the ground, so zooming enlarges it like paper */
+  let fs = pr?.fs ?? M / 55 / S.zoom;
   const grow = !pr && S.prefs.labelZoom === 'plan', zk = grow ? 1 : S.zoom, fs0 = grow ? M / 55 : fs;
   let lfs = fs0;
   if (!pr) { const bb = svg.getBoundingClientRect(); if (bb.width > 0 && bb.height > 0) for (let i = 0; i < 3; i++) {
     const e = edgeEx(lfs, pad, false), pp = Math.max((W + pad * 2 + e * 2) / zk / bb.width, (D + pad * 2) / zk / bb.height);
     lfs = Math.max(fs0, 10 * pp / 0.68); } }
+  /* a booklet picture is told the space it will fill on the page (pr.cells, in px of an A4 sheet 1123 px wide, so 0.75 pt a px),
+     and its lettering is settled so the smallest prints at 11.2 px, a little over 8 pt, however big the site: the plant labels
+     (names at 0.68 of the label size, an area's plant count at 0.62) and the edge figures (0.9 of fs) each on their own. The
+     margin round the plot grows to hold the figures. The biggest cell wins: the page takes whichever way up draws it larger. */
+  if (pr?.cells) {
+    const T = 11.2 * (pr.fix || 1), lsz = num(S.prefs.labelSize, 1), minL = (beds().some(b => listTotal(b)) ? 0.62 : 0.68) * lsz, fs1 = fs, pad1 = pad;
+    for (let i = 0; i < 5; i++) {
+      const e = edgeEx(lfs, pad, false), pp = Math.min(...pr.cells.map(([cw, ch]) => Math.max((W + pad * 2 + e * 2) / cw, (D + pad * 2 + fs * 3) / ch)));
+      lfs = Math.max(fs0, T * pp / minL); fs = Math.max(fs1, T * pp / 0.9); pad = Math.max(pad1, fs * 2.8);
+    }
+  }
   const ex = edgeEx(lfs, pad, false), vw = (W + pad * 2 + ex * 2) / S.zoom, vh = (D + pad * 2) / S.zoom;
   svg.setAttribute('viewBox', `${S.cx - vw / 2} ${S.cy - vh / 2} ${vw} ${vh}`);
   /* metres per screen pixel; a print is drawn as though the plan were 1000 pixels across (see vectorise), whatever size
@@ -410,7 +425,7 @@ function renderMap() {
   const gop = ({ faint: 0.35, normal: 0.6, strong: 1 }[S.prefs.gridStrength] ?? 0.6) * (showUl ? 0.35 : aerialOn() ? 0.5 : 1), maj = v => Math.abs(v / 5 - Math.round(v / 5)) < 1e-6;
   if (S.prefs.showGrid) for (let x = step; x < W - 1e-6; x += step) parts.push(`<line x1="${x}" y1="0" x2="${x}" y2="${D}" style="stroke:var(${maj(x) ? '--grid-major' : '--grid'})" stroke-opacity="${gop}" stroke-width="1" vector-effect="non-scaling-stroke" pointer-events="none"/>`);
   if (S.prefs.showGrid) for (let y = step; y < D - 1e-6; y += step) parts.push(`<line x1="0" y1="${y}" x2="${W}" y2="${y}" style="stroke:var(${maj(y) ? '--grid-major' : '--grid'})" stroke-opacity="${gop}" stroke-width="1" vector-effect="non-scaling-stroke" pointer-events="none"/>`);
-  const lab = [1, 2, 5, 10, 20, 50, 100, 200].find(st => st >= M / 14 && (pr || st / px >= 38)) || 500;   // never closer than about 38 px, nor more than 14 or so along a side
+  const lab = [1, 2, 5, 10, 20, 50, 100, 200].find(st => st >= M / 14 && (pr ? st >= fs * 3.2 : st / px >= 38)) || 500;   // never closer than about 38 px, nor more than 14 or so along a side
   if (S.prefs.showRulers) for (let x = 0; x <= W + 1e-6; x += lab) parts.push(`<text x="${x}" y="${-fs * 0.7}" font-size="${fs * 0.9}" text-anchor="middle" style="fill:var(--muted)" pointer-events="none">${x}</text>`);
   if (S.prefs.showRulers) for (let y = lab; y <= D + 1e-6; y += lab) parts.push(`<text x="${-fs * 0.6}" y="${y + fs * 0.3}" font-size="${fs * 0.9}" text-anchor="end" style="fill:var(--muted)" pointer-events="none">${y}</text>`);
   if (S.prefs.showRulers) parts.push(`<text x="${W}" y="${-fs * 0.7}" dx="${fs * 1.2}" font-size="${fs * 0.9}" style="fill:var(--muted)" pointer-events="none">m</text>`);
@@ -692,17 +707,17 @@ function renderMap() {
     for (const q of [a, S.meas.b].filter(Boolean)) parts.push(`<circle cx="${q.x}" cy="${q.y}" r="${px * 4.5}" style="fill:var(--panel);stroke:var(--accent)" stroke-width="2" vector-effect="non-scaling-stroke" pointer-events="none"/>`);
   }
   parts.push(`<rect x="0" y="0" width="${W}" height="${D}" fill="none" style="stroke:var(--ink)" stroke-opacity="${showUl ? 0.35 : 1}" stroke-width="${showUl ? 1 : 2}" vector-effect="non-scaling-stroke" pointer-events="none"/>`);
-  const sb = M > 20 ? 5 : 2, sy = D + pad * 0.55;
+  const sb = scaleBarM(M), sy = D + pad * 0.55;
   if (showScale) parts.push(`<g pointer-events="none"><rect x="0" y="${sy - fs * 0.25}" width="${sb / 2}" height="${fs * 0.5}" style="fill:var(--ink)"/><rect x="${sb / 2}" y="${sy - fs * 0.25}" width="${sb / 2}" height="${fs * 0.5}" style="fill:var(--panel);stroke:var(--ink)" stroke-width="1" vector-effect="non-scaling-stroke"/><text x="${sb + fs * 0.5}" y="${sy + fs * 0.35}" font-size="${fs * 0.9}" style="fill:var(--muted)">${sb} m</text>${S.print ? '' : `<text x="0" y="${sy + fs * 1.6}" font-size="${fs * 0.8}" style="fill:var(--muted)" class="planinfo">${planInfo(W, D)}</text>`}</g>`);
   if (showScale) {
     const { nx, ny, u } = northAt(W, D, pad, fs), deg = num(g.north, 0), rad = deg * Math.PI / 180, isN = S.drag?.north;
-    const lx = nx + Math.sin(rad) * u * 1.9, ly = ny - Math.cos(rad) * u * 1.9;
+    const nfs = pr?.cells ? Math.max(u * 0.9, fs * 0.9) : u * 0.9, lx = nx + Math.sin(rad) * (u * 1.9 + nfs - u * 0.9), ly = ny - Math.cos(rad) * (u * 1.9 + nfs - u * 0.9);   // a booklet's N is as big as its edge figures
     parts.push(`<g data-kind="north" style="cursor:${isN ? 'grabbing' : 'grab'}"><title>Drag to turn north to match your site plan (Shift snaps to 15°)</title>
       <circle cx="${nx}" cy="${ny}" r="${u * 2.6}" fill="transparent"/>
       <circle cx="${nx}" cy="${ny}" r="${u * 2.3}" style="fill:var(--panel)" fill-opacity="0.92"/>
       ${isN ? `<circle cx="${nx}" cy="${ny}" r="${u * 1.7}" fill="none" style="stroke:var(--accent)" stroke-width="1" stroke-dasharray="3 3" vector-effect="non-scaling-stroke"/>` : ''}
       <g transform="translate(${nx} ${ny}) rotate(${deg})"><path d="M0 ${-u * 1.4} L${u * 0.55} ${u * 0.7} L0 ${u * 0.3} L${-u * 0.55} ${u * 0.7} Z" style="fill:var(--ink)"/></g>
-      <text x="${lx}" y="${ly + u * 0.32}" font-size="${u * 0.9}" text-anchor="middle" style="fill:var(--ink)">N</text>
+      <text x="${lx}" y="${ly + nfs * 0.36}" font-size="${nfs}" text-anchor="middle" style="fill:var(--ink)">N</text>
       ${isN ? `<text x="${nx + u * 2.5}" y="${ny + u * 0.3}" font-size="${u * 0.8}" text-anchor="start" style="fill:var(--muted)">${Math.round(deg)}°</text>` : ''}</g>`);
   }
   /* the plant key, a box on the plan the designer can move: swatch, number or code, and the name with its cultivar */

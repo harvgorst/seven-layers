@@ -137,6 +137,33 @@ test('garden settings: one window for this garden, from the header or Preference
   eq(app.errors, [], 'no errors');
 });
 
+test('plant numbers run A–Z by name, or by layer when asked, the same on every page', async open => {
+  const app = await open(sample()), p = app.page;
+  const nums = () => p.evaluate(() => paletteRows().map(r => r.n + ' ' + r.p.common).join(', '));
+  eq(await nums(), '1 Apple, 2 Geranium, 3 Lavender, 4 Rose, 5 Salvia, 6 Tulip', 'A–Z by common name to start with');
+  await app.go('presentation'); await p.waitForTimeout(400);
+  ok(/Numbered A–Z by name/.test(await p.textContent('#presPages')), 'the palette says how it is numbered');
+  await p.selectOption('[data-bk=numberOrder]', 'layer'); await p.waitForTimeout(1200);
+  eq(await nums(), '1 Apple, 2 Lavender, 3 Rose, 4 Salvia, 5 Geranium, 6 Tulip', 'by layer when asked: understory, shrubs, perennials, ground cover, bulbs');
+  eq((await app.store('gardens/g1')).booklet.numberOrder, 'layer', 'kept with the garden');
+  eq(app.errors, [], 'no errors');
+});
+
+test('booklet: nothing on the plan sheet prints under 8 pt, even on a big site, by numbers or names', async open => {
+  for (const labels of ['numbers', 'names']) {
+    const seed = sample(); Object.assign(seed['gardens/g1'], { width: 150, depth: 187, underlay: null, booklet: { planLabels: labels } });
+    seed['gardens/g1'].plantings.forEach((pl, i) => { pl.x = 40 + i * 12; pl.y = 80 + (i % 3) * 15; });
+    const app = await open(seed), p = app.page;
+    await app.go('presentation'); await p.waitForTimeout(2500);
+    const pt = await p.evaluate(() => { const C = BK.plans.named, im = document.querySelector('#presPages img[data-plan=named]'), w = Math.min(im.clientWidth, im.clientHeight * C.vb[0] / C.vb[1]), sc = im.closest('.bpage').getBoundingClientRect().width / 1123; return C.minFs * w / sc / C.vb[0] * 0.75; });
+    ok(pt >= 7.95, labels + ': the smallest lettering on the plan prints at ' + pt.toFixed(2) + ' pt');
+    const keyPx = await p.$eval('#presPages .bsheet .unl', el => parseFloat(el.style.fontSize)).catch(() => 12);
+    ok(keyPx >= 11, labels + ': the key is ' + keyPx + ' px, 8 pt or more');
+    eq(app.errors, [], 'no errors');
+    await app.close();
+  }
+});
+
 test('plan drawing: outlines in a deeper shade of the plant, grid strength, cultivar codes, scale and unpriced plants', async open => {
   const seed = sample();
   seed['plants/p6'] = { common: 'Lavender', botanical: "Lavandula angustifolia 'Hidcote Blue'", role: 'shrub', spread: 0.6, height: 0.6, flowerColor: '#A894D2' };
