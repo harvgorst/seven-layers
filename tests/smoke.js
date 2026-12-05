@@ -855,7 +855,8 @@ test('presentation plan is named; only unlabelled species get a key', async open
   eq(await app.page.$$eval('.bsheet .unl .kt', l => l.map(x => x.textContent)), ['Salvia ‘Caradonna’ Salvia nemorosa'], 'the key lists only the hidden one');
   ok(await app.page.isVisible('.bsheet .t:text("Not labelled on the plan")'), 'under its heading');
   ok(!(await app.page.textContent('.bsheet')).includes('more in the plant schedule'), 'nothing is held over to the schedule');
-  const tb = await app.page.textContent('.bsheet .tblock'); ok(/\d+ new plants, 6 species/.test(tb), 'the totals sit in the title block, got ' + tb.replace(/\s+/g, ' '));
+  ok(!(await app.page.$('.bsheet .tblock')), 'no title block on the plan page');
+  const tb = await app.page.textContent('#presPages .bpage'); ok(/\d+ new plants, 6 species/.test(tb), 'the totals sit on the cover, got ' + tb.replace(/\s+/g, ' '));
   ok(!(await app.page.$('[data-bk="numberPlan"]')), 'no numbering option for the presentation plan');
   await app.close();
   app = await open(sample(), { hash: '#presentation' });

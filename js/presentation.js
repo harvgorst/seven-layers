@@ -288,9 +288,9 @@ function bookletPages(planImg, forExport) {
   const lc = p => `var(--r-${layerOf(p.role)})`, bands = LAYER_ORDER.map(k => `<div style="background:var(--r-${k})"></div>`).join('');
   if (b.pages.cover) pages.push({ cls: 'bcover', html: `<div class="strata">${bands}</div><div class="cl"><div>${logoUrl() ? `<img class="blogo" src="${esc(logoUrl())}" alt="">` : ''}<div class="eb">${esc(b.subtitle || 'Planting proposal')}</div><h1>${esc(title)}</h1></div>
       <div style="display:flex;flex-direction:column;gap:22px">${b.intro ? `<div class="intro">${esc(b.intro)}</div>` : ''}
-      <div class="meta">${g.client ? `<span>Client</span><span>${esc(g.client)}</span>` : ''}${b.site ? `<span>Site</span><span>${esc(b.site)}</span>` : ''}${b.designer ? `<span>Designer</span><span>${esc(b.designer)}</span>` : ''}${b.date ? `<span>Date</span><span>${esc(b.date)}</span>` : ''}</div></div></div>
+      <div class="meta">${g.client ? `<span>Client</span><span>${esc(g.client)}</span>` : ''}${b.site ? `<span>Site</span><span>${esc(b.site)}</span>` : ''}${b.designer ? `<span>Designer</span><span>${esc(b.designer)}</span>` : ''}${b.date ? `<span>Date</span><span>${esc(b.date)}</span>` : ''}${pal.length ? `<span>Planting</span><span>${pal.reduce((t, r) => t + r.qty, 0)} new plants, ${pal.length} species</span>` : ''}<span>Plot</span><span>${+num(g.width).toFixed(1)} × ${+num(g.depth).toFixed(1)} m{{scale}}</span></div></div></div>
       <div class="cr">${planImg.clean ? `<img data-plan="clean" src="${planImg.clean}" alt="">` : ''}</div>`, foot: false });
-  const PHT = phaseTotals();
+  const PHT = phaseTotals(); let planScale = 0;
   if (b.pages.plan) for (const ph of planPhases()) {
     const pimg = ph ? planImg.phases?.[ph] : planImg.named, palP = ph ? pal.filter(r => PHT.get(ph)?.sp.has(r.id)) : pal;
     const P = pimg && BK.plans?.[ph ? 'named' + ph : 'named'];
@@ -302,11 +302,11 @@ function bookletPages(planImg, forExport) {
     /* an A4 portrait sheet keeps the key down the right, so a tall plan gets the page's full height; Automatic takes whichever draws the plan larger */
     const cellFor = pt => pt ? [468 - 44, 1021] : [797 - 44, 692], fitIn = pt => P?.vb ? Math.min(cellFor(pt)[0] / P.vb[0], cellFor(pt)[1] / P.vb[1]) : 0;
     const port = b.planOrient === 'portrait' || (b.planOrient === 'auto' && fitIn(true) > fitIn(false) * 1.08);
-    const KEYH = 402 - 26 - 21 - 5 - (exRows.length ? 18 : 0) + (port ? 329 : 0),   /* the key cell, less its padding, heading and gaps */ KL = [[268, 1, 12.5], [340, 1, 12], [340, 1, 11], [380, 2, 11]];   /* never below 11 px: 8 pt on the printed page */
+    const KEYH = (port ? 1065 : 736) - 26 - 21 - 5 - (exRows.length ? 18 : 0) - (ph ? 24 : 0),   /* the key has the sheet's whole right-hand column, less its padding, heading, gaps and any phase name */ KL = [[268, 1, 12.5], [340, 1, 12], [340, 1, 11], [380, 2, 11]];   /* never below 11 px: 8 pt on the printed page */
     const rowH = (r, [w, cols, fs]) => { const kn = String(numd ? r.n : P?.coded.has(r.id) ? code(r.p) : ''), colW = (w - 32 - (cols - 1) * 10) / cols;
       return keyLines(r.p, fs, colW - 15 - 12 - fontW(kn, `600 ${fs}px ${bkFonts(forExport).body}`) - 2, forExport) * fs * 1.2 + (fs > 9 ? 5 : 3); };
     const keyFit = L => { const hs = unl.map(r => rowH(r, L)), cols = Array(L[1]).fill(0); let n = 0;   // grid rows: each row as tall as its taller entry
-      for (let i = 0; i < hs.length; i += L[1]) { const h = Math.max(...hs.slice(i, i + L[1])); if (cols[0] + h > KEYH + (L[0] >= 380 ? 17 : 0) - (i + L[1] < hs.length ? 18 : 0)) break;   /* the widest panel's title block is shorter */ cols[0] += h; n = Math.min(hs.length, i + L[1]); } return n; };
+      for (let i = 0; i < hs.length; i += L[1]) { const h = Math.max(...hs.slice(i, i + L[1])); if (cols[0] + h > KEYH - (i + L[1] < hs.length ? 18 : 0)) break; cols[0] += h; n = Math.min(hs.length, i + L[1]); } return n; };
     let KLy = KL.find(L => keyFit(L) >= unl.length) || KL[KL.length - 1]; if (!unl.length) KLy = KL[0];
     const fit = Math.max(1, keyFit(KLy)), unlShown = unl.slice(0, fit), [tbW, keyCols, keyFs] = KLy;
     /* the plan's scale on the A4 page: the picture fills the plan cell of the sheet (796 × 736 px with the usual panel, less 22 px padding) */
@@ -317,14 +317,11 @@ function bookletPages(planImg, forExport) {
     const north = `<div class="na"><svg width="26" height="26" viewBox="-13 -13 26 26"><circle r="12" fill="none" stroke="#1F2B26" stroke-width="1"/><g transform="rotate(${num(g.north, 0)})"><path d="M0,-10 L4.5,6 L0,3 L-4.5,6 Z" fill="#1F2B26"/></g></svg><span>N</span></div>`;
     const meta = [['Client', g.client], ['Site', b.site]].filter(([, v]) => v);
     pages.push({ cls: 'bsheet' + (port ? ' bport' : ''), foot: false, html: `<div class="frame"><div class="bplan">${pimg ? `<img data-plan="named" data-phase="${ph}" src="${pimg}" alt="${ph ? esc(phaseTitle(ph)) : 'Planting plan'}">` : ''}</div>
-      <div class="tb" style="width:${tbW}px"><div class="key">${unl.length ? `<div class="t">${numd ? 'Plant key' : 'Not labelled on the plan'}</div>
+      <div class="tb" style="width:${tbW}px"><div class="key">${ph ? `<div class="kph">${esc(phaseTitle(ph))}</div>` : ''}${unl.length ? `<div class="t">${numd ? 'Plant key' : 'Not labelled on the plan'}</div>
       <div class="unl${keyCols > 1 ? ' two' : ''}${keyFs <= 9 ? ' tiny' : ''}" style="font-size:${keyFs}px">${unlShown.map(r => `<div class="kr">${plantSwatch(r.p, 11)}${numd ? `<span class="kn">${r.n}</span>` : P?.coded.has(r.id) ? `<span class="kn">${esc(code(r.p))}</span>` : '<span></span>'}<span class="kt">${presName(r.p)}</span></div>`).join('')}</div>
       ${unl.length > unlShown.length ? `<div class="t">and ${unl.length - unlShown.length} more ${numd ? 'on the next page' : 'in the plant schedule'}</div>` : ''}` : ''}${exRows.length ? `<div class="kex"><span class="d"></span>Dashed: existing trees and shrubs</div>` : ''}</div>
-      <div class="tblock"><div class="brand">${logoUrl() ? `<img class="blogo" src="${esc(logoUrl())}" alt="">` : `<div class="mark">${LAYER_ORDER.map(k => `<div style="background:var(--r-${k})"></div>`).join('')}</div><span>${esc(b.designer || '')}</span>`}</div>
-      <div class="proj"><span class="k">Project</span><b>${esc(title)}</b>${meta.map(([k, v]) => `<span>${esc(v)}</span>`).join('')}</div>
-      <div><span class="k">Drawing</span><span>${ph ? esc(phaseTitle(ph)) : 'Planting plan'}</span><span>${ph ? `${PHT.get(ph)?.qty || 0} new plants, ${palP.length} species${ph > 1 ? '; earlier phases faint' : ''}` : `${pal.reduce((t, r) => t + r.qty, 0)} new plants, ${pal.length} species`}</span><span>Plot ${+num(g.width).toFixed(1)} × ${+num(g.depth).toFixed(1)} m</span></div>
-      <div class="cells"><div><span class="k">Scale</span><span>${nice ? `About 1:${nice} at A4` : 'See scale bar'}</span></div><div><span class="k">Date</span><span>${esc(b.date || '–')}</span></div><div><span class="k">Sheet</span><span>{{sheet}}</span></div></div>
-      <div class="nb">${north}${scaleBar}</div></div></div></div>` });
+      </div></div>` });
+    if (nice) planScale = nice;
     /* a numbered list too long for the sheet carries on over a page of its own, in three columns */
     if (numd && unl.length > unlShown.length) chunk(unl.slice(unlShown.length), 69).forEach((part, i, all) => pages.push({ html: `${head('Planting plan')}<h3>Plant key, continued${all.length > 1 ? ` <span class="pg">${i + 1} / ${all.length}</span>` : ''}</h3><p class="bsub">Numbered as on the plan</p>
       <div class="bkey">${part.map(r => `<div class="kr">${plantSwatch(r.p, 11)}<span class="kn">${r.n}</span><span class="kt">${presName(r.p)}</span></div>`).join('')}</div>` }));
@@ -389,6 +386,7 @@ function bookletPages(planImg, forExport) {
       <tfoot>${rate ? `<tr><td>Subtotal</td><td class="n">${amt(sub)}</td></tr><tr><td style="font-weight:400">VAT at ${num(b.vat)}%</td><td class="n" style="font-weight:400">${amt(vat)}</td></tr>` : ''}<tr class="total"><td>Total</td><td class="n">${amt(add(sub, vat))}</td></tr></tfoot></table></div>
       ${b.notes ? `<div class="bnotes" style="flex:1">${esc(b.notes)}</div>` : ''}</div>` });
   }
+  if (pages[0]?.cls === 'bcover') pages[0].html = pages[0].html.replace('{{scale}}', b.pages.plan && planScale ? `, plan about 1:${planScale} at A4` : '');
   return pages.map((pg, i) => `<div class="bpage ${pg.cls || ''}">${pg.html.replace('{{sheet}}', `${i + 1} of ${pages.length}`)}${pg.foot === false ? '' : `<div class="bf"><span>${esc([b.designer, b.date].filter(Boolean).join(' · '))}</span><span>${i + 1} / ${pages.length}</span></div>`}</div>`);
 }
 function renderPresentation(full) {
@@ -550,9 +548,11 @@ async function planVectorMarkup(o) {
   return { markup, vb, font };
 }
 async function drawPlanVector(pdf, v, x, y, w, h) {
+  /* plain upright unless a label says otherwise: svg2pdf would otherwise keep the style of whatever the page drew last */
   const fam = v.font && v.font !== GEORGIA && pdfPlex(pdf) ? 'plexcond' : 'times';
-  const doc = new DOMParser().parseFromString(`<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="${v.vb.join(' ')}" font-family="${fam}">${v.markup}</svg>`, 'image/svg+xml');
+  const doc = new DOMParser().parseFromString(`<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="${v.vb.join(' ')}" font-family="${fam}" font-style="normal" font-weight="normal">${v.markup}</svg>`, 'image/svg+xml');
   if (doc.querySelector('parsererror')) throw new Error('the plan could not be drawn');
+  pdf.setFont(fam, 'normal');
   await pdf.svg(doc.documentElement, { x, y, width: w, height: h });
 }
 /* ----- scaled plan sheet ----- */

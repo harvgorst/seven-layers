@@ -372,6 +372,7 @@ fieldset.pref { border: 1px solid var(--line); border-radius: 12px; padding: 14p
 .bsheet .key { flex: 1; min-height: 0; overflow: hidden; padding: 16px 16px 10px; display: flex; flex-direction: column; gap: 5px; font-size: 12.5px; }
 .bsheet .t, .bsheet .k { font-size: 11px; color: var(--bk-muted); }
 .bsheet .key .t { margin-bottom: 3px; }
+.bsheet .key .kph { font-weight: 600; font-size: 13px; margin-bottom: 4px; }
 .bsheet .unl { display: flex; flex-direction: column; gap: 5px; }
 .bsheet .unl.two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 5px 10px; }
 .bsheet .kr { display: grid; grid-template-columns: 15px max-content minmax(0, 1fr); align-items: baseline; gap: 0 6px; line-height: 1.2; }
