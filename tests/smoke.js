@@ -141,7 +141,7 @@ test('plant numbers run A–Z by name, or by layer when asked, the same on every
   const app = await open(sample()), p = app.page;
   const nums = () => p.evaluate(() => paletteRows().map(r => r.n + ' ' + r.p.common).join(', '));
   eq(await nums(), '1 Apple, 2 Geranium, 3 Lavender, 4 Rose, 5 Salvia, 6 Tulip', 'A–Z by common name to start with');
-  await app.go('presentation'); await p.waitForTimeout(400);
+  await app.go('presentation'); await p.waitForSelector('#presPages .bcard');
   ok(/Numbered A–Z by name/.test(await p.textContent('#presPages')), 'the palette says how it is numbered');
   await p.selectOption('[data-bk=numberOrder]', 'layer'); await p.waitForTimeout(1200);
   eq(await nums(), '1 Apple, 2 Lavender, 3 Rose, 4 Salvia, 5 Geranium, 6 Tulip', 'by layer when asked: understory, shrubs, perennials, ground cover, bulbs');
@@ -244,7 +244,7 @@ test('presentation numbered plan: the full numbered list beside the plan, carrie
   await p2.waitForSelector('.bkey .kr');
   const onSheet = await p2.locator('.bsheet .kr').count(), more = await p2.locator('.bkey .kr').count();
   eq(onSheet + more, 76, 'all 76 species listed between the sheet and the page after');
-  ok(await p2.$('.bsheet .unl.tiny'), 'the sheet list is set smaller to fit');
+  ok(await p2.$eval('.bsheet .unl', el => parseFloat(el.style.fontSize) >= 11), 'the sheet list never goes below 8 pt: the rest carries on to the next page');
   // long names: never cut short, and the key stays inside its panel, carrying on to the next page when it must
   const names = [['Sweet Chestnut', 'Marigoule', 'Castanea sativa × crenata'], ['Elaeagnus', 'Pointella Amorosa', 'Elaeagnus × ebbingei'], ['Mirabelle', 'De Nancy', 'Prunus domestica subsp. syriaca'], ['Redcurrant', 'Jonkheer van Tets', 'Ribes rubrum'], ['Chinese Cedar', '', 'Toona sinensis']];
   for (const N of [15, 40]) {
