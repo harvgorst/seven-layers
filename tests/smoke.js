@@ -157,6 +157,8 @@ test('booklet: nothing on the plan sheet prints under 8 pt, even on a big site, 
     await app.go('presentation'); await p.waitForTimeout(2500);
     const pt = await p.evaluate(() => { const C = BK.plans.named, im = document.querySelector('#presPages img[data-plan=named]'), w = Math.min(im.clientWidth, im.clientHeight * C.vb[0] / C.vb[1]), sc = im.closest('.bpage').getBoundingClientRect().width / 1123; return C.minFs * w / sc / C.vb[0] * 0.75; });
     ok(pt >= 7.95, labels + ': the smallest lettering on the plan prints at ' + pt.toFixed(2) + ' pt');
+    const same = await p.evaluate(async () => { const C = BK.plans.named, v = await planVectorMarkup({ mode: 'named', lw: 0.1 }), mf = Math.min(...[...v.markup.matchAll(/font-size="([\d.]+)"/g)].map(m => +m[1])); return (mf / v.vb[2]) / (C.minFs / C.vb[0]); });
+    ok(same > 0.9 && same < 1.1, labels + ': the PDF draws the plan with the same lettering as the preview (ratio ' + same.toFixed(2) + ')');
     const keyPx = await p.$eval('#presPages .bsheet .unl', el => parseFloat(el.style.fontSize)).catch(() => 12);
     ok(keyPx >= 11, labels + ': the key is ' + keyPx + ' px, 8 pt or more');
     eq(app.errors, [], 'no errors');

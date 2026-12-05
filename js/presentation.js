@@ -237,14 +237,7 @@ async function planImage(mode = 'named', phase = 0) {
   else { S.prefs.showLabels = true; S.prefs.labelMode = 'common'; S.prefs.labelCultivar = true; }
   let markup; const named = new Set(), coded = new Set();
   try {
-    renderMap(); markup = svg.innerHTML; var vb = svg.getAttribute('viewBox');
-    /* the plan's own sizing is an estimate: measure the smallest lettering as it will print and correct it, at most twice */
-    for (let i = 0; i < 2; i++) {
-      const box = printBox(markup, vb, font), mf = Math.min(...[...markup.matchAll(/font-size="([\d.]+)"/g)].map(m => +m[1]));
-      const px = mf * Math.max(...S.print.cells.map(([cw, ch]) => Math.min(cw / box[2], ch / box[3])));
-      if (!(px > 0) || Math.abs(px - 11.2) < 0.4) break;
-      S.print.fix = (S.print.fix || 1) * 11.2 / px; renderMap(); markup = svg.innerHTML; vb = svg.getAttribute('viewBox');
-    }
+    const r = printRender(font); markup = r.markup; var vb = r.vb;
     /* which species have their name on the plan, and which only a short code (no common name, or a name hidden by hand
        with its patches still coded), so the sheet's key need list only those */
     if (mode === 'named') {
@@ -523,16 +516,29 @@ function printBox(markup, vb, font) {
   } finally { host.remove(); }
   return seen || !host.querySelector('text') ? [x0, y0, x1 - x0, y1 - y0].map(v => +v.toFixed(4)) : V;
 }
+/* draws the plan for print and hands back its markup. A booklet plan (S.print.cells set) sizes its own lettering from an
+   estimate, so the smallest lettering is measured as it will print and corrected, at most twice. The PDF's vector plan and the
+   preview picture are both drawn here, so they always match. */
+function printRender(font) {
+  renderMap(); let markup = svg.innerHTML, vb = svg.getAttribute('viewBox');
+  if (S.print?.cells) for (let i = 0; i < 2; i++) {
+    const box = printBox(markup, vb, font), mf = Math.min(...[...markup.matchAll(/font-size="([\d.]+)"/g)].map(m => +m[1]));
+    const px = mf * Math.max(...S.print.cells.map(([cw, ch]) => Math.min(cw / box[2], ch / box[3])));
+    if (!(px > 0) || Math.abs(px - 11.2) < 0.4) break;
+    S.print.fix = (S.print.fix || 1) * 11.2 / px; renderMap(); markup = svg.innerHTML; vb = svg.getAttribute('viewBox');
+  }
+  return { markup, vb };
+}
 async function planVectorMarkup(o) {
   if (aerialOn()) await aerialReady(S.g.aerial).p;
   const font = await printFont();
   const save = { zoom: S.zoom, cx: S.cx, cy: S.cy, sel: S.sel, multi: S.multi, mode: S.prefs.labelMode, qty: S.prefs.labelQty, size: S.prefs.labelSize, cv: S.prefs.labelCultivar, show: S.prefs.showLabels, drag: S.drag, cal: S.cal };
-  S.zoom = 1; S.cx = null; S.cy = null; S.sel = null; S.multi = []; S.drag = null; S.cal = null; S.print = { vector: true, fs: o.fs, pad: o.pad, sheet: o.sheet, noEdge: o.noEdge, font, phase: o.phase || 0 };
+  S.zoom = 1; S.cx = null; S.cy = null; S.sel = null; S.multi = []; S.drag = null; S.cal = null; S.print = { vector: true, fs: o.fs, pad: o.pad, sheet: o.sheet, noEdge: o.noEdge, font, phase: o.phase || 0, cells: o.mode ? planCells(o.mode) : undefined };
   if (o.numbered) { S.prefs.labelMode = 'number'; S.prefs.labelQty = false; S.prefs.labelSize = Math.max(num(save.size, 1), 1.5); }
   if (o.mode === 'clean') S.prefs.showLabels = false;   // the presentation's two plans, as planImage draws them
-  if (o.mode === 'named') { S.prefs.showLabels = true; if (bk().planLabels === 'numbers') { S.prefs.labelMode = 'number'; S.prefs.labelQty = false; } else { S.prefs.labelMode = 'common'; S.prefs.labelCultivar = true; } }
+  if (o.mode === 'named') { S.prefs.showLabels = true; if (bk().planLabels === 'numbers') { S.prefs.labelMode = 'number'; S.prefs.labelQty = false; S.prefs.labelSize = Math.max(num(save.size, 1), 1.6); }   /* as planImage draws it */ else { S.prefs.labelMode = 'common'; S.prefs.labelCultivar = true; } }
   let markup, vb;
-  try { renderMap(); markup = svg.innerHTML; vb = svg.getAttribute('viewBox').split(' ').map(Number); if (!o.sheet) vb = printBox(markup, vb, font); }
+  try { ({ markup, vb } = printRender(font)); vb = vb.split(' ').map(Number); if (!o.sheet) vb = printBox(markup, vb, font); }
   finally { S.print = null; Object.assign(S, { zoom: save.zoom, cx: save.cx, cy: save.cy, sel: save.sel, multi: save.multi, drag: save.drag, cal: save.cal }); S.prefs.labelMode = save.mode; S.prefs.labelQty = save.qty; S.prefs.labelSize = save.size; S.prefs.labelCultivar = save.cv; S.prefs.showLabels = save.show; renderMap(); }
   const cs = getComputedStyle(document.querySelector('.sheetref')), bg = cs.getPropertyValue('--ground').trim() || '#F1EBDF';
   markup = pdfText(vectorise(markup.replace(/var\((--[\w-]+)\)/g, (m, n) => cs.getPropertyValue(n).trim() || '#999'), o.lw));
