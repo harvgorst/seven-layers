@@ -294,6 +294,7 @@ function renderInspectorBody() {
 }
 }
 function renderGardenFields() {
+  paintGardenSettings();
   for (const [id, k] of [['g-name', 'name'], ['g-client', 'client'], ['g-w', 'width'], ['g-d', 'depth'], ['g-north', 'north'], ['g-north-r', 'north']]) {
     const el = $(id); el.disabled = !S.g;
     if (document.activeElement !== el) el.value = S.g ? (S.g[k] ?? '') : '';
@@ -301,6 +302,21 @@ function renderGardenFields() {
   { const el = $('g-loc'); el.disabled = !S.g; if (document.activeElement !== el) el.value = S.g && S.g.lat != null ? `${S.g.lat}, ${S.g.lon}` : ''; }
   if (!S.g) $('dims').textContent = '—';
   else { const n = $('g-north'), r = $('g-north-r'); if (n && document.activeElement !== n && !S.g.north) n.value = 0; if (r && !S.g.north) r.value = 0; $('g-north-needle')?.setAttribute('transform', `rotate(${num(S.g.north, 0)})`); }
+}
+/* the garden settings window's site plan, aerial photo and On the plan parts */
+function paintGardenSettings() {
+  if (!$('g-ulInfo')) return;
+  const g = S.g, u = g?.underlay, a = g?.aerial, off = !g;
+  $('g-ulInfo').textContent = !u ? 'None yet' : (u.name || 'Imported') + (u.calibrated ? '' : ' · scale not set');
+  $('g-ulImport').textContent = u ? 'Replace…' : 'Import plan…'; $('g-ulImport').disabled = off || S.busy || (S.loaded && S.online && !S.assets);
+  $('g-ulScale').hidden = $('g-ulRemove').hidden = $('g-ulopRow').hidden = !u;
+  $('g-aerInfo').textContent = a ? (S.prefs.esriKey ? 'On the plan' : 'Needs a map key in Preferences') : 'None yet';
+  $('aerPick2').textContent = a ? 'Move on the map…' : 'Find the garden on the map…'; $('aerPick2').disabled = off;
+  $('g-aerRemove').hidden = $('g-aeropRow').hidden = !a;
+  if (u && document.activeElement !== $('g-ulop')) $('g-ulop').value = Math.round(num(u.opacity, 0.6) * 100);
+  if (a && document.activeElement !== $('g-aerop')) $('g-aerop').value = Math.round(num(a.opacity, 0.9) * 100);
+  $('g-key').checked = !!g?.planKey; $('g-areaInfo').checked = !!g?.areaInfo; $('g-key').disabled = $('g-areaInfo').disabled = off;
+  for (const k of [1, 2, 3]) { const el = $('g-ph' + k); el.disabled = off; if (document.activeElement !== el) el.value = g ? phaseName(k) : ''; }
 }
 function cropSlider(p) {
   const f = p.cropFrom || 8, t = p.cropTo || p.cropFrom || 9;
@@ -582,7 +598,7 @@ function renderPrefs() {
   const chk = (id, k, l) => `<label class="checks"><input type="checkbox" id="${id}" data-pref="${k}"${P[k] ? ' checked' : ''}> ${l}</label>`;
   const sample = labelSample(P);
   el.innerHTML = `<div class="calhead"><div><span class="lbl">Preferences</span><h2 id="prefsH">Preferences</h2></div>
-      <div class="row"><span class="note">${S.online ? 'Saved automatically and used for every garden.' : 'Not saved in this view.'}</span><button class="btn sm" type="button" data-act="resetPrefs">Reset to defaults</button></div></div>
+      <div class="row"><span class="note">${S.online ? 'Saved automatically and used for every garden.' : 'Not saved in this view.'}</span><button class="btn sm" type="button" data-act="gardenSettings"${S.g ? '' : ' disabled'} title="Name, size, site plan, plant key and phases of the garden you have open">This garden’s settings…</button><button class="btn sm" type="button" data-act="resetPrefs">Reset to defaults</button></div></div>
     <div class="prefgrid">
       <fieldset class="pref" style="grid-column:1/-1"><legend>Theme</legend>
         <div class="thgrid" role="radiogroup" aria-label="Theme">${Object.entries(THEMES).map(([k, t]) => `<label class="thopt"><input type="radio" name="pf-theme" data-pref="theme" value="${k}"${(THEMES[P.theme] ? P.theme : 'drafting') === k ? ' checked' : ''}>

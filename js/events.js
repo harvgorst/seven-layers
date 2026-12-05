@@ -74,10 +74,10 @@ $('ulToggle').addEventListener('click', () => { S.ulHidden = !S.ulHidden; render
 $('aerPick').addEventListener('click', () => { closeUlMenu(); openMapPicker(); });
 $('aerToggle').addEventListener('click', () => { S.aerHidden = !S.aerHidden; renderTools(); renderMap(); });
 $('aerRemove').addEventListener('click', () => { if (!S.g?.aerial) return; closeUlMenu(); checkpoint(); delete S.g.aerial; saveGarden(); renderAll(); });
-$('aerOpacity').addEventListener('input', e => { if (!S.g?.aerial) return; S.g.aerial = { ...S.g.aerial, opacity: clamp(num(e.target.value, 90) / 100, 0.1, 1) }; renderMapSoon(); });
-$('aerOpacity').addEventListener('change', () => saveGarden());
+for (const id of ['aerOpacity', 'g-aerop']) $(id).addEventListener('input', e => { if (!S.g?.aerial) return; S.g.aerial = { ...S.g.aerial, opacity: clamp(num(e.target.value, 90) / 100, 0.1, 1) }; renderMapSoon(); });
+for (const id of ['aerOpacity', 'g-aerop']) $(id).addEventListener('change', () => saveGarden());
 let opTimer = null;
-$('ulOpacity').addEventListener('input', e => {
+for (const id of ['ulOpacity', 'g-ulop']) $(id).addEventListener('input', e => {
   const u = S.g?.underlay; if (!u) return;
   u.opacity = clamp(num(e.target.value, 60) / 100, 0.1, 1); renderMapSoon();
   clearTimeout(opTimer); opTimer = setTimeout(saveGarden, 300);
@@ -264,6 +264,7 @@ app.addEventListener('click', async e => {
   if (act === 'bkpGarden') downloadBackup('garden');
   if (act === 'bkpLibrary') downloadBackup('library');
   if (act === 'bkpAll') downloadBackup('all');
+  if (act === 'gardenSettings') { openDetails(); return; }
   if (act === 'resetPrefs') { S.prefs = { ...PREF_DEFAULTS, roleColors: {}, theme: S.prefs.theme }; applyRoleColours(); savePrefs(); renderPrefs(); }
   if (act === 'resetRoleCols') { S.prefs.roleColors = {}; applyRoleColours(); savePrefs(); renderPrefs(); }
   if (act === 'addInterest' && S.editPlant) { const used = new Set((S.editPlant.interest || []).map(x => x.kind)), k = Object.keys(INTEREST).find(x => !used.has(x)) || 'berries', v = INTEREST[k]; S.editPlant.interest = [...(S.editPlant.interest || []), { kind: k, from: v[1], to: v[2], color: v[3] }].slice(0, 8); renderLibrary(); }
@@ -334,10 +335,18 @@ $('zFit').addEventListener('click', () => { resetView(); renderMap(); });
 $('gardenSel').addEventListener('change', e => { if (e.target.value === '__new') { e.target.value = S.g?.id || ''; startNewGarden(); } else openGarden(e.target.value); });
 function startNewGarden() { $('detailsModal').hidden = true; if (getPage() !== 'plan') location.hash = 'plan'; S.newGarden = true; renderOverlay(); }
 function openDetails() { if (!S.g) { startNewGarden(); return; } renderGardenFields(); $('sizeNote').textContent = S.g.underlay ? 'The size comes from your site plan once its scale is set. Change it here only if you need more room around the plan.' : 'Width runs left to right and depth top to bottom, with north at the top.'; $('detailsModal').hidden = false; $('g-name').focus(); }
-function closeDetails() { $('detailsModal').hidden = true; $('detailsBtn').focus(); }
+function closeDetails() { $('detailsModal').hidden = true; $('detailsBtn').focus(); renderLayers(); renderTools(); }
 $('detailsBtn').addEventListener('click', openDetails);
 $('detailsDone').addEventListener('click', closeDetails);
 $('aerPick2').addEventListener('click', () => { closeDetails(); openMapPicker(); });
+/* the garden settings window works the same controls as the Site plan and Layers menus */
+$('g-ulImport').addEventListener('click', () => { closeDetails(); $('ulFile').click(); });
+$('g-ulScale').addEventListener('click', () => { closeDetails(); if (S.tool !== 'scale') setTool('scale'); });
+$('g-ulRemove').addEventListener('click', () => { closeDetails(); $('ulRemove').click(); });
+$('g-aerRemove').addEventListener('click', () => { $('aerRemove').click(); paintGardenSettings(); });
+$('g-key').addEventListener('change', e => { if (S.g) togglePlanKey(e.target.checked); });
+$('g-areaInfo').addEventListener('change', e => setAreaInfo(e.target.checked));
+$('toPrefs').addEventListener('click', () => { $('detailsModal').hidden = true; });
 $('detailsModal').addEventListener('click', e => { if (e.target.id === 'detailsModal') nudgeModal(e.target); });
 function layerCounts() {
   const c = {}; if (!S.g) return c;
@@ -365,12 +374,13 @@ function togglePlanKey(on) {
   if (on) S.g.planKey = { x: r2(W * 0.45), y: r2(D + M * 0.05) }; else delete S.g.planKey;
   pushHistory(before); saveGarden(); renderMap();
 }
+function setAreaInfo(on) { if (!S.g) return; checkpoint(); if (on) S.g.areaInfo = true; else delete S.g.areaInfo; BK.plans = null; saveGarden(); renderMap(); }
 function saveLayers() { store.set('gpm.layers', JSON.stringify({ on: [...S.layers], existing: S.showExisting })); }
 (() => { try { const v = JSON.parse(store.get('gpm.layers') || 'null'); S.layers = new Set(v?.on || Object.keys(ROLES)); S.showExisting = v?.existing ?? true; } catch { S.layers = new Set(Object.keys(ROLES)); } })();
 $('layerBtn').addEventListener('click', e => { e.stopPropagation(); const open = $('layerMenu').hidden; $('layerMenu').hidden = !open; $('layerBtn').setAttribute('aria-expanded', String(open)); renderLayers(); });
 $('layerMenu').addEventListener('change', e => {
   if (e.target.id === 'keyToggle') { if (S.g) togglePlanKey(e.target.checked); return; }
-  if (e.target.id === 'areaInfoToggle') { if (S.g) { checkpoint(); if (e.target.checked) S.g.areaInfo = true; else delete S.g.areaInfo; BK.plans = null; saveGarden(); renderMap(); } return; }
+  if (e.target.id === 'areaInfoToggle') { setAreaInfo(e.target.checked); return; }
   if (e.target.id === 'phaseSel') { S.phaseView = clamp(+e.target.value || 0, 0, 3); BK.plans = null; select(null); renderLayers(); return; }
   const k = e.target.dataset.layer; if (!k) return;
   if (k === 'existing') S.showExisting = e.target.checked; else if (e.target.checked) S.layers.add(k); else S.layers.delete(k);

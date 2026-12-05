@@ -17,7 +17,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&display=swap">
-<link rel="stylesheet" href="css/app.css?v=2.0.2">
+<link rel="stylesheet" href="css/app.css?v=2.0.3">
 </head>
 <body>
 <div class="app">
@@ -25,7 +25,7 @@
     <h1><span class="jp" aria-hidden="true">庭</span>SevenLayers</h1>
     <nav class="tabs" aria-label="Pages"><button type="button" id="navPlan" aria-pressed="true"><span class="jp" aria-hidden="true">計画</span>Plan</button><button type="button" id="navSched" aria-pressed="false"><span class="jp" aria-hidden="true">植栽表</span>Plant schedule</button><button type="button" id="navCal" aria-pressed="false"><span class="jp" aria-hidden="true">花暦</span>Interest calendar</button><button type="button" id="navDb" aria-pressed="false"><span class="jp" aria-hidden="true">図鑑</span>Plant database</button><button type="button" id="navPres" aria-pressed="false"><span class="jp" aria-hidden="true">発表</span>Presentation</button><button type="button" id="navPrefs" aria-pressed="false"><span class="jp" aria-hidden="true">設定</span>Preferences</button></nav>
     <div class="spacer"></div>
-    <div class="gbox"><select id="gardenSel" aria-label="Choose a garden"></select><button class="btn sm" id="detailsBtn" type="button">Garden details</button></div>
+    <div class="gbox"><select id="gardenSel" aria-label="Choose a garden"></select><button class="btn sm" id="detailsBtn" type="button">Garden settings</button></div>
     <span id="status">Connecting…</span>
   </header>
 
@@ -191,19 +191,30 @@
 <div class="modal" id="listModal" hidden role="dialog" aria-modal="true" aria-labelledby="listH"><div class="card" id="listBody" style="max-width:620px;max-height:min(92vh, 900px);overflow:auto"></div></div>
 <div class="modal" id="batchModal" hidden role="dialog" aria-modal="true" aria-labelledby="batchH"><div class="card" id="batchBody" style="max-width:640px;max-height:min(92vh, 900px);overflow:auto"></div></div>
 <div class="modal" id="detailsModal" hidden role="dialog" aria-modal="true" aria-labelledby="detailsH">
-  <div class="card">
-    <div class="card-h"><h2 id="detailsH">Garden details</h2><button class="btn sm" type="button" id="detailsDone">Done</button></div>
+  <div class="card gsets">
+    <div class="card-h"><h2 id="detailsH">Garden settings</h2><button class="btn sm" type="button" id="detailsDone">Done</button></div>
+    <p class="note" style="margin:0">Everything that belongs to this garden. Settings for every garden, such as labels, grid and theme, are in <a href="#preferences" id="toPrefs">Preferences</a>.</p>
+    <h3 class="gs-h">About</h3>
     <label class="field"><span>Name</span><input id="g-name" type="text" data-g="name"></label>
     <label class="field"><span>Client</span><input id="g-client" type="text" data-g="client"></label>
+    <h3 class="gs-h">Site</h3>
     <div class="field"><span>Size</span><div class="row" style="flex-wrap:nowrap"><input id="g-w" aria-label="Width in metres" type="number" min="1" max="500" step="0.01" data-g="width" style="width:5.5em"> × <input id="g-d" aria-label="Depth in metres" type="number" min="1" max="500" step="0.01" data-g="depth" style="width:5.5em"> m</div></div>
     <div class="field"><span>Area</span><output id="dims">—</output></div>
+    <p class="note" id="sizeNote" style="margin:0"></p>
     <div class="field"><span>Crop</span><div class="row"><button class="btn sm" type="button" id="cropTool2">Crop on the plan…</button><button class="btn sm" type="button" id="cropTrim2">Trim to the design</button></div></div>
     <div class="field"><span>North</span><div class="row" style="flex-wrap:nowrap"><input type="range" id="g-north-r" min="0" max="359" step="1" data-g="north" aria-label="North direction in degrees" style="flex:1;accent-color:var(--accent)"><input id="g-north" type="number" min="0" max="359" step="1" data-g="north" aria-label="North direction in degrees" style="width:4.8em"><span class="pv">°</span><svg id="g-north-dial" width="30" height="30" viewBox="-15 -15 30 30" aria-hidden="true"><circle r="13" fill="none" style="stroke:var(--line)"/><path id="g-north-needle" d="M0 -11 L4 5 L0 2 L-4 5 Z" style="fill:var(--ink)"/></svg></div></div>
     <p class="note" style="margin:0">0° means north is straight up. You can also drag the north arrow on the plan.</p>
-    <div class="field"><span>Aerial photo</span><div class="row"><button class="btn sm" type="button" id="aerPick2">Find the garden on the map…</button></div></div>
     <label class="field"><span>Location</span><input id="g-loc" type="text" placeholder="Latitude, longitude, e.g. 51.3811, -2.3590" autocomplete="off"></label>
     <p class="note" id="locNote" style="margin:0">Used by the sun study. In Google Maps, right-click the site and click the coordinates to copy them, then paste them here.</p>
-    <p class="note" id="sizeNote" style="margin:0"></p>
+    <h3 class="gs-h">Site plan and aerial photo</h3>
+    <div class="field"><span>Site plan</span><div class="row"><span class="note" id="g-ulInfo"></span><button class="btn sm" type="button" id="g-ulImport">Import plan…</button><button class="btn sm" type="button" id="g-ulScale">Set scale</button><button class="btn sm danger" type="button" id="g-ulRemove">Remove</button></div></div>
+    <label class="field" id="g-ulopRow"><span>Transparency</span><input type="range" id="g-ulop" min="10" max="100" step="5" value="60" aria-label="Site plan opacity" style="accent-color:var(--accent)"></label>
+    <div class="field"><span>Aerial photo</span><div class="row"><span class="note" id="g-aerInfo"></span><button class="btn sm" type="button" id="aerPick2">Find the garden on the map…</button><button class="btn sm danger" type="button" id="g-aerRemove">Remove</button></div></div>
+    <label class="field" id="g-aeropRow"><span>Transparency</span><input type="range" id="g-aerop" min="10" max="100" step="5" value="90" aria-label="Aerial photo opacity" style="accent-color:var(--accent)"></label>
+    <h3 class="gs-h">On the plan</h3>
+    <div class="field"><span>Show</span><div style="display:flex;flex-direction:column;gap:4px"><label class="checks"><input type="checkbox" id="g-key"> Plant key on the plan</label><label class="checks"><input type="checkbox" id="g-areaInfo"> Area details: heights, surfaces</label></div></div>
+    <div class="field" style="align-items:start"><span style="padding-top:4px">Phase names</span><div style="display:flex;flex-direction:column;gap:4px"><input type="text" id="g-ph1" data-phname="1" aria-label="Phase 1 name" placeholder="Phase 1, e.g. Structure and hedging"><input type="text" id="g-ph2" data-phname="2" aria-label="Phase 2 name" placeholder="Phase 2, e.g. Year 2 planting"><input type="text" id="g-ph3" data-phname="3" aria-label="Phase 3 name" placeholder="Phase 3, e.g. Underplanting"></div></div>
+    <p class="note" style="margin:0">Phases split the planting into stages. Names show on the plan’s phase menu and in the presentation.</p>
     <div class="row" style="justify-content:space-between;border-top:1px solid var(--line);padding-top:12px">
       <span class="row" style="gap:6px"><button class="btn sm" type="button" id="newGardenBtn">New garden</button><button class="btn sm" type="button" id="backupGardenBtn" title="Download a backup file of this garden, its site plan and the species it uses">Download backup</button></span>
       <span class="row" style="gap:6px"><button class="btn sm danger" type="button" id="clearBtn" title="Remove every plant from this garden">Clear plan…</button><button class="btn sm danger" type="button" id="deleteGardenBtn" title="Delete this garden and its site plan">Delete garden…</button></span>
@@ -221,20 +232,20 @@
     <div class="row"><button class="btn danger solid" type="button" id="clearYes">Clear plan</button><button class="btn" type="button" id="clearNo">Cancel</button></div>
   </div>
 </div>
-<script src="js/pfaf-data.js?v=2.0.2"></script>
-<script src="js/base.js?v=2.0.2"></script>
-<script src="js/pfaf.js?v=2.0.2"></script>
-<script src="js/oudolf-aerial.js?v=2.0.2"></script>
-<script src="js/model.js?v=2.0.2"></script>
-<script src="js/map.js?v=2.0.2"></script>
-<script src="js/panels.js?v=2.0.2"></script>
-<script src="js/import.js?v=2.0.2"></script>
-<script src="js/rows-controls.js?v=2.0.2"></script>
-<script src="js/presentation.js?v=2.0.2"></script>
-<script src="js/events.js?v=2.0.2"></script>
-<script src="js/database.js?v=2.0.2"></script>
-<script src="js/sun.js?v=2.0.2"></script>
-<script src="js/backup.js?v=2.0.2"></script>
-<script src="js/start.js?v=2.0.2"></script>
+<script src="js/pfaf-data.js?v=2.0.3"></script>
+<script src="js/base.js?v=2.0.3"></script>
+<script src="js/pfaf.js?v=2.0.3"></script>
+<script src="js/oudolf-aerial.js?v=2.0.3"></script>
+<script src="js/model.js?v=2.0.3"></script>
+<script src="js/map.js?v=2.0.3"></script>
+<script src="js/panels.js?v=2.0.3"></script>
+<script src="js/import.js?v=2.0.3"></script>
+<script src="js/rows-controls.js?v=2.0.3"></script>
+<script src="js/presentation.js?v=2.0.3"></script>
+<script src="js/events.js?v=2.0.3"></script>
+<script src="js/database.js?v=2.0.3"></script>
+<script src="js/sun.js?v=2.0.3"></script>
+<script src="js/backup.js?v=2.0.3"></script>
+<script src="js/start.js?v=2.0.3"></script>
 </body>
 </html>

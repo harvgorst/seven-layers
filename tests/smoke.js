@@ -114,6 +114,29 @@ test('edit several: months on the species form slider, colour from its swatches'
   eq(app.errors, [], 'no errors');
 });
 
+test('garden settings: one window for this garden, from the header or Preferences', async open => {
+  const app = await open(sample()), p = app.page;
+  await app.go('preferences');
+  await p.click('[data-act=gardenSettings]'); await p.waitForTimeout(100);
+  ok(await p.isVisible('#detailsModal'), 'Preferences opens this garden’s settings');
+  eq(await p.textContent('#detailsH'), 'Garden settings', 'called Garden settings');
+  ok(/site\.svg/.test(await p.textContent('#g-ulInfo')) && await p.isVisible('#g-ulop'), 'the site plan shows, with its transparency');
+  eq(await p.inputValue('#g-ulop'), '60', 'at the plan’s own transparency');
+  await p.fill('#g-ulop', '30'); await p.waitForTimeout(1200);
+  eq((await app.store('gardens/g1')).underlay.opacity, 0.3, 'and changing it saves');
+  ok(!(await p.isVisible('#g-aerop')) && /None yet/.test(await p.textContent('#g-aerInfo')), 'no aerial photo yet');
+  await p.check('#g-key'); await p.check('#g-areaInfo'); await p.fill('#g-ph2', 'Year 2 planting'); await p.waitForTimeout(800);
+  const g = await app.store('gardens/g1');
+  ok(g.planKey && g.areaInfo && g.phaseNames[1] === 'Year 2 planting', 'plant key, area details and a phase name saved, got ' + JSON.stringify([g.planKey, g.areaInfo, g.phaseNames]));
+  await p.click('#detailsDone'); await app.go('plan');
+  await p.click('#layerBtn');
+  ok(await p.isChecked('#keyToggle') && await p.isChecked('#areaInfoToggle'), 'the Layers menu agrees');
+  ok(/Year 2 planting/.test(await p.textContent('#phaseSel')), 'and the phase menu has the name');
+  await p.uncheck('#keyToggle'); await p.keyboard.press('Escape');
+  await p.click('#detailsBtn'); ok(!(await p.isChecked('#g-key')), 'turned off in the menu: off in the settings too');
+  eq(app.errors, [], 'no errors');
+});
+
 test('plan drawing: outlines in a deeper shade of the plant, grid strength, cultivar codes, scale and unpriced plants', async open => {
   const seed = sample();
   seed['plants/p6'] = { common: 'Lavender', botanical: "Lavandula angustifolia 'Hidcote Blue'", role: 'shrub', spread: 0.6, height: 0.6, flowerColor: '#A894D2' };

@@ -387,7 +387,7 @@ function renderPresSettings() {
       ${body}</fieldset>`;
   el.innerHTML = `<div class="presbar"><div><span class="lbl">Presentation</span><h2 id="presH">Client booklet</h2></div>
     <button class="btn primary" type="button" id="presPdf">Download booklet PDF</button></div>
-    ${sec('cover', 'Cover', `<p class="note" style="margin:0">The garden name and client come from Garden details.</p>
+    ${sec('cover', 'Cover', `<p class="note" style="margin:0">The garden name and client come from Garden settings, at the top of the page.</p>
       <label class="field"><span>Heading</span><input type="text" data-bk="subtitle" value="${esc(b.subtitle)}"></label>
       <label class="field"><span>Site</span><input type="text" data-bk="site" value="${esc(b.site)}" placeholder="Address or site name"></label>
       <label class="field"><span>Designer</span><input type="text" data-bk="designer" value="${esc(b.designer)}" placeholder="Your name or studio"></label>
