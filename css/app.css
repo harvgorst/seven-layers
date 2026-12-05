@@ -195,6 +195,8 @@ html[data-skin=xp] .libchips button { border-radius: 0; }
 .bt-fs .field { grid-template-columns: 110px 1fr; }
 .field.bf.on > span { font-weight: 600; }
 .field.bf.on > span::after { content: ' •'; color: var(--accent); }
+.bt-fs .bf.wide { grid-column: 1 / -1; }
+.bt-fs .bf.wide .swatches { grid-template-columns: repeat(12, 1fr); max-width: 420px; }
 .field input[type=checkbox], .field input[type=color] { width: auto; }
 label.checks { flex-wrap: nowrap; align-items: baseline; gap: 6px; }
 .side > .card:has(#editPane:not([hidden])) { flex-grow: 3; }

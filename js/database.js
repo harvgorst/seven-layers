@@ -547,10 +547,58 @@ const BATCH_F = {
   planColor: { label: 'Plan colour', colour: true, get: p => (p.planColor || '').toLowerCase() },
   planPattern: { label: 'Plan pattern', get: p => p.planPattern || '', opts: () => PATTERNS, blank: 'Automatic' },
 };
-const BATCH_GROUPS = [['Layer and size', ['role', 'height', 'spread', 'potSpread']], ['Interest', ['kind', 'flowerFrom', 'flowerTo', 'flowerColor', 'foliage']], ['Supply', ['floweringGroup', 'supplier', 'supply', 'cost']], ['On the plan', ['planColor', 'planPattern']]];
+const BATCH_GROUPS = [['Layer and size', ['role', 'height', 'spread', 'potSpread']], ['Interest', ['kind', 'foliage', 'months', 'flowerColor']], ['Supply', ['floweringGroup', 'supplier', 'supply', 'cost']], ['On the plan', ['planColor', 'planPattern']]];
 const batchPicked = () => BATCH.ids.filter(id => BATCH.pick.has(id)).map(plantById).filter(Boolean);
 const batchVals = (f, ps) => ps.map(p => String(BATCH_F[f].get ? BATCH_F[f].get(p) : p[f] ?? ''));
+/* the months, as the species form's slider: mixed months stay as they are until a handle is moved */
+function batchMonthsState(ps) {
+  if ('flowerFrom' in BATCH.set) return { f: +BATCH.set.flowerFrom || 0, t: +BATCH.set.flowerTo || 0, touched: true };
+  const ff = batchVals('flowerFrom', ps), ft = batchVals('flowerTo', ps);
+  if (ff.some(v => v !== ff[0]) || ft.some(v => v !== ft[0])) return { mixed: true };
+  return { f: +ff[0] || 0, t: +ft[0] || +ff[0] || 0 };
+}
+function batchMonths(ps) {
+  const st = batchMonthsState(ps), mixed = !!st.mixed, ps0 = mixed ? ps.find(p => p.flowerFrom) : null;
+  const f = st.f || ps0?.flowerFrom || 6, t = st.t || ps0?.flowerTo || ps0?.flowerFrom || 8;
+  return `<div class="field bf wide${st.touched ? ' on' : ''}" style="align-items:start"><span style="padding-top:4px">Months</span><div class="mslider" id="bmsl">
+    <div class="mcells">${MONTHS.map((m, i) => `<span data-m="${i + 1}"></span>`).join('')}</div>
+    <input type="range" id="bf-ff" min="1" max="12" step="1" value="${f}" data-bm="from" aria-label="Months from">
+    <input type="range" id="bf-ft" min="1" max="12" step="1" value="${t}" data-bm="to" aria-label="Months to">
+    <div class="mlabels">${MONTHS.map(m => `<span>${m[0]}</span>`).join('')}</div>
+    <div class="mrow"><span id="bmsl-txt"></span><span class="row" style="gap:10px">${st.touched && batchMonthsMixed(ps) ? '<button class="btn sm quiet" type="button" data-bact="monthsAsIs">Leave as they were</button>' : ''}<label class="checks"><input type="checkbox" id="bf-nofl" data-bm="none"${!mixed && !st.f ? ' checked' : ''}> No months</label></span></div>
+  </div></div>`;
+}
+function batchMonthsMixed(ps) { const ff = batchVals('flowerFrom', ps), ft = batchVals('flowerTo', ps); return ff.some(v => v !== ff[0]) || ft.some(v => v !== ft[0]); }
+function paintBatchMonths() {
+  const box = $('bmsl'); if (!box) return;
+  const st = batchMonthsState(batchPicked()), ms = st.mixed ? [] : flowerMonths({ flowerFrom: st.f, flowerTo: st.t });
+  box.classList.toggle('off', !!st.mixed || !st.f);
+  for (const c of box.querySelectorAll('[data-m]')) c.classList.toggle('in', ms.includes(+c.dataset.m));
+  $('bmsl-txt').textContent = st.mixed ? 'Mixed: left as they are unless you move a handle' : !st.f ? 'No months set' : ms.length === 12 ? 'All year' : `${MONTHS[st.f - 1]} – ${MONTHS[(st.t || st.f) - 1]}${st.t && st.t < st.f ? ' · over new year' : ''}`;
+}
+/* the colour, as the species form's swatches, with a custom colour beside them */
+function batchColourVal(ps) {
+  if ('flowerColor' in BATCH.set) return BATCH.set.flowerColor;
+  const vals = batchVals('flowerColor', ps); return vals.some(v => v !== vals[0]) ? null : vals[0] ?? '';
+}
+function batchColour(ps) {
+  const v = batchColourVal(ps), touched = 'flowerColor' in BATCH.set;
+  return `<div class="field bf wide${touched ? ' on' : ''}" style="align-items:start"><span style="padding-top:4px">Colour</span><div style="display:flex;flex-direction:column;gap:8px">
+    <div class="swatches" role="group" aria-label="Colour">${FLOWER_COLOURS.map(([n, h]) => `<button type="button" data-bcolor="${h.toLowerCase()}" title="${n}" aria-label="${n}" aria-pressed="${v === h.toLowerCase()}" style="background:${h}"></button>`).join('')}</div>
+    <div class="colrow"><label style="display:inline-flex;gap:6px;align-items:center">Custom <input type="color" id="bf-flowerColor" data-bf="flowerColor" value="${esc(v || '#c9a7d9')}"></label><span id="bf-colName"></span>
+      ${v !== '' ? '<button class="btn sm" type="button" data-bact="colClear">Clear</button>' : ''}${touched && batchColourMixed(ps) ? '<button class="btn sm quiet" type="button" data-bact="colAsIs">Leave as they were</button>' : ''}</div>
+  </div></div>`;
+}
+function batchColourMixed(ps) { const vals = batchVals('flowerColor', ps); return vals.some(v => v !== vals[0]); }
+function paintBatchColour() {
+  const v = batchColourVal(batchPicked()), el = $('bf-colName'); if (!el) return;
+  for (const b of $('batchBody').querySelectorAll('[data-bcolor]')) b.setAttribute('aria-pressed', v === b.dataset.bcolor);
+  const named = FLOWER_COLOURS.find(c => c[1].toLowerCase() === v);
+  el.innerHTML = v === null ? 'Mixed: left as they are unless you pick one' : v === '' ? 'No colour chosen' : `<span class="fdot" style="background:${esc(v)}"></span>${esc(named ? named[0] : 'Custom colour')}`;
+}
 function batchField(f, ps) {
+  if (f === 'months') return batchMonths(ps);
+  if (f === 'flowerColor') return batchColour(ps);
   const d = BATCH_F[f], vals = batchVals(f, ps), mixed = vals.some(v => v !== vals[0]), touched = f in BATCH.set;
   const v = touched ? BATCH.set[f] : mixed ? null : vals[0] ?? '';
   const lab = d.label + (d.unit ? ` (${d.unit})` : f === 'cost' ? ` (${esc(S.prefs.currency || '£')})` : '');
@@ -574,6 +622,7 @@ function renderBatch() {
     ${BATCH_GROUPS.map(([h, fs]) => `<h3 class="bt-g">${h}</h3><div class="bt-fs">${fs.map(f => batchField(f, ps)).join('')}</div>`).join('')}
     <p class="note" id="batchMsg" role="status" style="margin:0">${esc(BATCH.msg)}</p>
     <div class="row" style="justify-content:flex-end;flex-wrap:wrap;gap:8px"><button class="btn" type="button" data-bact="pfaf"${n ? '' : ' disabled'} title="Fill only the empty height, spread, months and foliage of the ticked species from Plants For A Future">Fill blanks from PFAF</button><span class="spacer"></span><button class="btn" type="button" data-bact="close">Close</button><button class="btn primary" type="button" data-bact="apply" id="batchApply"${n ? '' : ' disabled'}>Apply to ${n} species</button></div>`;
+  paintBatchMonths(); paintBatchColour();
 }
 function openSpeciesBatch(ids, pick) {
   BATCH.ids = [...new Set(ids)].filter(id => plantById(id)).sort((a, b) => (plantById(a).common || '').localeCompare(plantById(b).common || ''));
@@ -688,9 +737,18 @@ async function batchPfaf() {
   BATCH.set = {}; renderBatch(); renderAll();
 }
 $('batchModal').addEventListener('input', e => {
-  const t = e.target, f = t.dataset.bf; e.stopPropagation(); if (!f) return;
+  const t = e.target, f = t.dataset.bf; e.stopPropagation();
+  if (t.dataset.bm) {   /* a month handle or No months: both ends are set together */
+    const none = $('bf-nofl'); if (t.dataset.bm !== 'none') none.checked = false;
+    if (none.checked) { BATCH.set.flowerFrom = ''; BATCH.set.flowerTo = ''; } else { BATCH.set.flowerFrom = $('bf-ff').value; BATCH.set.flowerTo = $('bf-ft').value; }
+    t.closest('.bf')?.classList.add('on'); paintBatchMonths();
+    if (batchMonthsMixed(batchPicked()) && !$('batchBody').querySelector('[data-bact=monthsAsIs]')) none.closest('.row').insertAdjacentHTML('afterbegin', '<button class="btn sm quiet" type="button" data-bact="monthsAsIs">Leave as they were</button>');
+    return;
+  }
+  if (!f) return;
   if (t.value === '__mixed' || (t.value === '' && t.dataset.mixed)) delete BATCH.set[f]; else BATCH.set[f] = t.value;
   t.closest('.bf')?.classList.toggle('on', f in BATCH.set);
+  if (f === 'flowerColor') return paintBatchColour();
   if (t.type === 'color') { const nt = t.parentElement.querySelector('.note'); if (nt) nt.textContent = 'Own colour'; }
 });
 $('batchModal').addEventListener('change', e => {
@@ -699,12 +757,17 @@ $('batchModal').addEventListener('change', e => {
 });
 $('batchModal').addEventListener('click', e => {
   if (e.target.id === 'batchModal') return nudgeModal(e.target);
+  const sw = e.target.closest('[data-bcolor]');
+  if (sw) { e.stopPropagation(); BATCH.set.flowerColor = sw.dataset.bcolor; renderBatch(); $('batchBody').querySelector(`[data-bcolor="${sw.dataset.bcolor}"]`)?.focus(); return; }
   const b = e.target.closest('[data-bact]'); if (!b) return; e.stopPropagation();
   const a = b.dataset.bact;
   if (a === 'close') closeBatch();
   if (a === 'all' || a === 'none') { BATCH.pick = new Set(a === 'all' ? BATCH.ids : []); BATCH.msg = ''; renderBatch(); }
   if (a === 'apply') applyBatch();
   if (a === 'autocol') { BATCH.set.planColor = ''; renderBatch(); }
+  if (a === 'colClear') { BATCH.set.flowerColor = ''; renderBatch(); }
+  if (a === 'colAsIs') { delete BATCH.set.flowerColor; renderBatch(); }
+  if (a === 'monthsAsIs') { delete BATCH.set.flowerFrom; delete BATCH.set.flowerTo; renderBatch(); }
   if (a === 'pfaf') batchPfaf();
 });
 $('dbEdit').addEventListener('click', () => { if (DB.sel.size) openSpeciesBatch([...DB.sel]); });

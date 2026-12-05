@@ -90,6 +90,30 @@ test('edit species together: shared values show, mixed stay, one undo', async op
   eq(app.errors, [], 'no errors');
 });
 
+test('edit several: months on the species form slider, colour from its swatches', async open => {
+  const app = await open(sample()), p = app.page;
+  await app.go('database');
+  await p.check('#dbTable [data-dbsel=p0]'); await p.check('#dbTable [data-dbsel=p1]'); await p.check('#dbTable [data-dbsel=p2]');
+  await p.click('#dbEdit'); await p.waitForTimeout(100);
+  await p.click('[data-bpick=p0]'); await p.waitForTimeout(50);   // lavender flowers June to August: leave it out for now
+  eq([await p.inputValue('#bf-ff'), await p.inputValue('#bf-ft')], ['6', '9'], 'both flower June to September: the handles show it');
+  ok(/Jun/.test(await p.textContent('#bmsl-txt')) && !(await p.getAttribute('#bmsl', 'class')).includes('off'), 'and the months are painted');
+  await p.click('[data-bpick=p0]'); await p.waitForTimeout(50);
+  ok(/Mixed/.test(await p.textContent('#bmsl-txt')), 'three with different months: mixed');
+  await p.fill('#bf-ff', '5'); await p.waitForTimeout(50);
+  ok(/May/.test(await p.textContent('#bmsl-txt')) && await p.isVisible('[data-bact=monthsAsIs]'), 'moving a handle sets the months, with a way back');
+  await p.click('[data-bact=monthsAsIs]'); ok(/Mixed/.test(await p.textContent('#bmsl-txt')), 'Leave as they were: mixed again');
+  await p.fill('#bf-ff', '5');
+  await p.click('[data-bcolor="#ffffff"]');
+  eq(await p.getAttribute('[data-bcolor="#ffffff"]', 'aria-pressed'), 'true', 'the picked swatch is marked');
+  await p.click('#batchApply'); await p.waitForTimeout(300);
+  const ps = [await app.store('plants/p0'), await app.store('plants/p1'), await app.store('plants/p2')];
+  eq(ps.map(x => [x.flowerFrom, x.flowerTo, x.flowerColor]), [[5, 8, '#FFFFFF'], [5, 8, '#FFFFFF'], [5, 8, '#FFFFFF']], 'months and colour go to all three');
+  await p.check('#bf-nofl'); await p.click('[data-bact=colClear]'); await p.click('#batchApply'); await p.waitForTimeout(300);
+  const q = await app.store('plants/p1'); eq([q.flowerFrom ?? null, q.flowerTo ?? null, q.flowerColor ?? null], [null, null, null], 'No months and Clear empty them');
+  eq(app.errors, [], 'no errors');
+});
+
 test('plan drawing: outlines in a deeper shade of the plant, grid strength, cultivar codes, scale and unpriced plants', async open => {
   const seed = sample();
   seed['plants/p6'] = { common: 'Lavender', botanical: "Lavandula angustifolia 'Hidcote Blue'", role: 'shrub', spread: 0.6, height: 0.6, flowerColor: '#A894D2' };
