@@ -128,11 +128,13 @@ function edgeLayout(LBL, halo, e) {
     for (const gp of A) { if (over <= 0 || room <= 0) break; if (gp.under || gp.pin) continue; gp.side = b; over--; room--; }
   }
   let ui = 0; for (const gp of all) if (gp.under) { gp.side = gp.under.side; gp.ay = gp.under.ay + 1e-6 * ++ui; }   // stacked labels sit just after the one they were dropped on
-  const lines = [];
+  const lines = [], boxes = [];   // boxes: what the side columns cover (labels and their lines), so ruler figures in the way can drop out
+  /* both columns letter at one size: the fuller column sets it, so numbers on the left and right match */
+  const kAll = Math.min(1, ...['L', 'R'].map(c => side(c)).filter(cs => cs.length).map(cs => (bot - top) / rowsOf(cs) / pitch0));
   for (const c of ['L', 'R']) {
     const col = side(c).sort((p, q) => p.ay - q.ay || p.ax - q.ax);
     if (!col.length) continue;
-    const pitch = Math.min(pitch0, (bot - top) / rowsOf(col)), k = pitch / pitch0;
+    const pitch = Math.min(pitch0, (bot - top) / rowsOf(col));
     /* pack the column: each label as near level with its plants as it can be, clusters spreading evenly about their middle */
     const cl = [];
     for (const gp of col) {
@@ -149,14 +151,16 @@ function edgeLayout(LBL, halo, e) {
     let hi = bot;
     for (let j = cl.length - 1; j >= 0; j--) { const c2 = cl[j]; c2.y0 = Math.min(c2.y0, hi - rowsOf(c2.items) * pitch); hi = c2.y0; }
     for (const c2 of cl) { let off = 0; c2.items.forEach(gp => {
-      const l = gp.l, isN = !!l.o?.bold, size = (isN ? NUM : NAME) * Math.max(0.55, k), yc = c2.y0 + off * pitch + pitch / 2; off += slots(gp);
+      const l = gp.l, isN = !!l.o?.bold, size = (isN ? NUM : NAME) * Math.max(0.55, kAll), yc = c2.y0 + off * pitch + pitch / 2; off += slots(gp);
       const x = c === 'L' ? -gx : W + gx, sx = c === 'L' ? x + size * 0.3 : x - size * 0.3, edge = c === 'L' ? 0 : W;
+      boxes.push(c === 'L' ? [-W * 2, x, yc - pitch / 2, yc - pitch / 2 + slots(gp) * pitch] : [x, W * 3, yc - pitch / 2, yc - pitch / 2 + slots(gp) * pitch]);
       if (gp.blk) out[gp.at] = gp.blk.draw(f(x), f(yc - pitch / 2), pitch, size, c === 'L' ? 'end' : 'start');
       else out[gp.at] = halo(f(x), f(yc + size * 0.34), f(size), qtyTxt(l, gp.n), { ...l.o, anchor: c === 'L' ? 'end' : 'start', ...skey(l, gp) });
       for (const [ax, ay] of [...gp.pts, ...gp.jp]) {
         const dy = ay - yc, ad = Math.abs(dy), sg = Math.sign(dy);
         const xk = c === 'L' ? Math.max(edge, ax - ad) : Math.min(edge, ax + ad), run = Math.abs(ax - xk);
         const pts = [[sx, yc], [xk, yc], [ax, yc + sg * run], [ax, ay]].filter((q, i, A) => !i || Math.hypot(q[0] - A[i - 1][0], q[1] - A[i - 1][1]) > 1e-6);
+        for (let i = 1; i < pts.length; i++) boxes.push([Math.min(pts[i - 1][0], pts[i][0]), Math.max(pts[i - 1][0], pts[i][0]), Math.min(pts[i - 1][1], pts[i][1]), Math.max(pts[i - 1][1], pts[i][1])]);
         lines.push(`M${pts.map(q => f(q[0]) + ' ' + f(q[1])).join('L')}`);
         lines.push(`M${f(ax)} ${f(ay)}m${f(-fs * 0.1)} 0a${f(fs * 0.1)} ${f(fs * 0.1)} 0 1 0 ${f(fs * 0.2)} 0a${f(fs * 0.1)} ${f(fs * 0.1)} 0 1 0 ${f(-fs * 0.2)} 0`);
       }
@@ -220,7 +224,7 @@ function edgeLayout(LBL, halo, e) {
     for (const st of stack || []) { const sz = st.lead.l.o.bold ? NUM : NAME; ({ y, size } = drawAt(st.gp, st.lead, st.pid, x, y + Math.max(size, sz) * 1.3)); }
   }
   const sans = PT.sans, dots = lines.filter(d => d.includes('a')).join('');
-  return { out, extra, inner, moved: obst, wires: lines.filter(d => !d.includes('a')), lines: lines.length ? `<g class="leaders" opacity="${sans ? 0.8 : 0.65}" pointer-events="none"><path d="${lines.filter(d => !d.includes('a')).join('')}" fill="none" style="stroke:var(--label)" stroke-width="${sans ? 0.7 : 0.8}" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>${sans ? `<path d="${dots}" fill="none" style="stroke:var(--panel)" stroke-width="2" vector-effect="non-scaling-stroke"/>` : ''}<path d="${dots}" style="fill:var(--label)"/></g>` : '' };
+  return { out, extra, inner, boxes, moved: obst, wires: lines.filter(d => !d.includes('a')), lines: lines.length ? `<g class="leaders" opacity="${sans ? 0.8 : 0.65}" pointer-events="none"><path d="${lines.filter(d => !d.includes('a')).join('')}" fill="none" style="stroke:var(--label)" stroke-width="${sans ? 0.7 : 0.8}" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>${sans ? `<path d="${dots}" fill="none" style="stroke:var(--panel)" stroke-width="2" vector-effect="non-scaling-stroke"/>` : ''}<path d="${dots}" style="fill:var(--label)"/></g>` : '' };
 }
 /* a leader line like a metro map: straight, then at 45°, then straight, from (sx, sy) to (ax, ay); across first or down first */
 function metroPts(sx, sy, ax, ay, hFirst) {
@@ -331,6 +335,7 @@ function placeOnPlan(LBL, halo, ls, wires = []) {
   }
   return out;
 }
+const rlBox = (x0, x1, y0, y1) => `data-rl="${[x0, x1, y0, y1].map(v => +v.toFixed(3)).join(' ')}"`;   // a ruler figure's rough outline
 function spreadLabels(html, LBL, halo, ls, pr, edge) {
   if (edge && LBL.length) {
     const r = edgeLayout(LBL, halo, edge);
@@ -343,6 +348,8 @@ function spreadLabels(html, LBL, halo, ls, pr, edge) {
     const full = r.inner.map(({ l, txt }) => { const size = l.o.bold ? edge.NUM : edge.NAME; return { ...l, o: { ...l.o, key: l.pid != null ? 's' + l.pid : undefined, plid: l.plid, ax: l.ax, ay: l.ay }, txt, len: undefined, size, x: l.ax, y: l.ay + size * 0.34, pri: (l.pri || 0) + 1 }; });
     const areas = LBL.map((l, i) => ({ l, i })).filter(x => x.l.raw), idx = [...areas, ...r.inner, ...codes, ...held.map(() => ({ i: -1 }))].map(x => x.i);
     placeOnPlan([...areas.map(x => x.l), ...full, ...small, ...held], halo, ls, r.wires).forEach((m, j) => { if (idx[j] >= 0) r.out[idx[j]] = m; });
+    /* a ruler figure that a side label or its line runs through is left out; the rest of the ruler and the scale bar still give the size */
+    html = html.replace(/<text data-rl="([-\d.e ]+)"[^>]*>[^<]*<\/text>/g, (t, bb) => { const [x0, x1, y0, y1] = bb.split(' ').map(Number); return r.boxes.some(b => b[0] < x1 && b[1] > x0 && b[2] < y1 && b[3] > y0) ? '' : t; });
     return html.replace('\u0002', r.lines).replace(/\u0001(\d+)\u0001/g, (_, n) => r.out[n] ?? '');
   }
   html = html.replace('\u0002', '');
@@ -355,7 +362,7 @@ function spreadLabels(html, LBL, halo, ls, pr, edge) {
    canopy or leader line reaches; sized to the margin so the N, wherever it turns, stays clear of the plan's edge */
 const planInfo = (W, D) => `Plot ${+W.toFixed(1)} × ${+D.toFixed(1)} m   ·   ${fitScaleText()}`;
 /* the scale bar's length in metres: a booklet picture's is long enough to see on the page, about a twelfth of the site */
-const scaleBarM = M => S.print?.cells ? [2, 5, 10, 20, 50, 100].find(v => v >= M / 12) || 200 : M > 20 ? 5 : 2;
+const scaleBarM = M => (S.print?.cells || M > 20 ? [2, 5, 10, 20, 50, 100].find(v => v >= Math.max(M / 12, S.print?.cells ? 0 : 5)) : 2) || 200;   // a round length about a twelfth of the plot: 2 m or 5 m on a small garden, longer on a big site
 function northAt(W, D, pad, fs) {
   const M = Math.max(W, D), sb = scaleBarM(M), sy = D + pad * 0.55, cells = !!S.print?.cells;
   /* the arrow and its N sit centred on the scale bar's line, sized to stay clear of the map above and the page edge below */
@@ -430,9 +437,9 @@ function renderMap() {
   if (S.prefs.showGrid) for (let x = step; x < W - 1e-6; x += step) parts.push(`<line x1="${x}" y1="0" x2="${x}" y2="${D}" style="stroke:var(${maj(x) ? '--grid-major' : '--grid'})" stroke-opacity="${gop}" stroke-width="1" vector-effect="non-scaling-stroke" pointer-events="none"/>`);
   if (S.prefs.showGrid) for (let y = step; y < D - 1e-6; y += step) parts.push(`<line x1="0" y1="${y}" x2="${W}" y2="${y}" style="stroke:var(${maj(y) ? '--grid-major' : '--grid'})" stroke-opacity="${gop}" stroke-width="1" vector-effect="non-scaling-stroke" pointer-events="none"/>`);
   const lab = [1, 2, 5, 10, 20, 50, 100, 200].find(st => st >= M / 14 && (pr ? st >= fs * 3.2 : st / px >= 38)) || 500;   // never closer than about 38 px, nor more than 14 or so along a side
-  if (S.prefs.showRulers) for (let x = 0; x <= W + 1e-6; x += lab) parts.push(`<text x="${x}" y="${-fs * 0.7}" font-size="${fs * 0.9}" text-anchor="middle" style="fill:var(--muted)" pointer-events="none">${x}</text>`);
-  if (S.prefs.showRulers) for (let y = lab; y <= D + 1e-6; y += lab) parts.push(`<text x="${-fs * 0.6}" y="${y + fs * 0.3}" font-size="${fs * 0.9}" text-anchor="end" style="fill:var(--muted)" pointer-events="none">${y}</text>`);
-  if (S.prefs.showRulers) parts.push(`<text x="${W}" y="${-fs * 0.7}" dx="${fs * 1.2}" font-size="${fs * 0.9}" style="fill:var(--muted)" pointer-events="none">m</text>`);
+  if (S.prefs.showRulers) for (let x = 0; x <= W + 1e-6; x += lab) parts.push(`<text ${rlBox(x - String(x).length * fs * 0.26, x + String(x).length * fs * 0.26, -fs * 1.45, -fs * 0.55)} x="${x}" y="${-fs * 0.7}" font-size="${fs * 0.9}" text-anchor="middle" style="fill:var(--muted)" pointer-events="none">${x}</text>`);
+  if (S.prefs.showRulers) for (let y = lab; y <= D + 1e-6; y += lab) parts.push(`<text ${rlBox(-fs * 0.6 - String(y).length * fs * 0.52, -fs * 0.5, y - fs * 0.45, y + fs * 0.45)} x="${-fs * 0.6}" y="${y + fs * 0.3}" font-size="${fs * 0.9}" text-anchor="end" style="fill:var(--muted)" pointer-events="none">${y}</text>`);
+  if (S.prefs.showRulers) parts.push(`<text ${rlBox(W + fs * 1.1, W + fs * 2.2, -fs * 1.45, -fs * 0.55)} x="${W}" y="${-fs * 0.7}" dx="${fs * 1.2}" font-size="${fs * 0.9}" style="fill:var(--muted)" pointer-events="none">m</text>`);
   const ls = lfs * num(S.prefs.labelSize, 1), showL = S.prefs.showLabels;
   const NAME = ls * 0.68, NUM = NAME;   // every plant label on the plan, name, number or code, is one size
   if (aerialOn()) {   // the photo's credit in its bottom corner, on a pale strip, as maps do, so the row under the plan stays clear for the scale bar and north arrow
