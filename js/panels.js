@@ -114,18 +114,18 @@ function speciesOpts(sel) { return S.plants.slice().sort((a, b) => (a.common || 
 function speciesBar(p) {
   if (!p) return '';
   const st = speciesStyle(p), k = kindOf(p);
-  return `<label class="pf"><span>Colour</span><input type="color" data-sp="planColor" value="${st.col}" aria-label="Plan colour" style="width:34px;height:24px;padding:1px"></label>
-    ${k === 'bulb' ? '' : `<label class="pf"><span>Pattern</span><select data-sp="planPattern" aria-label="Plan pattern"><option value="">Automatic</option>${opt(PATTERNS, p.planPattern || '')}</select></label>`}
+  return `<label class="pf"><span>Colour</span><input type="color" data-sp="planColor" data-spid="${esc(p.id)}" value="${st.col}" aria-label="Plan colour" style="width:34px;height:24px;padding:1px"></label>
+    ${k === 'bulb' ? '' : `<label class="pf"><span>Pattern</span><select data-sp="planPattern" data-spid="${esc(p.id)}" aria-label="Plan pattern"><option value="">Automatic</option>${opt(PATTERNS, p.planPattern || '')}</select></label>`}
     ${p.planColor || p.planPattern ? '<button class="btn sm" type="button" data-act="spAutoStyle" title="Go back to the automatic colour and pattern">Automatic</button>' : ''}
-    ${k === 'bulb' ? `<label class="pf"><span>Spacing</span><input class="n" type="number" min="0.05" max="2" step="0.01" data-sp="spacing" value="${+spacingOf(p).toFixed(2)}" aria-label="Bulb spacing in metres"><span class="pv">m</span></label>` : ''}
-    ${k === 'structure' ? `<label class="pf"><span>Spread</span><input class="n" type="number" min="0.05" max="40" step="0.1" data-sp="spread" value="${num(p.spread, 0.5)}" aria-label="Spread in metres"><span class="pv">m</span></label>
-    <label class="pf"><span>Height</span><input class="n" type="number" min="0" max="60" step="0.1" data-sp="height" value="${num(p.height)}" aria-label="Height in metres"><span class="pv">m</span></label>` : ''}`;
+    ${k === 'bulb' ? `<label class="pf"><span>Spacing</span><input class="n" type="number" min="0.05" max="2" step="0.01" data-sp="spacing" data-spid="${esc(p.id)}" value="${+spacingOf(p).toFixed(2)}" aria-label="Bulb spacing in metres"><span class="pv">m</span></label>` : ''}
+    ${k === 'structure' ? `<label class="pf"><span>Spread</span><input class="n" type="number" min="0.05" max="40" step="0.1" data-sp="spread" data-spid="${esc(p.id)}" value="${num(p.spread, 0.5)}" aria-label="Spread in metres"><span class="pv">m</span></label>
+    <label class="pf"><span>Height</span><input class="n" type="number" min="0" max="60" step="0.1" data-sp="height" data-spid="${esc(p.id)}" value="${num(p.height)}" aria-label="Height in metres"><span class="pv">m</span></label>` : ''}`;
 }
 /* whatever is selected is edited in a panel of its own above the plant library, where every field has room;
    in a narrow window, where the library sits below the plan, it stays under the toolbar and wraps onto more lines */
 let INSP_SIDE = false;
 const sideRoom = () => matchMedia('(min-width: 1201px)').matches;
-function renderInspector() { INSP_SIDE = false; renderInspectorBody(); placeInspector(); }
+function renderInspector() { flushSpLive(); INSP_SIDE = false; renderInspectorBody(); placeInspector(); }
 function placeInspector() {
   const el = $('inspector'), sel = INSP_SIDE && !el.hidden, side = sel && sideRoom(), home = side ? $('selPane') : document.querySelector('.props');
   if (el.parentElement !== home) home.prepend(el);

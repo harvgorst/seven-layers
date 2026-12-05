@@ -148,7 +148,10 @@ function setDensity(id, v) {
   const before = { ...p }, after = { ...p, density: +clamp(v, 0.1, 200).toFixed(2) }, entry = { plants: [{ id, before, after }] };
   pushHistory(entry); applyPlantChange(entry, 'after').then(() => { renderMap(); renderInspector(); refreshDerived(); });
 }
-/* the species settings in the bar: a colour previews on the plan as it is dragged, and is kept as one undo step when it is let go */
+/* the species settings in the bar: a colour previews on the plan as it is dragged, and is kept as one undo step when it is let go.
+   Each picker knows its species. A colour still being chosen is saved before the bar is drawn again (another plant selected,
+   or anything else that redraws it), not only when the picker says it is done: a picker closed by clicking the next plant
+   never says so, and its colour showed on the plan unsaved until the next save of any plant put it back. */
 let spLive = null;
 function barSpecies() { return S.tool === 'plant' && S.activePlant && !S.sel && !S.multi.length ? plantById(S.activePlant) : plantById(S.multi.length ? selectedItems()[0]?.it.plantId : findSel()?.plantId); }
 function setSpeciesFields(id, patch, before) {
@@ -157,20 +160,24 @@ function setSpeciesFields(id, patch, before) {
   if (JSON.stringify(before) === JSON.stringify(after)) return;
   pushHistory(entry); applyPlantChange(entry, 'after').then(() => { renderMap(); renderInspector(); refreshDerived(); });
 }
+function flushSpLive() { const L = spLive; spLive = null; if (L && plantById(L.id)) setSpeciesFields(L.id, { planColor: L.col }, L.before); }
+addEventListener('pagehide', flushSpLive); document.addEventListener('visibilitychange', () => { if (document.hidden) flushSpLive(); });
+const spOf = t => t.dataset.spid ? plantById(t.dataset.spid) : barSpecies();
 document.body.addEventListener('input', e => {
   const t = e.target; if (t.dataset.sp !== 'planColor') return;
-  const p = barSpecies(); if (!p) return;
-  if (!spLive || spLive.id !== p.id) spLive = { id: p.id, before: { ...p } };
-  p.planColor = t.value; renderMapSoon();
+  const p = spOf(t); if (!p) return;
+  if (spLive && spLive.id !== p.id) flushSpLive();
+  if (!spLive) spLive = { id: p.id, before: { ...p } };
+  spLive.col = t.value; p.planColor = t.value; renderMapSoon();
 });
 document.body.addEventListener('change', e => {
   const t = e.target, k = t.dataset.sp; if (!k) return;
-  const p = barSpecies(); if (!p) return;
-  const before = spLive?.id === p.id ? spLive.before : null; spLive = null;
+  const p = spOf(t); if (!p) return;
+  if (k === 'planColor' && spLive?.id === p.id) { spLive.col = t.value; flushSpLive(); return; }
   const v = k === 'planColor' ? t.value : k === 'planPattern' ? (t.value || null)
     : k === 'spacing' ? +clamp(num(t.value, spacingOf(p)), 0.05, 2).toFixed(2)
     : k === 'spread' ? +clamp(num(t.value, num(p.spread, 0.5)), 0.05, 40).toFixed(2) : +clamp(num(t.value, num(p.height)), 0, 60).toFixed(2);
-  setSpeciesFields(p.id, { [k]: v }, before);
+  setSpeciesFields(p.id, { [k]: v });
 });
 document.body.addEventListener('change', e => {
   if (e.target.id === 'pt-dens') setDensity(S.activePlant, num(e.target.value));

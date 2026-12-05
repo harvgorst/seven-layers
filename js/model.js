@@ -142,12 +142,14 @@ async function applyPlantChange(entry, side) {
   renderAll();
 }
 function undo() {
+  flushSpLive();   // a plan colour still being chosen is saved first, so it is what gets undone
   const prev = S.history.pop(); if (prev == null) return;
   if (typeof prev === 'string') { if (!S.g) return; S.future.push(JSON.stringify(S.g)); restoreGarden(prev); }
   else { S.future.push(prev); applyPlantChange(prev, 'before'); }
   updateUndo();
 }
 function redo() {
+  flushSpLive();   // a plan colour still being chosen is saved first, so it is what gets undone
   const next = S.future.pop(); if (next == null) return;
   if (typeof next === 'string') { if (!S.g) return; S.history.push(JSON.stringify(S.g)); restoreGarden(next); }
   else { S.history.push(next); applyPlantChange(next, 'after'); }

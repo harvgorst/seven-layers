@@ -164,6 +164,31 @@ test('booklet: nothing on the plan sheet prints under 8 pt, even on a big site, 
   }
 });
 
+test('plan colours picked one species after another are all kept, even when the picker never says it is done', async open => {
+  const app = await open(sample()), p = app.page;
+  const cols = { a: '#111111', b: '#222222', c: '#333333' };
+  for (const [id, col] of Object.entries(cols)) {
+    await p.evaluate(id => { select('planting', id); renderAll(); }, id); await p.waitForTimeout(100);
+    // the picker is dragged, then closed by clicking the next plant: no change event reaches the page
+    await p.$eval('[data-sp=planColor]', (el, c) => { el.value = c; el.dispatchEvent(new Event('input', { bubbles: true })); }, col);
+  }
+  await p.evaluate(() => { select(null); renderAll(); }); await p.waitForTimeout(400);
+  const saved = []; for (const id of ['p0', 'p1', 'p2']) saved.push((await app.store('plants/' + id)).planColor);
+  eq(saved, ['#111111', '#222222', '#333333'], 'every colour is saved');
+  await p.evaluate(() => setSpeciesFields('p4', { height: 0.7 })); await p.waitForTimeout(300);
+  eq(await p.evaluate(() => ['p0', 'p1', 'p2'].map(id => plantById(id).planColor)), ['#111111', '#222222', '#333333'], 'and none jumps back when another plant is saved');
+  // a late change from a picker belongs to its own species, not to whatever is selected by then
+  await p.evaluate(() => { select('planting', 'a'); renderAll(); }); await p.waitForTimeout(100);
+  const el = await p.$('[data-sp=planColor]');
+  await p.evaluate(() => { S.sel = { kind: 'planting', id: 'd' }; });   // the tulip is selected before the picker reports
+  await el.evaluate(el => { el.value = '#abcdef'; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); });
+  await p.waitForTimeout(300);
+  ok((await app.store('plants/p0')).planColor === '#abcdef' && (await app.store('plants/p3')).planColor == null, 'the lavender changes, the tulip does not');
+  await p.click('#undoBtn'); await p.waitForTimeout(300);
+  eq((await app.store('plants/p0')).planColor, '#111111', 'one undo puts the lavender back');
+  eq(app.errors, [], 'no errors');
+});
+
 test('plan drawing: outlines in a deeper shade of the plant, grid strength, cultivar codes, scale and unpriced plants', async open => {
   const seed = sample();
   seed['plants/p6'] = { common: 'Lavender', botanical: "Lavandula angustifolia 'Hidcote Blue'", role: 'shrub', spread: 0.6, height: 0.6, flowerColor: '#A894D2' };
