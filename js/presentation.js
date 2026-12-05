@@ -154,26 +154,32 @@ function setDensity(id, v) {
    never says so, and its colour showed on the plan unsaved until the next save of any plant put it back. */
 let spLive = null;
 function barSpecies() { return S.tool === 'plant' && S.activePlant && !S.sel && !S.multi.length ? plantById(S.activePlant) : plantById(S.multi.length ? selectedItems()[0]?.it.plantId : findSel()?.plantId); }
-function setSpeciesFields(id, patch, before) {
-  const p = plantById(id); if (!p) return;
-  before = before || { ...p }; const after = { ...before, ...patch }, entry = { plants: [{ id, before, after }] };
-  if (JSON.stringify(before) === JSON.stringify(after)) return;
+function setSpeciesFields(id, patch, before) { setSpeciesFieldsMany([id], patch, before && { [id]: before }); }
+/* one undo step for the same change to several species (a colour picked with several species selected) */
+function setSpeciesFieldsMany(ids, patch, befores = {}) {
+  const plants = ids.filter(id => plantById(id)).map(id => { const before = befores[id] || { ...plantById(id) }; return { id, before, after: { ...before, ...patch } }; })
+    .filter(c => JSON.stringify(c.before) !== JSON.stringify(c.after));
+  if (!plants.length) return;
+  const entry = { plants };
   pushHistory(entry); applyPlantChange(entry, 'after').then(() => { renderMap(); renderInspector(); refreshDerived(); });
 }
-function flushSpLive() { const L = spLive; spLive = null; if (L && plantById(L.id)) setSpeciesFields(L.id, { planColor: L.col }, L.before); }
+function flushSpLive() { const L = spLive; spLive = null; if (L) setSpeciesFieldsMany(L.ids, { planColor: L.col }, L.before); }
 addEventListener('pagehide', flushSpLive); document.addEventListener('visibilitychange', () => { if (document.hidden) flushSpLive(); });
 const spOf = t => t.dataset.spid ? plantById(t.dataset.spid) : barSpecies();
+/* a picker shown with several species selected carries all their ids and colours them all */
+const spIdsOf = t => t.dataset.spids ? t.dataset.spids.split(',').filter(id => plantById(id)) : [spOf(t)?.id].filter(Boolean);
 document.body.addEventListener('input', e => {
   const t = e.target; if (t.dataset.sp !== 'planColor') return;
-  const p = spOf(t); if (!p) return;
-  if (spLive && spLive.id !== p.id) flushSpLive();
-  if (!spLive) spLive = { id: p.id, before: { ...p } };
-  spLive.col = t.value; p.planColor = t.value; renderMapSoon();
+  const ids = spIdsOf(t); if (!ids.length) return;
+  if (spLive && spLive.ids.join() !== ids.join()) flushSpLive();
+  if (!spLive) spLive = { ids, before: Object.fromEntries(ids.map(id => [id, { ...plantById(id) }])) };
+  spLive.col = t.value; ids.forEach(id => { plantById(id).planColor = t.value; }); renderMapSoon();
 });
 document.body.addEventListener('change', e => {
   const t = e.target, k = t.dataset.sp; if (!k) return;
+  if (k === 'planColor' && t.dataset.spids) { const ids = spIdsOf(t); if (spLive?.ids.join() === ids.join()) { spLive.col = t.value; flushSpLive(); } else setSpeciesFieldsMany(ids, { planColor: t.value }); return; }
   const p = spOf(t); if (!p) return;
-  if (k === 'planColor' && spLive?.id === p.id) { spLive.col = t.value; flushSpLive(); return; }
+  if (k === 'planColor' && spLive?.ids.join() === p.id) { spLive.col = t.value; flushSpLive(); return; }
   const v = k === 'planColor' ? t.value : k === 'planPattern' ? (t.value || null)
     : k === 'spacing' ? +clamp(num(t.value, spacingOf(p)), 0.05, 2).toFixed(2)
     : k === 'spread' ? +clamp(num(t.value, num(p.spread, 0.5)), 0.05, 40).toFixed(2) : +clamp(num(t.value, num(p.height)), 0, 60).toFixed(2);
