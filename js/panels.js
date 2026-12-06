@@ -263,7 +263,7 @@ function renderInspectorBody() {
       const bits = [plants && plural(plants, 'plant'), drifts && plural(drifts, 'drift'), beds && plural(beds, 'bed outline')].filter(Boolean).join(', ');
       const pls = items.every(m => m.kind === 'planting') ? items.map(m => m.it).filter(x => plantById(x.plantId)) : [];
       const one = pls.length && pls.every(x => x.plantId === pls[0].plantId) ? plantById(pls[0].plantId) : null;
-      el.innerHTML = `<span class="pk">${one ? plantSwatch(one, 14) + esc(one.common || 'Plant') + ' · ' : ''}${items.length} selected</span>${pls.length === items.length ? ownSize(pls, 'Size') + multiColour(pls) : ''}${items.every(m => m.it.plantId) && !items.every(m => plantById(m.it.plantId)?.existing) ? phaseField(items.map(m => m.it)) : ''}<span class="pv">${esc(bits)} · drag any of them to move them together, Shift-click to add or remove</span><span class="acts">${one && pls.length < S.g.plantings.filter(x => x.plantId === one.id).length ? `<button class="btn sm" type="button" data-act="selSpecies">Select all ${esc(one.common || 'of this species')}</button>` : ''}${pls.length ? `<button class="btn sm" type="button" data-act="editSpeciesBatch" title="Change the layer, size, interest or supply of the species themselves, wherever they’re used">${one ? 'Edit this species…' : 'Edit these species…'}</button>` : ''}<button class="btn sm" type="button" data-act="duplicate" title="Duplicate (Ctrl+D)">Duplicate</button><button class="btn sm" type="button" data-act="deselect">Deselect</button><button class="btn sm danger" type="button" data-act="delete">Remove all</button></span>`;
+      el.innerHTML = `<span class="pk">${one ? plantSwatch(one, 14) + esc(one.common || 'Plant') + ' · ' : ''}${items.length} selected</span>${pls.length === items.length ? ownSize(pls, 'Size') + multiColour(pls) : ''}<span class="pv">${esc(bits)} · drag any of them to move them together, Shift-click to add or remove</span><span class="acts">${one && pls.length < S.g.plantings.filter(x => x.plantId === one.id).length ? `<button class="btn sm" type="button" data-act="selSpecies">Select all ${esc(one.common || 'of this species')}</button>` : ''}${pls.length ? `<button class="btn sm" type="button" data-act="editSpeciesBatch" title="Change the layer, size, interest or supply of the species themselves, wherever they’re used">${one ? 'Edit this species…' : 'Edit these species…'}</button>` : ''}<button class="btn sm" type="button" data-act="duplicate" title="Duplicate (Ctrl+D)">Duplicate</button><button class="btn sm" type="button" data-act="deselect">Deselect</button><button class="btn sm danger" type="button" data-act="delete">Remove all</button></span>`;
       return;
     }
   }
@@ -281,7 +281,6 @@ function renderInspectorBody() {
       <label class="pf"><span>Species</span><select id="pl-species" data-f="plantId">${speciesOpts(it.plantId)}</select></label>
       ${p && !p.existing ? speciesBar(p) : ''}
       ${p?.existing ? '' : `<label class="pf"><span>Qty</span><input id="pl-qty" class="n" type="number" min="1" max="500" step="1" data-f="qty" value="${it.qty || 1}"></label>`}
-      ${p && !p.existing ? phaseField([it]) : ''}
       ${p?.existing ? `<label class="pf"><span>Status</span><select id="pl-status" data-f="status">${opt(STATUS, it.status || 'retain')}</select></label>` : ''}
       ${p ? ownSize([it], p.existing ? 'Measured' : 'This plant') : ''}
       ${p?.existing ? `<label class="pf"><span>Note</span><input id="pl-note" type="text" data-f="note" value="${esc(it.note)}" placeholder="e.g. crown lift, reduce by a third"></label>` : ''}
@@ -296,7 +295,6 @@ function renderInspectorBody() {
     el.innerHTML = `<span class="pk">${toolSwatch({ sw: `var(--r-${p?.role || 'herbaceous'})`, blob: true })} Drift</span>
       <label class="pf"><span>Species</span><select id="a-species" data-f="plantId">${speciesOpts(it.plantId)}</select></label>
       <label class="pf"><span>Plants per m²</span><input id="a-density" class="n" type="number" min="0.1" max="100" step="0.1" data-f="density" value="${num(it.density, defaultDensity(p))}"></label>
-      ${phaseField([it])}
       ${area}<span class="pv"><b style="color:var(--ink)">${driftQty(it)}</b> plants${p && !p.existing ? ' · ' + priceOr(p, num(p.cost) * driftQty(it)) : p?.existing ? ' · existing' : ''}</span>
       ${smooth}${acts(p ? '<button class="btn sm" type="button" data-act="editSpecies">Edit species</button>' : '')}`;
 }
@@ -324,7 +322,6 @@ function paintGardenSettings() {
   if (u && document.activeElement !== $('g-ulop')) $('g-ulop').value = Math.round(num(u.opacity, 0.6) * 100);
   if (a && document.activeElement !== $('g-aerop')) $('g-aerop').value = Math.round(num(a.opacity, 0.9) * 100);
   $('g-key').checked = !!g?.planKey; $('g-areaInfo').checked = !!g?.areaInfo; $('g-key').disabled = $('g-areaInfo').disabled = off;
-  for (const k of [1, 2, 3]) { const el = $('g-ph' + k); el.disabled = off; if (document.activeElement !== el) el.value = g ? phaseName(k) : ''; }
 }
 function cropSlider(p) {
   const f = p.cropFrom || 8, t = p.cropTo || p.cropFrom || 9;

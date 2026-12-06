@@ -171,12 +171,6 @@ app.addEventListener('input', e => {
   if (t.dataset.p && S.editPlant) (S.editPlant._touched ||= {})[t.dataset.p] = true;
   if (t.dataset.p) { const k = t.dataset.p; S.editPlant[k] = t.type === 'number' ? (t.value === '' ? null : num(t.value)) : (k === 'flowerFrom' || k === 'flowerTo') ? (t.value ? +t.value : null) : t.value; if (t.id === 'sp-bot') paintPfafSug(); return; }
   if (t.dataset.arr) { const k = t.dataset.arr; S.editPlant[k] = [...app.querySelectorAll(`[data-arr="${k}"]:checked`)].map(x => x.value); return; }
-  if (t.dataset.phase !== undefined) {
-    const k = +t.value, its = selectedItems().map(m => m.it).filter(x => x.plantId);
-    if (!(k >= 1 && k <= 3) || !its.length) return;
-    checkpoint(); for (const x of its) { if (k > 1) x.phase = k; else delete x.phase; }
-    saveGarden(); refreshDerived(); renderInspector(); renderLayers(); return;
-  }
   if (t.dataset.mf) {
     const its = selectedItems().filter(m => m.kind === 'planting').map(m => m.it), k = t.dataset.mf;
     if (!its.length || t.value === '__mixed') return;
@@ -357,12 +351,10 @@ function layerCounts() {
 }
 function renderLayers() {
   const n = Object.keys(ROLES).filter(k => S.layers.has(k)).length, all = n === 7 && S.showExisting;
-  $('layerBtn').textContent = `Layers: ${all ? 'all' : n === 0 ? 'none' : n === 7 ? 'all, no existing' : n + ' of 7'}${S.phaseView ? ', phase ' + S.phaseView : ''} ▾`;
-  $('layerBtn').classList.toggle('on', !all || !!S.phaseView);
+  $('layerBtn').textContent = `Layers: ${all ? 'all' : n === 0 ? 'none' : n === 7 ? 'all, no existing' : n + ' of 7'} ▾`;
+  $('layerBtn').classList.toggle('on', !all);
   if ($('layerMenu').hidden) return;
   $('keyToggle').checked = !!S.g?.planKey; $('areaInfoToggle').checked = !!S.g?.areaInfo;
-  $('phaseSel').innerHTML = `<option value="0">All phases</option>${[1, 2, 3].map(k => `<option value="${k}"${S.phaseView === k ? ' selected' : ''}>${esc(phaseTitle(k))}</option>`).join('')}`;
-  $('phaseSelAll').disabled = !S.phaseView;
   const cnt = layerCounts();
   const row = (k, l, sw, on) => `<label class="lrow"><input type="checkbox" data-layer="${k}"${on ? ' checked' : ''}><span class="sw round" style="${sw}"></span><span>${l}</span><span class="n">${cnt[k] || ''}</span></label>`;
   $('layerList').innerHTML = Object.entries(ROLES).map(([k, l]) => row(k, l, `background:var(--r-${k});border-color:var(--r-${k})`, S.layers.has(k))).join('')
@@ -381,18 +373,11 @@ $('layerBtn').addEventListener('click', e => { e.stopPropagation(); const open =
 $('layerMenu').addEventListener('change', e => {
   if (e.target.id === 'keyToggle') { if (S.g) togglePlanKey(e.target.checked); return; }
   if (e.target.id === 'areaInfoToggle') { setAreaInfo(e.target.checked); return; }
-  if (e.target.id === 'phaseSel') { S.phaseView = clamp(+e.target.value || 0, 0, 3); BK.plans = null; select(null); renderLayers(); return; }
   const k = e.target.dataset.layer; if (!k) return;
   if (k === 'existing') S.showExisting = e.target.checked; else if (e.target.checked) S.layers.add(k); else S.layers.delete(k);
   afterLayerChange();
 });
 $('layerMenu').addEventListener('click', e => {
-  if (e.target.id === 'phaseSelAll') {
-    const k = S.phaseView; if (!k || !S.g) return;
-    selectMany([...S.g.plantings.filter(x => phaseOf(x) === k && isVisible(plantById(x.plantId))).map(x => ({ kind: 'planting', id: x.id })),
-      ...S.g.areas.filter(a => a.plantId && phaseOf(a) === k && isVisible(plantById(a.plantId))).map(a => ({ kind: 'area', id: a.id }))]);
-    return;
-  }
   const b = e.target.closest('[data-layers]'); if (!b) return;
   if (b.dataset.layers === 'all') { S.layers = new Set(Object.keys(ROLES)); S.showExisting = true; } else { S.layers = new Set(); S.showExisting = false; }
   afterLayerChange();

@@ -19,7 +19,7 @@ function normGarden(id, d) {
     areas: Array.isArray(d.areas) ? d.areas.filter(a => a && a.kind === 'drift' && Array.isArray(a.pts) && a.pts.length >= 3 && a.pts.every(okPt)) : [],
     plantings: Array.isArray(d.plantings) ? d.plantings.filter(x => x && typeof x.plantId === 'string' && Number.isFinite(x.x) && Number.isFinite(x.y)) : [], updatedAt: d.updatedAt || 0, example: !!d.example,
     booklet: d.booklet && typeof d.booklet === 'object' ? d.booklet : undefined, colors: d.colors && typeof d.colors === 'object' ? d.colors : undefined, sheet: d.sheet && typeof d.sheet === 'object' ? d.sheet : undefined, planKey: d.planKey && Number.isFinite(d.planKey.x) && Number.isFinite(d.planKey.y) ? { x: d.planKey.x, y: d.planKey.y } : undefined,
-    lat: Number.isFinite(d.lat) ? d.lat : undefined, phaseNames: Array.isArray(d.phaseNames) ? d.phaseNames : undefined, lon: Number.isFinite(d.lon) ? d.lon : undefined,
+    lat: Number.isFinite(d.lat) ? d.lat : undefined, phaseNames: Array.isArray(d.phaseNames) ? d.phaseNames : undefined, phases: Array.isArray(d.phases) ? d.phases : undefined, lon: Number.isFinite(d.lon) ? d.lon : undefined,
     blocks: Array.isArray(d.blocks) ? d.blocks.filter(b => b && Array.isArray(b.pts) && b.pts.length >= 2) : undefined,
     beds: Array.isArray(d.beds) ? d.beds.filter(b => b && Array.isArray(b.pts) && b.pts.length >= 3) : undefined,
     aerial: d.aerial && Number.isFinite(d.aerial.lat) && Number.isFinite(d.aerial.lon) ? d.aerial : undefined,

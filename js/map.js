@@ -379,7 +379,9 @@ function northAt(W, D, pad, fs) {
   return { nx, ny, u, nfs, end: nx + u * 2.4 };
 }
 function renderMapSoon() { if (rafPending) return; rafPending = true; requestAnimationFrame(() => { rafPending = false; renderMap(); }); }
+const PHGREY = '#9C9A94';   // plants of the phases not being viewed
 function renderMap() {
+  renderPhaseStrip();
   const g = S.g;
   if (!g) { svg.innerHTML = ''; return; }
   svg.classList.toggle('over-photo', !S.print && aerialOn());
@@ -509,9 +511,9 @@ function renderMap() {
     const p = plantById(a.plantId), ph = phS(a);
     if (!isVisible(p) || ph === 'hide') continue;
     const d = pathD(a.pts, a.smooth), isSel = isSelected('area', a.id), c = centreOf(a);
-    const ex = !!p?.existing && !onGrid(p), sea = S.season && !pr ? seasonOf(p, S.season) : null, col = sea ? (sea.col || 'var(--muted)') : p ? speciesStyle(p).col : 'var(--muted)';
+    const ex = !!p?.existing && !onGrid(p), sea = S.season && !pr && !ph ? seasonOf(p, S.season) : null, col = ph ? PHGREY : sea ? (sea.col || 'var(--muted)') : p ? speciesStyle(p).col : 'var(--muted)';
     const dots = planted && !ex ? driftDots(a) : null, potr = potR(p);
-    parts.push(`<g data-kind="area" data-id="${a.id}" ${ph ? 'opacity="0.3" pointer-events="none"' : 'style="cursor:move"'}><path d="${d}" style="fill:${col};stroke:${isSel ? 'var(--accent)' : col}" fill-opacity="${sea ? sea.op : ex ? 0.13 : planted ? 0.07 : 0.32}" stroke-width="${isSel ? 2.5 : planted ? 1 : 1.5}" ${ex || planted ? 'stroke-dasharray="5 3"' : ''} vector-effect="non-scaling-stroke"/>${dots ? dots.map(([x, y]) => `<circle cx="${+x.toFixed(3)}" cy="${+y.toFixed(3)}" r="${potr}" style="fill:${col}" fill-opacity="0.75"/>`).join('') : ''}${showL && !ph && !(a.lhide && !edgeLabels()) ? (amv => tag(c.x + (amv ? a.lx : 0), c.y + (amv ? a.ly : ls * 0.25), NAME, (S.prefs.labelQty ? driftQty(a) + ' ' : '') + esc(plantLabel(p)), { bold: S.prefs.labelMode === 'number', italic: ex, live: true, key: 'a' + a.id, ax: c.x, ay: c.y }, { ax: c.x, ay: c.y, fixed: amv, pri: 60, pid: p?.id, n: driftQty(a), name: esc(plantLabel(p)) }))(a.lx != null && a.ly != null) : ''}</g>`);
+    parts.push(`<g data-kind="area" data-id="${a.id}" ${ph ? 'opacity="0.45" pointer-events="none"' : 'style="cursor:move"'}><path d="${d}" style="fill:${col};stroke:${isSel ? 'var(--accent)' : col}" fill-opacity="${sea ? sea.op : ex ? 0.13 : planted ? 0.07 : 0.32}" stroke-width="${isSel ? 2.5 : planted ? 1 : 1.5}" ${ex || planted ? 'stroke-dasharray="5 3"' : ''} vector-effect="non-scaling-stroke"/>${dots ? dots.map(([x, y]) => `<circle cx="${+x.toFixed(3)}" cy="${+y.toFixed(3)}" r="${potr}" style="fill:${col}" fill-opacity="0.75"/>`).join('') : ''}${showL && !ph && !(a.lhide && !edgeLabels()) ? (amv => tag(c.x + (amv ? a.lx : 0), c.y + (amv ? a.ly : ls * 0.25), NAME, (S.prefs.labelQty ? driftQty(a) + ' ' : '') + esc(plantLabel(p)), { bold: S.prefs.labelMode === 'number', italic: ex, live: true, key: 'a' + a.id, ax: c.x, ay: c.y }, { ax: c.x, ay: c.y, fixed: amv, pri: 60, pid: p?.id, n: driftQty(a), name: esc(plantLabel(p)) }))(a.lx != null && a.ly != null) : ''}</g>`);
   }
   /* single plants and groups, in three layers: structure under the planting (with its outline and label drawn again on top),
      then the planting, then bulbs; largest first within each. While placing bulbs the rest fades back, and the other way round */
@@ -551,19 +553,19 @@ function renderMap() {
   for (const pl of pls) {
     const p = plantAt(pl), ph = phS(pl);
     if (!isVisible(p) || ph === 'hide') continue;
-    const mv = ph ? 'opacity="0.3" pointer-events="none"' : 'style="cursor:move"';
+    const mv = ph ? 'opacity="0.45" pointer-events="none"' : 'style="cursor:move"';
     const kind = kindOf(p), grid = kind === 'field' || kind === 'bulb';
     if (od && od.inc.has(pl.id)) continue;   // drawn as part of an Oudolf area
     const ex = !!p?.existing, st = pl.status || 'retain', qty = Math.max(1, pl.qty || 1);
-    const se = S.season && !pr ? seasonOf(p, S.season) : null;
-    const lk = p ? look(p, se) : { fill: 'var(--muted)', op: 0.3, line: 'var(--muted)', dash: false }, spf = !se && kind !== 'bulb' && p ? lk : null;
+    const se = S.season && !pr && !ph ? seasonOf(p, S.season) : null;
+    const lk = ph ? { fill: PHGREY, op: 0.35, line: PHGREY, edge: PHGREY, dash: false } : p ? look(p, se) : { fill: 'var(--muted)', op: 0.3, line: 'var(--muted)', dash: false }, spf = !se && kind !== 'bulb' && p ? lk : null;
     const c = se ? (se.col || 'var(--muted)') : lk.line, sc = se ? 'var(--muted)' : c, fo = se ? se.op : lk.op;
     const fillOf = () => lk.fill, opOf = () => lk.op;
     const isSel = isSelected('planting', pl.id);
     let lbl = (S.prefs.labelQty && qty > 1 ? qty + ' ' : '') + plantLabel(p) + (ex && st === 'prune' ? ' · prune' : '');
     let body, ringR;
     if (kind === 'bulb') {
-      const s = spacingOf(p), r = s * 0.3, bc = se ? (se.col || 'var(--muted)') : speciesStyle(p).col;
+      const s = spacingOf(p), r = s * 0.3, bc = ph ? PHGREY : se ? (se.col || 'var(--muted)') : speciesStyle(p).col;
       const one = (x, y) => `<circle cx="${+x.toFixed(3)}" cy="${+y.toFixed(3)}" r="${r}" style="fill:${bc};stroke:var(--ground)" fill-opacity="${se ? Math.max(se.op, 0.2) : 0.9}" stroke-width="1" vector-effect="non-scaling-stroke"/>`;
       body = qty > 1 ? HEX.slice(0, qty).map(([hx, hy]) => one(pl.x + hx * s, pl.y + hy * s)).join('') : one(pl.x, pl.y);
       ringR = hexR(qty) * s + r;

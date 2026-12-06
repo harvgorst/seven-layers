@@ -17,7 +17,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&display=swap">
-<link rel="stylesheet" href="css/app.css?v=2.0.10">
+<link rel="stylesheet" href="css/app.css?v=2.1.0">
 </head>
 <body>
 <div class="app">
@@ -62,7 +62,6 @@
         <div id="layerList" style="display:flex;flex-direction:column;gap:1px"></div>
         <label class="lrow" style="border-top:1px solid var(--line);margin-top:4px;padding-top:6px"><input type="checkbox" id="keyToggle"><span>Plant key on the plan</span></label>
         <label class="lrow"><input type="checkbox" id="areaInfoToggle"><span>Area details: heights, surfaces</span></label>
-        <div class="row" style="border-top:1px solid var(--line);margin-top:4px;padding:6px 6px 2px;gap:6px;flex-wrap:nowrap"><span class="lbl">Phase</span><select id="phaseSel" aria-label="Phase to show on the plan" style="flex:1;min-width:0"></select><button class="btn sm" type="button" id="phaseSelAll" title="Select every plant in this phase">Select</button></div>
         <div id="lblActs" hidden style="border-top:1px solid var(--line);margin-top:6px;padding:6px 6px 2px"><div class="lbl" style="margin-bottom:4px">Labels</div><div class="row" id="lblActBtns" style="gap:4px;flex-wrap:wrap"></div></div>
       </div>
     </div>
@@ -162,6 +161,8 @@
 
   <div class="work">
     <section class="mapwrap" aria-label="Garden plan">
+      <div class="phstrip" id="phaseStrip" role="toolbar" aria-label="Phases" hidden></div>
+      <div class="phedit card" id="phaseEdit" role="dialog" aria-label="Phase name and date" hidden></div>
       <div class="aerban" id="aerBan" role="status" hidden></div>
       <svg id="map" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Scaled garden plan"></svg>
       <div class="sunbar" id="sunBar" hidden aria-label="Sun study"></div>
@@ -213,7 +214,6 @@
     <label class="field" id="g-aeropRow"><span>Transparency</span><input type="range" id="g-aerop" min="10" max="100" step="5" value="90" aria-label="Aerial photo opacity" style="accent-color:var(--accent)"></label>
     <h3 class="gs-h">On the plan</h3>
     <div class="field"><span>Show</span><div style="display:flex;flex-direction:column;gap:4px"><label class="checks"><input type="checkbox" id="g-key"> Plant key on the plan</label><label class="checks"><input type="checkbox" id="g-areaInfo"> Area details: heights, surfaces</label></div></div>
-    <div class="field" style="align-items:start"><span style="padding-top:4px">Phase names</span><div style="display:flex;flex-direction:column;gap:4px"><input type="text" id="g-ph1" data-phname="1" aria-label="Phase 1 name" placeholder="Phase 1, e.g. Structure and hedging"><input type="text" id="g-ph2" data-phname="2" aria-label="Phase 2 name" placeholder="Phase 2, e.g. Year 2 planting"><input type="text" id="g-ph3" data-phname="3" aria-label="Phase 3 name" placeholder="Phase 3, e.g. Underplanting"></div></div>
     <p class="note" style="margin:0">Phases split the planting into stages. Names show on the plan’s phase menu and in the presentation.</p>
     <div class="row" style="justify-content:space-between;border-top:1px solid var(--line);padding-top:12px">
       <span class="row" style="gap:6px"><button class="btn sm" type="button" id="newGardenBtn">New garden</button><button class="btn sm" type="button" id="backupGardenBtn" title="Download a backup file of this garden, its site plan and the species it uses">Download backup</button></span>
@@ -232,20 +232,21 @@
     <div class="row"><button class="btn danger solid" type="button" id="clearYes">Clear plan</button><button class="btn" type="button" id="clearNo">Cancel</button></div>
   </div>
 </div>
-<script src="js/pfaf-data.js?v=2.0.10"></script>
-<script src="js/base.js?v=2.0.10"></script>
-<script src="js/pfaf.js?v=2.0.10"></script>
-<script src="js/oudolf-aerial.js?v=2.0.10"></script>
-<script src="js/model.js?v=2.0.10"></script>
-<script src="js/map.js?v=2.0.10"></script>
-<script src="js/panels.js?v=2.0.10"></script>
-<script src="js/import.js?v=2.0.10"></script>
-<script src="js/rows-controls.js?v=2.0.10"></script>
-<script src="js/presentation.js?v=2.0.10"></script>
-<script src="js/events.js?v=2.0.10"></script>
-<script src="js/database.js?v=2.0.10"></script>
-<script src="js/sun.js?v=2.0.10"></script>
-<script src="js/backup.js?v=2.0.10"></script>
-<script src="js/start.js?v=2.0.10"></script>
+<script src="js/pfaf-data.js?v=2.1.0"></script>
+<script src="js/base.js?v=2.1.0"></script>
+<script src="js/pfaf.js?v=2.1.0"></script>
+<script src="js/oudolf-aerial.js?v=2.1.0"></script>
+<script src="js/model.js?v=2.1.0"></script>
+<script src="js/map.js?v=2.1.0"></script>
+<script src="js/panels.js?v=2.1.0"></script>
+<script src="js/import.js?v=2.1.0"></script>
+<script src="js/rows-controls.js?v=2.1.0"></script>
+<script src="js/presentation.js?v=2.1.0"></script>
+<script src="js/events.js?v=2.1.0"></script>
+<script src="js/phases.js?v=2.1.0"></script>
+<script src="js/database.js?v=2.1.0"></script>
+<script src="js/sun.js?v=2.1.0"></script>
+<script src="js/backup.js?v=2.1.0"></script>
+<script src="js/start.js?v=2.1.0"></script>
 </body>
 </html>

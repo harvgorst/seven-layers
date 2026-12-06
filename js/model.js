@@ -77,20 +77,35 @@ function driftDotsCalc(a) {
   for (let y = y0 + sp / 2; y < y1; y += sp * 0.866, row++) for (let x = x0 + (row % 2 ? sp : sp / 2); x < x1; x += sp) if (pointInPoly(x, y, P)) { out.push([x, y]); if (out.length > 900) return null; }
   return out;
 }
-/* phases: each planting and drift is planted in phase 1, 2 or 3 (1 when unset). Viewing one phase hides later ones and
-   shows earlier ones faint, as context; the presentation and plan sheet draw a phase the same way through S.print.phase */
-function phaseOf(x) { return clamp(Math.round(num(x?.phase, 1)), 1, 3); }
+/* phases: each planting and drift belongs to one phase (1 when unset). The strip above the plan lists the garden's phases,
+   each with a name and a rough date typed freely ("October 2027", "Year 2"); new plants go into the phase picked there.
+   Viewing one phase draws the others faint and grey, as context; the presentation and plan sheet draw a phase the same way
+   through S.print.phase */
+const PHMAX = 20;
+function phaseOf(x) { return clamp(Math.round(num(x?.phase, 1)), 1, PHMAX); }
 function phased(g = S.g) { return !!g && (g.plantings.some(x => phaseOf(x) > 1 && !plantById(x.plantId)?.existing) || g.areas.some(a => a.plantId && phaseOf(a) > 1)); }
-function phaseName(k, g = S.g) { return String(g?.phaseNames?.[k - 1] || '').trim(); }
-function phaseTitle(k, g = S.g) { const n = phaseName(k, g); return 'Phase ' + k + (n ? ': ' + n : ''); }
-function planPhases(g = S.g) { return phased(g) ? [...new Set([...g.plantings, ...g.areas.filter(a => a.plantId)].map(phaseOf))].sort() : [0]; }
-function phaseView() { return S.print ? (S.print.phase || 0) : (S.phaseView || 0); }
-function phaseState(x, v = phaseView()) { if (!v || x?.plantId && plantById(x.plantId)?.existing) return '';   /* existing plants are there from the start */ const k = phaseOf(x); return k > v ? 'hide' : k < v ? 'faint' : ''; }
-function stampPhase(o, from) { const k = from ? phaseOf(from) : (S.phaseView || 1); if (k > 1) o.phase = k; return o; }
-function phaseField(list) {
-  const ks = new Set(list.map(phaseOf)), v = ks.size === 1 ? [...ks][0] : 0;
-  return `<label class="pf"><span>Phase</span><select data-phase style="min-width:9.5em;max-width:16em" title="When these are planted: viewing one phase in Layers hides later ones">${v ? '' : '<option value="" selected>Mixed</option>'}${[1, 2, 3].map(k => `<option value="${k}"${k === v ? ' selected' : ''}>${esc(phaseTitle(k))}</option>`).join('')}</select></label>`;
+/* how many phases the garden has: those set up in the strip, and any a plant is in; gardens from before the strip kept three names */
+function phaseCount(g = S.g) {
+  if (!g) return 1;
+  const used = Math.max(1, ...g.plantings.map(phaseOf), ...g.areas.filter(a => a.plantId).map(phaseOf));
+  const legacy = Array.isArray(g.phaseNames) ? g.phaseNames.reduce((n, v, i) => String(v || '').trim() ? i + 1 : n, 0) : 0;
+  return clamp(Math.max(used, Array.isArray(g.phases) ? g.phases.length : legacy), 1, PHMAX);
 }
+/* the phase list as stored, made the right length; an older garden's three names move into it */
+function ensurePhases(g = S.g) {
+  const n = phaseCount(g), old = Array.isArray(g.phases) ? g.phases : (g.phaseNames || []).map(v => ({ name: String(v || '') }));
+  g.phases = Array.from({ length: n }, (_, i) => ({ name: String(old[i]?.name || '').slice(0, 80), date: String(old[i]?.date || '').slice(0, 40) }));
+  delete g.phaseNames; return g.phases;
+}
+function phaseName(k, g = S.g) { return String((Array.isArray(g?.phases) ? g.phases[k - 1]?.name : g?.phaseNames?.[k - 1]) || '').trim(); }
+function phaseDate(k, g = S.g) { return String((Array.isArray(g?.phases) && g.phases[k - 1]?.date) || '').trim(); }
+function phaseTitle(k, g = S.g) { const n = phaseName(k, g), d = phaseDate(k, g); return 'Phase ' + k + (n ? ': ' + n : '') + (d ? ' (' + d + ')' : ''); }
+function planPhases(g = S.g) { return phased(g) && bk().phasePages !== false ? [...new Set([...g.plantings, ...g.areas.filter(a => a.plantId)].map(phaseOf))].sort((a, b) => a - b) : [0]; }
+function phaseView() { return S.print ? (S.print.phase || 0) : (S.phaseView || 0); }
+function phaseState(x, v = phaseView()) { if (!v || x?.plantId && plantById(x.plantId)?.existing) return '';   /* existing plants are there from the start */ return phaseOf(x) === v ? '' : 'faint'; }
+/* the phase new plants go into: the one being viewed, or, while all phases show, the one last picked in the strip */
+function curPhase() { return clamp(S.phaseView || S.phaseCur || 1, 1, phaseCount()); }
+function stampPhase(o, from) { const k = from ? phaseOf(from) : curPhase(); if (k > 1) o.phase = k; return o; }
 /* new plants in each phase: count, cost and species, for the plan pages and the schedule's subtotals */
 function phaseTotals() {
   const m = new Map();

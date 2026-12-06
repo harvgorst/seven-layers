@@ -215,9 +215,10 @@ function bookletInput(t) {
   if (t.dataset.bk !== undefined) { const k = t.dataset.bk; b[k] = t.type === 'checkbox' ? t.checked : t.type === 'number' ? num(t.value, 0) : t.value; }
   if (t.dataset.bkpage !== undefined) b.pages = { ...b.pages, [t.dataset.bkpage]: t.checked };
   if (t.dataset.bkline !== undefined) { const i = +t.dataset.bkline; b.lines = b.lines.map((l, j) => j === i ? { ...l, [t.dataset.bkfield]: t.dataset.bkfield === 'amount' ? num(t.value, 0) : t.value } : l); }
-  if (t.dataset.phname !== undefined) { const n = [0, 1, 2].map(i => S.g.phaseNames?.[i] || ''); n[+t.dataset.phname - 1] = t.value.slice(0, 80); S.g.phaseNames = n; BK.plans = null; }
+  if (t.dataset.phname !== undefined || t.dataset.phdate !== undefined) { const k = +(t.dataset.phname ?? t.dataset.phdate), ps = ensurePhases(); if (ps[k - 1]) { if (t.dataset.phname !== undefined) ps[k - 1].name = t.value.slice(0, 80); else ps[k - 1].date = t.value.slice(0, 40); } BK.plans = null; renderPhaseStrip(); }
   S.g.booklet = b; saveGarden();
   if (t.dataset.bk === 'numberOrder') { BK.plans = null; renderMap(); }
+  if (t.dataset.bk === 'phasePages') BK.plans = null;
   if (t.dataset.bk === 'prices' || t.dataset.bk === 'planLabels') renderPresSettings();
   clearTimeout(BK.timer); BK.timer = setTimeout(() => renderPages(), 350);
 }
@@ -432,13 +433,14 @@ function renderPresSettings() {
       <label class="checks"><input type="checkbox" data-bk="includeSupply"${b.includeSupply ? ' checked' : ''}> Include plant supply from the schedule</label>
       <label class="field"><span>VAT %</span><input type="number" min="0" max="50" step="0.5" data-bk="vat" value="${num(b.vat) || ''}" placeholder="None"></label>
       <label style="display:flex;flex-direction:column;gap:4px"><span class="lbl">Notes</span><textarea rows="3" data-bk="notes">${esc(b.notes)}</textarea></label></details>`)}
-    ${phased() ? sec('phases', 'Phases', `<p class="note" style="margin:0">Each phase gets its own plan page, with earlier phases faint, and a subtotal in the schedule.</p>
-      ${[1, 2, 3].map(k => `<label class="field"><span>Phase ${k}</span><input type="text" data-phname="${k}" value="${esc(phaseName(k))}" placeholder="e.g. ${['Structure and hedging', 'Year 2 planting', 'Underplanting'][k - 1]}"></label>`).join('')}`) : ''}
+    ${phased() ? sec('phases', 'Phases', `<p class="note" style="margin:0">Phases are set up in the strip above the plan. The schedule and pricing show a subtotal for each.</p>
+      <label class="checks" title="Each phase in full colour on its own plan page, with the other phases faint and grey"><input type="checkbox" data-bk="phasePages"${b.phasePages !== false ? ' checked' : ''}> A plan page for each phase</label>
+      ${Array.from({ length: phaseCount() }, (_, i) => i + 1).map(k => `<div class="field"><span>Phase ${k}</span><span style="display:flex;gap:6px;flex:1;min-width:0"><input type="text" data-phname="${k}" value="${esc(phaseName(k))}" aria-label="Phase ${k} name" placeholder="Name, e.g. ${['Trees and hedging', 'Perennials', 'Bulbs'][k - 1] || 'Underplanting'}" style="flex:2;min-width:0"><input type="text" data-phdate="${k}" value="${esc(phaseDate(k))}" aria-label="Phase ${k} date" placeholder="When, e.g. ${['Winter 2026', 'Spring 2027', 'Autumn 2027'][k - 1] || 'Year 3'}" style="flex:1;min-width:0"></span></div>`).join('')}`) : ''}
     ${sec('sheet', 'Scaled plan sheet', `<p class="note" style="margin:0">The plan on its own at a true scale, with a title block and plant key, for setting out on site.</p>
       <label class="field"><span>Paper</span><select data-sheet="paper">${Object.keys(PAPER).map(k => `<option${sheetOpts().paper === k ? ' selected' : ''}>${k}</option>`).join('')}</select></label>
       <label class="field"><span>Orientation</span><select data-sheet="orient">${[['auto', 'Whichever fits best'], ['landscape', 'Landscape'], ['portrait', 'Portrait']].map(([v, l]) => `<option value="${v}"${sheetOpts().orient === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
       <label class="field"><span>Scale</span><select data-sheet="scale"><option value="0">Largest that fits</option>${[20, 25, 50, 100, 200, 250, 500].map(n => `<option value="${n}"${sheetOpts().scale === n ? ' selected' : ''}>1:${n}</option>`).join('')}</select></label>
-      ${phased() || sheetOpts().phase ? `<label class="field"><span>Phase</span><select data-sheet="phase"><option value="0">All phases</option>${[1, 2, 3].map(k => `<option value="${k}"${sheetOpts().phase === k ? ' selected' : ''}>${esc(phaseTitle(k))}</option>`).join('')}</select></label>` : ''}
+      ${phased() || sheetOpts().phase ? `<label class="field"><span>Phase</span><select data-sheet="phase"><option value="0">All phases</option>${Array.from({ length: phaseCount() }, (_, i) => i + 1).map(k => `<option value="${k}"${sheetOpts().phase === k ? ' selected' : ''}>${esc(phaseTitle(k))}</option>`).join('')}</select></label>` : ''}
       <label class="checks"><input type="checkbox" data-sheet="numbered"${sheetOpts().numbered ? ' checked' : ''}> Number plants to match the schedule</label>
       <p class="note" id="sheetNote" style="margin:0">${esc(sheetNote())}</p>
       <button class="btn" type="button" id="sheetPdf" style="align-self:flex-start">Download plan sheet</button>`)}
@@ -563,7 +565,7 @@ async function drawPlanVector(pdf, v, x, y, w, h) {
   await pdf.svg(doc.documentElement, { x, y, width: w, height: h });
 }
 /* ----- scaled plan sheet ----- */
-function sheetOpts() { const s = S.g?.sheet || {}; return { paper: PAPER[s.paper] ? s.paper : 'A3', scale: SCALES.includes(+s.scale) ? +s.scale : 0, numbered: !!s.numbered, phase: [1, 2, 3].includes(+s.phase) ? +s.phase : 0, orient: ['landscape', 'portrait'].includes(s.orient) ? s.orient : 'auto' }; }
+function sheetOpts() { const s = S.g?.sheet || {}; return { paper: PAPER[s.paper] ? s.paper : 'A3', scale: SCALES.includes(+s.scale) ? +s.scale : 0, numbered: !!s.numbered, phase: +s.phase >= 1 && +s.phase <= phaseCount() ? Math.round(+s.phase) : 0, orient: ['landscape', 'portrait'].includes(s.orient) ? s.orient : 'auto' }; }
 function sheetLayout(o = sheetOpts()) {
   const g = S.g, [long, short] = PAPER[o.paper], tb = clamp(long * 0.2, 60, 100), m = 10, gap = 4;
   const tryFit = (pw, ph, scale, ne) => { const band = ph > pw, tbH = band ? clamp(ph * 0.17, 52, 110) : 0, fs = 3.4 * scale / 1000, pad = fs * 5.5, needW = (g.width + 2 * pad + 2 * (ne ? 0 : edgeEx(fs, pad, o.numbered))) * 1000 / scale, needH = (g.depth + 2 * pad) * 1000 / scale, availW = pw - 2 * m - (band ? 0 : tb + gap), availH = ph - 2 * m - (band ? tbH + gap : 0); return { ok: needW <= availW && needH <= availH, pw, ph, scale, fs, pad, availW, availH, band, tbH, noEdge: !!ne }; };

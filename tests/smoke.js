@@ -125,13 +125,12 @@ test('garden settings: one window for this garden, from the header or Preference
   await p.fill('#g-ulop', '30'); await p.waitForTimeout(1200);
   eq((await app.store('gardens/g1')).underlay.opacity, 0.3, 'and changing it saves');
   ok(!(await p.isVisible('#g-aerop')) && /None yet/.test(await p.textContent('#g-aerInfo')), 'no aerial photo yet');
-  await p.check('#g-key'); await p.check('#g-areaInfo'); await p.fill('#g-ph2', 'Year 2 planting'); await p.waitForTimeout(800);
+  await p.check('#g-key'); await p.check('#g-areaInfo'); await p.waitForTimeout(800);
   const g = await app.store('gardens/g1');
-  ok(g.planKey && g.areaInfo && g.phaseNames[1] === 'Year 2 planting', 'plant key, area details and a phase name saved, got ' + JSON.stringify([g.planKey, g.areaInfo, g.phaseNames]));
+  ok(g.planKey && g.areaInfo, 'plant key and area details saved, got ' + JSON.stringify([g.planKey, g.areaInfo]));
   await p.click('#detailsDone'); await app.go('plan');
   await p.click('#layerBtn');
   ok(await p.isChecked('#keyToggle') && await p.isChecked('#areaInfoToggle'), 'the Layers menu agrees');
-  ok(/Year 2 planting/.test(await p.textContent('#phaseSel')), 'and the phase menu has the name');
   await p.uncheck('#keyToggle'); await p.keyboard.press('Escape');
   await p.click('#detailsBtn'); ok(!(await p.isChecked('#g-key')), 'turned off in the menu: off in the settings too');
   eq(app.errors, [], 'no errors');
@@ -2503,30 +2502,52 @@ test('batch size and layer: select all of a species, give them their own spread 
   eq(app.errors, [], 'no errors');
 });
 
-test('phases: set a phase on many plants, view one phase, select it, one undo; a plan page per phase', async open => {
+test('phases: the strip above the plan adds, names and dates a phase; new plants go into the phase picked; others go grey; a plan page per phase', async open => {
   const app = await open(sample()), p = app.page;
-  await app.clickPlan(4, 1.4); await p.keyboard.down('Shift'); await app.clickPlan(6, 1.4); await p.keyboard.up('Shift');
-  await p.selectOption('#inspector select[data-phase]', '2'); await p.waitForTimeout(900);
-  eq((await app.store('gardens/g1')).plantings.filter(x => x.phase === 2).map(x => x.id).sort(), ['a', 'b'], 'both saved in phase 2');
+  const chips = () => p.$$eval('#phaseStrip .phc', bs => bs.map(b => b.textContent.trim()));
+  eq(await chips(), ['1Phase 1', '+ Add phase'], 'one phase to begin with, and Add phase');
+  ok(!(await p.$('#inspector [data-phase]')), 'no phase setting on a plant');
+  await p.click('#phaseStrip [data-phadd]');
+  ok(await p.isVisible('#phaseEdit'), 'a new phase opens for its name and date');
+  await p.fill('#phEditName', 'Bulbs'); await p.fill('#phEditDate', 'October 2027'); await p.keyboard.press('Enter'); await p.waitForTimeout(800);
+  eq(JSON.parse(JSON.stringify((await app.store('gardens/g1')).phases)), [{ name: '', date: '' }, { name: 'Bulbs', date: 'October 2027' }], 'saved with the garden');
+  eq(await chips(), ['All', '1', '2BulbsOctober 2027', '+ Add phase'], 'the strip shows All and both phases');
+  ok(await p.$eval('#phaseStrip [data-ph="2"]', b => b.classList.contains('on')), 'and the new phase is picked');
+  // plant in phase 2: it is saved there, and phase 1's plants turn grey and can't be picked
+  await p.click('#lib li[data-pid=p1]'); await p.waitForTimeout(100);
+  const n0 = (await app.store('gardens/g1')).plantings.length;
+  await app.clickPlan(5, 5); await p.waitForTimeout(800);
+  const pls = (await app.store('gardens/g1')).plantings, last = pls[pls.length - 1];
+  ok(pls.length === n0 + 1 && last.phase === 2, 'a plant placed while phase 2 is picked goes into phase 2, got ' + JSON.stringify(last));
   const op = id => p.$eval(`#map [data-kind=planting][data-id=${id}]`, g => g.getAttribute('opacity')).catch(() => 'none');
-  await p.click('#layerBtn'); await p.selectOption('#phaseSel', '1');
-  eq([await op('a'), await op('c')], ['none', null], 'phase 1 hides phase 2 and shows its own');
-  ok((await p.textContent('#layerBtn')).includes('phase 1'), 'the Layers button says which phase');
-  await p.selectOption('#phaseSel', '2');
-  eq([await op('a'), await op('c')], [null, '0.3'], 'phase 2 shows earlier plants faint');
-  await p.click('#phaseSelAll');
-  ok((await p.textContent('#inspector')).includes('2 selected'), 'Select picks everything in the phase');
-  await p.selectOption('#phaseSel', '0'); await p.keyboard.press('Escape');
-  await p.keyboard.press('Control+z'); await p.waitForTimeout(900);
-  eq((await app.store('gardens/g1')).plantings.filter(x => x.phase).length, 0, 'one undo takes the phase off both');
+  eq([await op('a'), await op(last.id)], ['0.45', null], 'phase 1 faint, phase 2 in full');
+  ok(await p.$eval('#map [data-kind=planting][data-id=a] circle', c => /9C9A94/i.test(c.getAttribute('style'))), 'and drawn grey');
+  await p.click('#phaseStrip [data-ph="1"]');
+  eq([await op('a'), await op(last.id)], [null, '0.45'], 'picking phase 1 turns it round');
+  await p.click('#phaseStrip [data-ph="0"]');
+  eq([await op('a'), await op(last.id)], [null, null], 'All shows every phase in colour');
+  ok(await p.$eval('#phaseStrip [data-ph="1"]', b => b.classList.contains('cur')), 'marking the phase new plants go into');
+  // rename by double-click; one undo puts the name back
+  await p.dblclick('#phaseStrip [data-ph="1"]'); await p.fill('#phEditName', 'Trees'); await p.click('#phaseEdit [data-phdone]'); await p.waitForTimeout(800);
+  eq((await app.store('gardens/g1')).phases[0].name, 'Trees', 'double-click names phase 1');
+  await p.keyboard.press('Control+z'); await p.waitForTimeout(800);
+  eq((await app.store('gardens/g1')).phases[0].name, '', 'one undo takes the name off');
+  // removing phase 2 moves its plant into phase 1
+  p.once('dialog', d => d.accept());
+  await p.dblclick('#phaseStrip [data-ph="2"]'); await p.click('#phaseEdit [data-phremove]'); await p.waitForTimeout(800);
+  const g2 = await app.store('gardens/g1');
+  ok(g2.phases.length === 1 && !g2.plantings.some(x => x.phase), 'phase 2 removed, its plant now in phase 1');
+  eq(await chips(), ['1Phase 1', '+ Add phase'], 'and the strip is back to one phase');
   eq(app.errors, [], 'no errors');
-  const seed = sample(); seed['gardens/g1'].plantings.forEach((x, i) => { if (i % 2) x.phase = 2; }); seed['gardens/g1'].phaseNames = ['', 'Year 2 planting', ''];
+  const seed = sample(); seed['gardens/g1'].plantings.forEach((x, i) => { if (i % 2) x.phase = 2; }); seed['gardens/g1'].phases = [{ name: 'Trees' }, { name: 'Year 2 planting', date: 'Spring 2027' }];
   const app2 = await open(seed, { hash: '#presentation' }), p2 = app2.page;
   await p2.waitForSelector('.bsheet img[data-phase="2"]');
   eq(await p2.locator('.bsheet').count(), 2, 'one plan page for each phase');
-  ok((await p2.textContent('.bpage:has(img[data-phase="2"])')).includes('Phase 2: Year 2 planting'), 'the second page is titled with its name');
+  ok((await p2.textContent('.bpage:has(img[data-phase="2"])')).includes('Phase 2: Year 2 planting (Spring 2027)'), 'the second page is titled with its name and date');
   ok(await p2.$('tfoot tr.phs'), 'the schedule has phase subtotals');
-  ok(await p2.$('input[data-phname="2"]'), 'phase names in the settings');
+  ok(await p2.$('input[data-phname="2"]') && await p2.$('input[data-phdate="2"]'), 'phase names and dates in the settings');
+  await p2.uncheck('[data-bk=phasePages]'); await p2.waitForTimeout(1500);
+  eq(await p2.locator('.bsheet').count(), 1, 'one plan of every phase when the option is off');
   eq(app2.errors, [], 'no errors in the presentation');
 });
 
