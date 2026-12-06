@@ -114,12 +114,12 @@ function speciesOpts(sel) { return S.plants.slice().sort((a, b) => (a.common || 
 function speciesBar(p) {
   if (!p) return '';
   const st = speciesStyle(p), k = kindOf(p);
-  return `<label class="pf"><span>Colour</span><input type="color" data-sp="planColor" data-spid="${esc(p.id)}" value="${st.col}" aria-label="Plan colour" style="width:34px;height:24px;padding:1px"></label>
+  return `<span class="ssub">Every ${esc(p.common || 'plant of this species')}</span>
+    <div class="pf"><span>Colour</span><input type="color" data-sp="planColor" data-spid="${esc(p.id)}" value="${st.col}" aria-label="Colour" style="width:34px;height:24px;padding:1px">${p.planColor || p.flowerColor || p.planPattern ? '<button class="btn sm" type="button" data-act="spAutoStyle" title="Go back to the automatic colour and pattern">Reset</button>' : ''}</div>
     ${k === 'bulb' ? '' : `<label class="pf"><span>Pattern</span><select data-sp="planPattern" data-spid="${esc(p.id)}" aria-label="Plan pattern"><option value="">Automatic</option>${opt(PATTERNS, p.planPattern || '')}</select></label>`}
-    ${p.planColor || p.planPattern ? '<button class="btn sm" type="button" data-act="spAutoStyle" title="Go back to the automatic colour and pattern">Automatic</button>' : ''}
     ${k === 'bulb' ? `<label class="pf"><span>Spacing</span><input class="n" type="number" min="0.05" max="2" step="0.01" data-sp="spacing" data-spid="${esc(p.id)}" value="${+spacingOf(p).toFixed(2)}" aria-label="Bulb spacing in metres"><span class="pv">m</span></label>` : ''}
-    ${k === 'structure' ? `<label class="pf"><span>Spread</span><input class="n" type="number" min="0.05" max="40" step="0.1" data-sp="spread" data-spid="${esc(p.id)}" value="${num(p.spread, 0.5)}" aria-label="Spread in metres"><span class="pv">m</span></label>
-    <label class="pf"><span>Height</span><input class="n" type="number" min="0" max="60" step="0.1" data-sp="height" data-spid="${esc(p.id)}" value="${num(p.height)}" aria-label="Height in metres"><span class="pv">m</span></label>` : ''}`;
+    ${k === 'structure' ? `<label class="pf"><span>Height</span><input class="n" type="number" min="0" max="60" step="0.1" data-sp="height" data-spid="${esc(p.id)}" value="${num(p.height)}" aria-label="Height in metres"><span class="pv">m</span></label>
+    <label class="pf"><span>Spread</span><input class="n" type="number" min="0.05" max="40" step="0.1" data-sp="spread" data-spid="${esc(p.id)}" value="${num(p.spread, 0.5)}" aria-label="Spread in metres"><span class="pv">m</span></label>` : ''}`;
 }
 /* with several plants selected, one colour picker sets the plan colour of every species among them */
 function multiColour(pls) {
@@ -280,9 +280,10 @@ function renderInspectorBody() {
     el.innerHTML = `<span class="pk">${plantSwatch(p, 14)}${esc(p?.common || 'Missing species')}${p?.existing ? '<span class="ex exist">Existing</span>' : ''}</span>
       <label class="pf"><span>Species</span><select id="pl-species" data-f="plantId">${speciesOpts(it.plantId)}</select></label>
       ${p && !p.existing ? speciesBar(p) : ''}
+      ${p && !p.existing ? '<span class="ssub">This plant</span>' : ''}
       ${p?.existing ? '' : `<label class="pf"><span>Qty</span><input id="pl-qty" class="n" type="number" min="1" max="500" step="1" data-f="qty" value="${it.qty || 1}"></label>`}
       ${p?.existing ? `<label class="pf"><span>Status</span><select id="pl-status" data-f="status">${opt(STATUS, it.status || 'retain')}</select></label>` : ''}
-      ${p ? ownSize([it], p.existing ? 'Measured' : 'This plant') : ''}
+      ${p ? ownSize([it], p.existing ? 'Measured' : 'Size') : ''}
       ${p?.existing ? `<label class="pf"><span>Note</span><input id="pl-note" type="text" data-f="note" value="${esc(it.note)}" placeholder="e.g. crown lift, reduce by a third"></label>` : ''}
       ${p && !p.existing ? `<span class="pv"><i>${esc(p.botanical)}</i> · ${num(p.height).toFixed(1)} × ${num(p.spread).toFixed(1)} m · ${fl}${p.cost == null || p.cost === '' ? '' : ' · ' + money(num(p.cost)) + ' each'}</span>` : p ? `<span class="pv"><i>${esc(p.botanical)}</i></span>` : ''}
       ${acts(p?.existing ? '<button class="btn sm" type="button" data-act="editSpecies">Edit species</button>' : p ? `<button class="btn sm" type="button" data-act="selSpecies" title="Select every ${esc(p.common || 'plant')} on this plan, to change them together">Select all ${esc(p.common || 'of this species')}</button><button class="btn sm" type="button" data-act="editSpecies">Edit species</button>` : '')}`;

@@ -93,9 +93,13 @@ input[type=number] { font-variant-numeric: tabular-nums; }
 .selcard .card-h h2 { font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .insp.inside { flex-direction: column; align-items: stretch; flex-wrap: nowrap; gap: 10px; height: auto; overflow: visible; white-space: normal; padding-top: 4px; }
 .insp.inside > .pk { display: none; }   /* its name is the panel's title */
-.insp.inside .pf { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-.insp.inside .pf > span:first-child { color: var(--muted); margin-right: auto; }
-.insp.inside .pf select, .insp.inside .pf input[type=text] { max-width: 62%; }
+.insp.inside .pf { display: flex; align-items: center; justify-content: flex-start; gap: 8px; }
+.insp.inside .pf > span:first-child { color: var(--muted); flex: none; width: 7.5em; }   /* labels in one column, fields lined up after them */
+.insp.inside .pf select, .insp.inside .pf input[type=text] { flex: 1; min-width: 0; max-width: none; }
+.insp.inside .pf .btn.sm { margin-left: auto; }
+.insp .ssub { display: none; }
+.insp.inside .ssub { display: block; margin-top: 6px; padding-top: 8px; border-top: 1px solid var(--line); font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.09em; color: var(--muted); font-weight: 600; }
+.insp.inside .ssub:first-of-type { margin-top: 0; }
 .insp.inside > .pv, .insp.inside .pv { white-space: normal; overflow: visible; text-overflow: clip; }
 .insp.inside .acts { position: static; box-shadow: none; margin-left: 0; padding: 8px 0 0; border-top: 1px solid var(--line); background: none; flex-wrap: wrap; }
 .insp.inside .confirm-inline { flex-wrap: wrap; white-space: normal; }
