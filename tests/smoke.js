@@ -285,6 +285,23 @@ test('presentation numbered plan: the full numbered list beside the plan, carrie
   ok(!(await p.$('.bsheet .kr .kn')) || (await p.textContent('.bsheet .key')).includes('Not labelled'), 'names mode keeps the short key');
 });
 
+test('presentation numbered plan: an option shows how many plants each number labels, counting only the plants it points to', async open => {
+  const seed = sample(); seed['gardens/g1'].booklet = { planLabels: 'numbers' };
+  seed['gardens/g1'].plantings.push({ id: 'a2', plantId: 'p0', x: 11, y: 7.5, qty: 2 });   // the lavender in a second place
+  const app = await open(seed, { hash: '#presentation' }), p = app.page;
+  await p.waitForSelector('.bsheet .kr');
+  const counts = () => p.evaluate(async () => { const v = await planVectorMarkup({ mode: 'named', lw: 0.1 }); return [...v.markup.matchAll(/> \((\d+)\)</g)].map(m => +m[1]).sort((a, b) => a - b); });
+  eq(await counts(), [], 'off by default: numbers only');
+  ok(await p.isVisible('[data-bk=planCounts]'), 'the option is offered beside Numbers');
+  await p.check('[data-bk=planCounts]'); await p.waitForTimeout(800);
+  const got = await counts();
+  eq(got, [2, 3, 5, 7, 40], 'each label carries the count of the plants it points to: the lavender 5 and 2 apart, never 7 together; single plants have none');
+  eq((await app.store('gardens/g1')).booklet.planCounts, true, 'kept with the garden');
+  await p.selectOption('[data-bk=planLabels]', 'names'); await p.waitForTimeout(600);
+  ok(!(await p.isVisible('[data-bk=planCounts]')), 'not offered with plant names, which carry their counts already');
+  eq(app.errors, [], 'no errors');
+});
+
 test('changes are saved at once when the tab is hidden', async open => {
   const app = await open(sample());
   await app.clickPlan(8, 1.4); await app.page.keyboard.press('Delete');

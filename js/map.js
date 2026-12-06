@@ -14,7 +14,7 @@ function edgeEx(fs, pad, numbered) {
   let n = 0;
   for (const id of libIds(S.g)) {   // the garden's whole library, so the margin stays put while plants are added
     const p = plantById(id); if (!p) continue;
-    n = Math.max(n, isNum ? String(paletteNumber(p.id) || code(p)).length + (p.existing ? 8 : 0) : (S.prefs.labelQty ? 4 : 0) + plantLabel(p).length + (p.existing ? 8 : 0));
+    n = Math.max(n, isNum ? String(paletteNumber(p.id) || code(p)).length + (S.print?.counts ? 5 : 0) + (p.existing ? 8 : 0) : (S.prefs.labelQty ? 4 : 0) + plantLabel(p).length + (p.existing ? 8 : 0));
   }
   /* a guild's or plant list's list dragged to the side needs room for its longest line */
   for (const gd of guildRows()) { const b = gd.b; if (b.lx == null || b.ly == null || b.lhide) continue; const [cx, cy] = bedCentre(b), x = cx + b.lx, y = cy + b.ly;
@@ -46,7 +46,9 @@ function edgeLayout(LBL, halo, e) {
     const gp = groups.get(k); gp.n += l.n ?? 1; gp.pts.push({ ax: l.ax, ay: l.ay, n: l.n ?? 1, i, l });
   });
   const skey = (l, gp) => gp?.patch ? { key: 'p' + l.plid, plid: l.plid, ax: l.ax, ay: l.ay } : { key: l.pid != null ? 's' + l.pid : undefined, plid: l.plid, ax: l.ax, ay: l.ay };   // a species' label (or a patch's own, dragged to the edge), to drag or hide
-  const qtyTxt = (l, n) => l.o.bold || !S.prefs.labelQty || n < 2 || l.name == null ? (l.name ?? l.txt) : n + ' ' + l.name;
+  /* a number label says how many follow it, "12 (7)", when the booklet asks for counts on the plan */
+  const qtyTxt = (l, n) => l.o.bold ? (S.print?.counts && n > 1 && l.name != null ? `${l.name}<tspan style="font-weight:${planType().num}"> (${n})</tspan>` : (l.name ?? l.txt))
+    : !S.prefs.labelQty || n < 2 || l.name == null ? (l.name ?? l.txt) : n + ' ' + l.name;
   const sideD = q => Math.min(q.ax, W - q.ax), endD = q => Math.min(q.ay, D - q.ay);
   /* where each species is labelled: in a side column if a patch is within REACH of a side (as on most gardens), else in a
      row along the top or bottom if one is within REACH of those, else on the plan in full beside its biggest patch */
@@ -55,9 +57,11 @@ function edgeLayout(LBL, halo, e) {
   const J = S.g?.labelJoin || {};
   const others = (gp, lead, join = true) => { const pid = gp.pts[0]?.l?.pid; for (const q of gp.pts) if (q !== lead && q.l) {
     if (join && pid != null && q.l.plid && J['p' + q.l.plid] === 's' + pid) gp.jp.push([q.ax, q.ay]);
-    else extra.push({ i: q.i, ax: q.ax, ay: q.ay, txt: q.l.name ?? q.l.txt, plid: q.l.plid }); } };
+    else {   /* with counts on, a patch labelled on its own carries its own count, and the species' label counts only the rest */
+      const cnt = S.print?.counts && q.l.o?.bold; if (cnt) gp.n -= q.n;
+      extra.push({ i: q.i, ax: q.ax, ay: q.ay, txt: cnt ? qtyTxt(q.l, q.n) : q.l.name ?? q.l.txt, plid: q.l.plid }); } } };
   const toCol = (gp, lead) => { Object.assign(gp, { ax: lead.ax, ay: lead.ay, at: lead.i, l: lead.l, side: lead.ax < W / 2 ? 'L' : 'R' }); others(gp, lead); gp.pts = [[lead.ax, lead.ay]]; all.push(gp); };
-  const onPlan = gp => { const B = gp.pts.reduce((b, q) => q.n > b.n ? q : b); inner.push({ i: B.i, l: B.l, txt: qtyTxt(B.l, gp.n) }); others(gp, B, false); };
+  const onPlan = gp => { const B = gp.pts.reduce((b, q) => q.n > b.n ? q : b); others(gp, B, false); inner.push({ i: B.i, l: B.l, txt: qtyTxt(B.l, gp.n) }); };
   /* a species whose label was dragged is drawn where it was put, joined to its nearest patch; a hidden one is left out (its
      other patches keep their codes) */
   const LA = S.g?.labelAt || {}, LH = S.g?.labelHide || {}, moved = [];
