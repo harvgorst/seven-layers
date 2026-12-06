@@ -145,7 +145,7 @@ app.addEventListener('input', e => {
       if (r) { const [a, b] = k === 'flowers' ? [r.ff, r.ft] : [r.hf, r.ht]; if (a) { p.flowerFrom = a; p.flowerTo = b || a; } else if (k !== 'flowers') { p.flowerFrom = null; p.flowerTo = null; } p._pfafGot = a ? [k === 'flowers' ? 'flowering months' : 'harvest months (when the fruit or seed ripens)'] : k !== 'flowers' ? [] : p._pfafGot; }
       else if (k === 'berries' && !p._touched?.months && !p.flowerFrom) { [, p.flowerFrom, p.flowerTo] = INTEREST.berries; }
     } else if (!p._touched?.months) { [, p.flowerFrom, p.flowerTo] = INTEREST[k]; }
-    if (!['flowers', 'harvest'].includes(k) && !p.flowerColor && INTEREST[k]) { p.flowerColor = INTEREST[k][3]; p.flowerColorName = ''; }
+    if (!['flowers', 'harvest'].includes(k) && !p.flowerColor && !p.planColor && INTEREST[k]) { p.flowerColor = INTEREST[k][3]; p.flowerColorName = ''; }
     renderLibrary(); return;
   }
   if ((t.dataset.mr || t.dataset.mnone !== undefined) && S.editPlant) (S.editPlant._touched ||= {}).months = true;
@@ -166,7 +166,7 @@ app.addEventListener('input', e => {
     else if (f === 'color') it.color = t.value; else it[f] = clamp(Math.round(num(t.value, 1)), 1, 12);
     return;
   }
-  if (t.dataset.p === 'flowerColor') { const k = t.dataset.p; S.editPlant[k] = t.value; S.editPlant[k + 'Name'] = 'Custom colour'; markSwatches(); return; }
+  if (t.dataset.p === 'flowerColor') { Object.assign(S.editPlant, colourPatch(t.value)); markSwatches(); paintSpSwatch(); return; }
   if ((t.dataset.p === 'planColor' || t.dataset.p === 'planPattern') && S.editPlant) { S.editPlant[t.dataset.p] = t.value || null; const sw = $('sp-swatch'); if (sw) sw.outerHTML = plantSwatch({ ...S.editPlant, existing: false }, 26, true).replace('class="swv"', 'class="swv" id="sp-swatch"'); return; }
   if (t.dataset.p && S.editPlant) (S.editPlant._touched ||= {})[t.dataset.p] = true;
   if (t.dataset.p) { const k = t.dataset.p; S.editPlant[k] = t.type === 'number' ? (t.value === '' ? null : num(t.value)) : (k === 'flowerFrom' || k === 'flowerTo') ? (t.value ? +t.value : null) : t.value; if (t.id === 'sp-bot') paintPfafSug(); return; }
@@ -200,6 +200,7 @@ app.addEventListener('input', e => {
   }
 });
 app.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'cal-m') { e.preventDefault(); applyScale(num(e.target.value)); } });
+function paintSpSwatch() { const sw = $('sp-swatch'); if (sw && S.editPlant) sw.outerHTML = plantSwatch({ ...S.editPlant, existing: false }, 26, true).replace('class="swv"', 'class="swv" id="sp-swatch"'); }
 function markSwatches() {
   const p = S.editPlant; if (!p) return;
   for (const b of app.querySelectorAll('[data-color]')) b.setAttribute('aria-pressed', (showCol(p) || '').toLowerCase() === b.dataset.color.toLowerCase());
@@ -222,7 +223,7 @@ app.addEventListener('click', e => {
   }
   const del = e.target.closest('[data-idel]'); if (del && S.editPlant) { S.editPlant.interest = (S.editPlant.interest || []).filter((_, i) => i !== +del.dataset.idel); renderLibrary(); return; }
   const sw = e.target.closest('[data-color]'); if (!sw || !S.editPlant) return;
-  const ck = 'flowerColor'; S.editPlant[ck] = sw.dataset.color; S.editPlant[ck + 'Name'] = sw.dataset.cname;
+  Object.assign(S.editPlant, colourPatch(sw.dataset.color, sw.dataset.cname)); paintSpSwatch();
   const c = $('sp-col'); if (c) c.value = sw.dataset.color.toLowerCase();
   if (!app.querySelector('[data-act=clearColour]')) renderLibrary(); else markSwatches();
 });
@@ -262,9 +263,9 @@ app.addEventListener('click', async e => {
   if (act === 'resetPrefs') { S.prefs = { ...PREF_DEFAULTS, roleColors: {}, theme: S.prefs.theme }; applyRoleColours(); savePrefs(); renderPrefs(); }
   if (act === 'resetRoleCols') { S.prefs.roleColors = {}; applyRoleColours(); savePrefs(); renderPrefs(); }
   if (act === 'addInterest' && S.editPlant) { const used = new Set((S.editPlant.interest || []).map(x => x.kind)), k = Object.keys(INTEREST).find(x => !used.has(x)) || 'berries', v = INTEREST[k]; S.editPlant.interest = [...(S.editPlant.interest || []), { kind: k, from: v[1], to: v[2], color: v[3] }].slice(0, 8); renderLibrary(); }
-  if (act === 'autoPlanColour' && S.editPlant) { S.editPlant.planColor = null; S.editPlant.planPattern = null; renderLibrary(); }
+  if (act === 'autoPlanColour' && S.editPlant) { S.editPlant.planPattern = null; renderLibrary(); }
   if (act === 'spAutoStyle') { const p = barSpecies(); if (p) setSpeciesFields(p.id, { planColor: null, planPattern: null }); return; }
-  if (act === 'clearColour') { const ck = 'flowerColor'; S.editPlant[ck] = null; S.editPlant[ck + 'Name'] = null; renderLibrary(); }
+  if (act === 'clearColour') { Object.assign(S.editPlant, colourPatch(null)); renderLibrary(); }
   if (act === 'editSpecies') { const it = findSel() || selectedItems()[0]?.it; if (it?.plantId) openPlantEditor(it.plantId); }
   if (act === 'calApply') applyScale(num($('cal-m')?.value));
   if (act === 'calCancel') setTool('select');

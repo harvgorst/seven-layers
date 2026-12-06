@@ -378,9 +378,9 @@ function renderPlantEditor(el) {
       <select id="sp-kind" aria-label="What the plant is grown for: its interest" style="align-self:flex-start">${Object.entries(KINDS).map(([k, v]) => `<option value="${k}"${interestOf(p) === k ? ' selected' : ''}>${v[0]}</option>`).join('')}</select>
       ${monthSlider(p)}</div></div>
 
-    <div class="field" style="align-items:start"><span style="padding-top:4px">${KINDS[interestOf(p)][2]}</span><div style="display:flex;flex-direction:column;gap:8px">
-      <div class="swatches" role="group" aria-label="${KINDS[interestOf(p)][2]}">${FLOWER_COLOURS.map(([n, h]) => `<button type="button" data-color="${h}" data-cname="${n}" title="${n}" aria-label="${n}" aria-pressed="${(showCol(p) || '').toLowerCase() === h.toLowerCase()}" style="background:${h}"></button>`).join('')}</div>
-      <div class="colrow"><label style="display:inline-flex;gap:6px;align-items:center">Custom <input type="color" id="sp-col" data-p="flowerColor" value="${showCol(p) || '#c9a7d9'}"></label><span id="colName">${showCol(p) ? `<span class="fdot" style="background:${esc(showCol(p))}"></span>${esc(showColName(p) || 'Custom colour')}` : 'No colour chosen'}</span>${showCol(p) ? '<button class="btn sm" type="button" data-act="clearColour">Clear</button>' : ''}</div>
+    <div class="field" style="align-items:start" title="The species’ one colour: on the plan, in the palette and in Through the year"><span style="padding-top:4px">Colour</span><div style="display:flex;flex-direction:column;gap:8px">
+      <div class="swatches" role="group" aria-label="Colour">${FLOWER_COLOURS.map(([n, h]) => `<button type="button" data-color="${h}" data-cname="${n}" title="${n}" aria-label="${n}" aria-pressed="${(showCol(p) || '').toLowerCase() === h.toLowerCase()}" style="background:${h}"></button>`).join('')}</div>
+      <div class="colrow"><label style="display:inline-flex;gap:6px;align-items:center">Custom <input type="color" id="sp-col" data-p="flowerColor" value="${showCol(p) || '#c9a7d9'}"></label><span id="colName">${showCol(p) ? `<span class="fdot" style="background:${esc(showCol(p))}"></span>${esc(showColName(p) || 'Custom colour')}` : 'No colour chosen'}</span>${p.planColor || p.flowerColor ? '<button class="btn sm" type="button" data-act="clearColour" title="Go back to an automatic plan colour">Automatic</button>' : ''}</div>
     </div></div>
     <h3 class="fgrp">Size</h3>
     <div class="field"><span>${p.existing ? 'Current height × spread' : 'Height × spread'}</span><div class="pair"><input id="sp-h" aria-label="Mature height in metres" type="number" min="0" step="0.05" data-p="height" value="${p.height ?? ''}"><input id="sp-s" aria-label="Mature spread in metres" type="number" min="0.05" step="0.05" data-p="spread" value="${p.spread ?? ''}"></div></div>
@@ -400,7 +400,7 @@ function renderPlantEditor(el) {
     <h3 class="fgrp">On the plan</h3>
     ${p.existing ? '' : `<label class="field"><span>Spread as planted</span><input id="sp-ps" type="number" min="0.05" step="0.05" data-p="potSpread" value="${p.potSpread ?? ''}"></label>`}
     ${p.existing && !onGrid(p) ? '' : `<label class="field"><span>Planting spacing</span><input id="sp-spc" type="number" min="0.05" max="20" step="0.05" data-p="spacing" value="${p.spacing ?? ''}" placeholder="${spacingDefault(p)} m, centre to centre"></label>`}
-    ${`<div class="field"><span>Plan colour</span><div class="row pcrow">${plantSwatch({ ...p, existing: false }, 26, true).replace('class="swv"', 'class="swv" id="sp-swatch"')}<input type="color" id="sp-pc" data-p="planColor" value="${speciesStyle(p).col}" aria-label="Plan colour"><select id="sp-pp" data-p="planPattern" aria-label="Plan pattern"><option value="">Automatic pattern</option>${opt(PATTERNS, p.planPattern || '')}</select>${p.planColor || p.planPattern ? '<button class="btn sm" type="button" data-act="autoPlanColour">Automatic</button>' : ''}</div></div>`}
+    ${`<div class="field"><span>Plan pattern</span><div class="row pcrow">${plantSwatch({ ...p, existing: false }, 26, true).replace('class="swv"', 'class="swv" id="sp-swatch"')}<select id="sp-pp" data-p="planPattern" aria-label="Plan pattern"><option value="">Automatic pattern</option>${opt(PATTERNS, p.planPattern || '')}</select>${p.planPattern ? '<button class="btn sm" type="button" data-act="autoPlanColour">Automatic</button>' : ''}</div></div>`}
     ${p.existing ? '' : `<h3 class="fgrp">Supply</h3><label class="field"><span>Supplier</span><input id="sp-supp" type="text" data-p="supplier" value="${esc(p.supplier)}"></label>`}
     </div></details>
     <p class="note" style="margin:0">${p.existing ? 'Measure the plant’s current height and spread in metres. Existing trees and shrubs are drawn dashed at that size; existing perennials, ground cover and bulbs are painted on the grid like new ones. Existing plants are left out of the plant cost.' : 'Heights and spreads are in metres. Mature spread sets the plant’s size on the plan and the starting spacing for a row.'}</p>
@@ -512,7 +512,9 @@ function monthSpan(from, to) { const f = +from, t = +(to || from); if (!(f >= 1 
 /* each plant has one season, its flowers or (for a crop) its harvest, kept in the same months and colour fields and shown the same way everywhere */
 const cropMonths = p => p?.crop ? flowerMonths(p) : [];
 const showMonths = p => flowerMonths(p);
-const showCol = p => p?.flowerColor, showColName = p => p?.flowerColorName;
+const showCol = p => !p ? null : p.existing ? (p.flowerColor || p.planColor || null) : speciesStyle(p).col;   // existing plants stay dark green on the plan
+const showColName = p => { const h = showCol(p); if (!h) return null; if (!p.existing && !p.planColor && !p.flowerColor) return 'Automatic';
+  const c = FLOWER_COLOURS.find(c => c[1].toLowerCase() === h.toLowerCase()); return c ? c[0] : h.toLowerCase() === (p.flowerColor || '').toLowerCase() && p.flowerColorName || 'Custom colour'; };
 /* white and pale flower colours vanish against the paper: they get a firmer edge on the calendar */
 const isPale = c => { const m = /^#?([0-9a-f]{6})$/i.exec(String(c || '').trim()); if (!m) return false; const n = parseInt(m[1], 16), ch = v => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * ch(n >> 16) + 0.7152 * ch(n >> 8 & 255) + 0.0722 * ch(n & 255) > 0.6; };
 const seasonWord = p => KINDS[interestOf(p)][1];

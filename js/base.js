@@ -242,6 +242,11 @@ function strokeOf(col) {
     : (INK_CACHE ??= getComputedStyle(document.querySelector('.mapwrap') || document.documentElement).getPropertyValue('--ink').trim() || '#2F2B25');
   return mixHex(col, ink, 0.45);
 }
+/* the fields that set a species' one colour: both the plan and flower colour take it, so the two never differ; no colour means automatic */
+function colourPatch(hex, name) {
+  hex = /^#[0-9a-f]{6}$/i.test(hex || '') ? hex : null; const c = hex && FLOWER_COLOURS.find(c => c[1].toLowerCase() === hex.toLowerCase());
+  return { planColor: hex, flowerColor: hex, flowerColorName: hex ? name || (c ? c[0] : 'Custom colour') : null };
+}
 function speciesStyle(p) {
   if (!p) return { col: '#999999', pat: 'solid' };
   let idx = S.g?.colors?.[p.id];
@@ -249,7 +254,9 @@ function speciesStyle(p) {
   if (p.existing && !/^#[0-9a-f]{6}$/i.test(p.planColor || '')) {   // plants already on site default to one dark green (Preferences → Existing plants)
     const c = S.prefs?.roleColors?.existing; return { col: /^#[0-9a-f]{6}$/i.test(c || '') ? c : ROLE_DEFAULTS.existing, pat: PATTERNS[p.planPattern] ? p.planPattern : 'solid' };
   }
-  const col = /^#[0-9a-f]{6}$/i.test(p.planColor || '') ? p.planColor : SPECIES_COLS[idx % SPECIES_COLS.length];
+  /* a species has one colour, on the plan and in the calendar: the one chosen for it (older species may hold it as their plan
+     colour), else an automatic plan tone */
+  const col = /^#[0-9a-f]{6}$/i.test(p.planColor || '') ? p.planColor : /^#[0-9a-f]{6}$/i.test(p.flowerColor || '') ? p.flowerColor : SPECIES_COLS[idx % SPECIES_COLS.length];
   const pat = kindOf(p) === 'bulb' ? 'solid' : PATTERNS[p.planPattern] ? p.planPattern : idx < SPECIES_COLS.length ? 'solid' : PAT_KEYS[1 + (Math.floor(idx / SPECIES_COLS.length) - 1) % (PAT_KEYS.length - 1)];   // flat colour first; a pattern only once all 18 colours are in use
   return { col, pat };
 }

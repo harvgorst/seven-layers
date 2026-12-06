@@ -157,6 +157,7 @@ function barSpecies() { return S.tool === 'plant' && S.activePlant && !S.sel && 
 function setSpeciesFields(id, patch, before) { setSpeciesFieldsMany([id], patch, before && { [id]: before }); }
 /* one undo step for the same change to several species (a colour picked with several species selected) */
 function setSpeciesFieldsMany(ids, patch, befores = {}) {
+  if ('planColor' in patch) patch = { ...patch, ...colourPatch(patch.planColor) };   // one colour: the plan's is the calendar's too
   const plants = ids.filter(id => plantById(id)).map(id => { const before = befores[id] || { ...plantById(id) }; return { id, before, after: { ...before, ...patch } }; })
     .filter(c => JSON.stringify(c.before) !== JSON.stringify(c.after));
   if (!plants.length) return;

@@ -78,15 +78,15 @@ test('edit species together: shared values show, mixed stay, one undo', async op
   await p.check('[data-bpick=p2]'); await p.check('[data-bpick=p4]');
   await p.fill('#bf-supplier', 'Hardy Plants'); await p.click('#batchApply'); await p.waitForTimeout(300);
   ok((await app.store('plants/p2')).supplier === 'Hardy Plants' && (await app.store('plants/p4')).supplier === 'Hardy Plants' && (await app.store('plants/p0')).supplier !== 'Hardy Plants', 'only the ticked species change');
-  // plan colour and pattern, for many species at once
-  ok(/Automatic/.test(await p.textContent('.bf:has(#bf-planColor) .note')), 'species on their automatic colours say so');
-  await p.$eval('#bf-planColor', el => { el.value = '#336699'; el.dispatchEvent(new Event('input', { bubbles: true })); });
+  // one colour and a plan pattern, for many species at once: the colour is the plan's and the calendar's
+  ok(!(await p.$('#bf-planColor')), 'no separate plan colour');
+  await p.$eval('#bf-flowerColor', el => { el.value = '#336699'; el.dispatchEvent(new Event('input', { bubbles: true })); });
   await p.selectOption('#bf-planPattern', 'dots'); await p.click('#batchApply'); await p.waitForTimeout(300);
   const [c2, c4, c0] = [await app.store('plants/p2'), await app.store('plants/p4'), await app.store('plants/p0')];
-  eq([c2.planColor, c2.planPattern, c4.planColor, c4.planPattern, c0.planColor ?? null], ['#336699', 'dots', '#336699', 'dots', null], 'both ticked species take the colour and pattern');
-  ok(await p.locator('#bf-planColor').inputValue() === '#336699' && /Own colour/.test(await p.textContent('.bf:has(#bf-planColor) .note')), 'and the panel shows their shared colour');
-  await p.click('[data-bact=autocol]'); await p.selectOption('#bf-planPattern', ''); await p.click('#batchApply'); await p.waitForTimeout(300);
-  ok(!(await app.store('plants/p2')).planColor && !(await app.store('plants/p4')).planPattern, 'Automatic puts both back to their own colours and patterns');
+  eq([c2.planColor, c2.flowerColor, c2.planPattern, c4.planColor, c4.flowerColor, c4.planPattern, c0.planColor ?? null], ['#336699', '#336699', 'dots', '#336699', '#336699', 'dots', null], 'both ticked species take the one colour and the pattern');
+  eq(await p.evaluate(() => [speciesStyle(plantById('p2')).col, showCol(plantById('p2'))]), ['#336699', '#336699'], 'the plan and calendar show the same colour');
+  await p.click('[data-bact=colClear]'); await p.selectOption('#bf-planPattern', ''); await p.click('#batchApply'); await p.waitForTimeout(300);
+  ok(!(await app.store('plants/p2')).planColor && !(await app.store('plants/p2')).flowerColor && !(await app.store('plants/p4')).planPattern, 'Clear puts both back to automatic colours and patterns');
   eq(app.errors, [], 'no errors');
 });
 
@@ -108,7 +108,7 @@ test('edit several: months on the species form slider, colour from its swatches'
   eq(await p.getAttribute('[data-bcolor="#ffffff"]', 'aria-pressed'), 'true', 'the picked swatch is marked');
   await p.click('#batchApply'); await p.waitForTimeout(300);
   const ps = [await app.store('plants/p0'), await app.store('plants/p1'), await app.store('plants/p2')];
-  eq(ps.map(x => [x.flowerFrom, x.flowerTo, x.flowerColor]), [[5, 8, '#FFFFFF'], [5, 8, '#FFFFFF'], [5, 8, '#FFFFFF']], 'months and colour go to all three');
+  eq(ps.map(x => [x.flowerFrom, x.flowerTo, x.flowerColor, x.planColor]), [[5, 8, '#FFFFFF', '#FFFFFF'], [5, 8, '#FFFFFF', '#FFFFFF'], [5, 8, '#FFFFFF', '#FFFFFF']], 'months and colour go to all three, on the plan too');
   await p.check('#bf-nofl'); await p.click('[data-bact=colClear]'); await p.click('#batchApply'); await p.waitForTimeout(300);
   const q = await app.store('plants/p1'); eq([q.flowerFrom ?? null, q.flowerTo ?? null, q.flowerColor ?? null], [null, null, null], 'No months and Clear empty them');
   eq(app.errors, [], 'no errors');
@@ -1625,7 +1625,7 @@ test('season: each plant is Flowers or Crop, with one set of months and one colo
   await app.page.click('#lib [data-edit=p5]');   // the apple
   ok(await app.page.inputValue('#sp-kind') === 'flowers' && !(await app.page.isVisible('[data-act=addInterest]')), 'Flowers by default; no berries or other interest');
   await app.page.selectOption('#sp-kind', 'harvest'); await app.page.waitForTimeout(100);
-  ok((await app.page.textContent('body')).includes('Harvest colour'), 'a crop has a harvest colour');
+  ok(await app.page.isVisible('#sp-col'), 'a crop has its one colour');
   await app.page.$eval('#sp-ff', el => { el.value = 9; el.dispatchEvent(new Event('input', { bubbles: true })); });
   await app.page.$eval('#sp-ft', el => { el.value = 10; el.dispatchEvent(new Event('input', { bubbles: true })); });
   ok((await app.page.textContent('#msl-txt')).includes('Harvest Sep – Oct'), 'the same slider reads as the harvest');
@@ -1801,6 +1801,21 @@ test('Plants For A Future: look up a species as you type, fill only what you hav
   ok(/Common Hazel/.test(await app.page.textContent('#dbTable')), 'listed in the database');
 });
 
+test('a species has one colour: the form’s Colour swatch is its plan colour too, and Automatic goes back to a plan tone', async open => {
+  const app = await open(sample()), p = app.page;
+  await p.click('#lib [data-edit=p0]');
+  ok(!(await p.$('#sp-pc')), 'no separate plan colour in the form');
+  await p.click('[data-color="#EE7F6E"]'); await p.click('[data-act=savePlant]'); await p.waitForTimeout(300);
+  const a = await app.store('plants/p0');
+  eq([a.flowerColor, a.planColor, a.flowerColorName], ['#EE7F6E', '#EE7F6E', 'Coral'], 'the swatch sets the one colour');
+  ok(/#EE7F6E/i.test(await p.innerHTML('#map')), 'drawn on the plan in it');
+  await p.click('#lib [data-edit=p0]'); await p.click('[data-act=clearColour]'); await p.click('[data-act=savePlant]'); await p.waitForTimeout(300);
+  const b = await app.store('plants/p0');
+  ok(!b.flowerColor && !b.planColor, 'Automatic clears it');
+  eq(await p.evaluate(() => showCol(plantById('p0')) === speciesStyle(plantById('p0')).col && showColName(plantById('p0'))), 'Automatic', 'and the calendar uses the automatic plan tone');
+  eq(app.errors, [], 'no errors');
+});
+
 test('plan colour, pattern and size in the bar beside the plant name', async open => {
   const app = await open(sample());
   // the plant being placed: colour and pattern
@@ -1808,6 +1823,7 @@ test('plan colour, pattern and size in the bar beside the plant name', async ope
   ok(await app.page.isVisible('#inspector [data-sp=planColor]') && await app.page.isVisible('#inspector [data-sp=planPattern]'), 'colour and pattern offered');
   await app.page.fill('#inspector [data-sp=planColor]', '#123456'); await app.page.waitForTimeout(300);
   eq((await app.store('plants/p1')).planColor, '#123456', 'colour kept with the species');
+  eq((await app.store('plants/p1')).flowerColor, '#123456', 'as its one colour, the calendar’s too');
   ok(/#123456/i.test(await app.page.innerHTML('#map')), 'and drawn on the plan');
   await app.page.selectOption('#inspector [data-sp=planPattern]', 'dots'); await app.page.waitForTimeout(300);
   eq((await app.store('plants/p1')).planPattern, 'dots', 'pattern kept');
@@ -1815,7 +1831,7 @@ test('plan colour, pattern and size in the bar beside the plant name', async ope
   eq((await app.store('plants/p1')).planPattern ?? null, null, 'undone one step at a time');
   eq((await app.store('plants/p1')).planColor, '#123456', 'the colour stays');
   await app.page.click('#inspector [data-act=spAutoStyle]'); await app.page.waitForTimeout(300);
-  eq((await app.store('plants/p1')).planColor ?? null, null, 'Automatic puts it back');
+  eq([(await app.store('plants/p1')).planColor ?? null, (await app.store('plants/p1')).flowerColor ?? null], [null, null], 'Automatic puts it back');
   // a selected tree: spread and height; a bulb: spacing and no pattern
   await app.page.keyboard.press('v'); await app.clickPlan(10, 4.4);
   ok(/Apple/.test(await app.page.textContent('#inspector')), 'apple selected');

@@ -538,7 +538,7 @@ const BATCH_F = {
   kind: { label: 'Interest', get: interestOf, opts: () => Object.fromEntries(Object.entries(KINDS).map(([k, v]) => [k, v[0]])) },
   flowerFrom: { label: 'From', opts: () => Object.fromEntries(MONTH_NAMES.map((m, i) => [String(i + 1), m])), blank: 'No months' },
   flowerTo: { label: 'To', opts: () => Object.fromEntries(MONTH_NAMES.map((m, i) => [String(i + 1), m])), blank: 'No months' },
-  flowerColor: { label: 'Colour', get: p => (p.flowerColor || '').toLowerCase(), opts: () => Object.fromEntries(FLOWER_COLOURS.map(([n, h]) => [h.toLowerCase(), n])), blank: 'Not set' },
+  flowerColor: { label: 'Colour', get: p => (p.planColor || p.flowerColor || '').toLowerCase(), opts: () => Object.fromEntries(FLOWER_COLOURS.map(([n, h]) => [h.toLowerCase(), n])), blank: 'Not set' },
   foliage: { label: 'Foliage', opts: () => FOLIAGE, blank: 'Not set' },
   floweringGroup: { label: 'Flowering group' },
   supplier: { label: 'Supplier' },
@@ -547,7 +547,7 @@ const BATCH_F = {
   planColor: { label: 'Plan colour', colour: true, get: p => (p.planColor || '').toLowerCase() },
   planPattern: { label: 'Plan pattern', get: p => p.planPattern || '', opts: () => PATTERNS, blank: 'Automatic' },
 };
-const BATCH_GROUPS = [['Layer and size', ['role', 'height', 'spread', 'potSpread']], ['Interest', ['kind', 'foliage', 'months', 'flowerColor']], ['Supply', ['floweringGroup', 'supplier', 'supply', 'cost']], ['On the plan', ['planColor', 'planPattern']]];
+const BATCH_GROUPS = [['Layer and size', ['role', 'height', 'spread', 'potSpread']], ['Interest', ['kind', 'foliage', 'months', 'flowerColor']], ['Supply', ['floweringGroup', 'supplier', 'supply', 'cost']], ['On the plan', ['planPattern']]];
 const batchPicked = () => BATCH.ids.filter(id => BATCH.pick.has(id)).map(plantById).filter(Boolean);
 const batchVals = (f, ps) => ps.map(p => String(BATCH_F[f].get ? BATCH_F[f].get(p) : p[f] ?? ''));
 /* the months, as the species form's slider: mixed months stay as they are until a handle is moved */
@@ -717,7 +717,7 @@ async function applyBatch() {
     for (const f of keys) {
       const v = set[f];
       if (f === 'kind') setInterest(p, v);
-      else if (f === 'flowerColor') { const c = FLOWER_COLOURS.find(c => c[1].toLowerCase() === v); p.flowerColor = c ? c[1] : v || null; p.flowerColorName = c ? c[0] : null; }
+      else if (f === 'flowerColor') { const c = FLOWER_COLOURS.find(c => c[1].toLowerCase() === v); Object.assign(p, colourPatch(c ? c[1] : v || null)); }
       else if (BATCH_F[f].num || f === 'flowerFrom' || f === 'flowerTo') p[f] = v === '' ? null : +v;
       else if (f === 'planColor' || f === 'planPattern') p[f] = v || null;
       else p[f] = v;
