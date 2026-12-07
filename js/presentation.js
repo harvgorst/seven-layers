@@ -448,7 +448,7 @@ function renderPresSettings() {
     ${sec('export', 'Export for your own layout', `<p class="note" style="margin:0">The parts of the booklet as files, to lay out in InDesign, Affinity, Canva, Word or PowerPoint.</p>
       <label class="field"><span>Plan labels</span><select id="xpLab"><option value="named">As on the booklet plan</option><option value="clean">No labels</option></select></label>
       ${phased() ? `<label class="field"><span>Phase</span><select id="xpPhase"><option value="0">All phases</option>${planPhases().filter(Boolean).map(k => `<option value="${k}">${esc(phaseTitle(k))}</option>`).join('')}</select></label>` : ''}
-      <div class="row" style="gap:6px;flex-wrap:wrap"><button class="btn" type="button" id="xpSvg" title="A drawing that stays sharp at any size: opens in Illustrator, Affinity, Inkscape or InDesign">Plan as SVG</button><button class="btn" type="button" id="xpPng" title="A large picture, about 6000 pixels across, for Canva, Word or PowerPoint">Plan as PNG</button><button class="btn" type="button" id="xpXlsx" title="The plant schedule as an Excel spreadsheet, numbered as in the booklet">Schedule as Excel</button></div>
+      <div class="row" style="gap:6px;flex-wrap:wrap"><button class="btn" type="button" id="xpSvg" title="A drawing that stays sharp at any size: opens in Illustrator, Affinity, Inkscape or InDesign">Plan as SVG</button><button class="btn" type="button" id="xpPng" title="A large picture, about 6000 pixels across, for Canva, Word or PowerPoint">Plan as PNG</button><button class="btn" type="button" id="xpXlsx" title="The plant schedule as an Excel spreadsheet, numbered as in the booklet">Schedule as Excel</button><button class="btn" type="button" id="xpZip" title="Each plant’s photo, numbered and named by its botanical name, with a list of photo credits">Photos as zip</button></div>
       <p class="note" id="xpMsg" style="margin:0" aria-live="polite"></p>`)}
     ${sec('photos', 'Photos', `<p class="note" id="presMsg" style="margin:0" aria-live="polite">Click “Add photo” on a plant in the palette to use your own close-up, or “Find photo” to choose one from Wikimedia Commons.</p>
       <button class="btn" type="button" id="findMissing" style="align-self:flex-start"${paletteRows().some(r => !photoUrl(r.p)) ? '' : ' disabled'}>Find missing photos online</button>`)}`;
@@ -464,6 +464,7 @@ $('presSet').addEventListener('click', e => {
   if (e.target.id === 'presPdf') exportPdf();
   if (e.target.id === 'sheetPdf') exportSheet();
   if (e.target.id === 'xpXlsx') exportScheduleXlsx();
+  if (e.target.id === 'xpZip') exportPhotosZip();
   if (e.target.id === 'xpSvg' || e.target.id === 'xpPng') exportPlanFile(e.target.id === 'xpSvg' ? 'svg' : 'png');
 });
 let pagesGen = 0;
@@ -825,4 +826,39 @@ async function exportScheduleXlsx() {
     await saveFile(name, new Blob([XLSX.write(wb, { bookType: 'xlsx', type: 'array' })], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
     say('Saved ' + name);
   } catch (e) { say('Could not make the spreadsheet: ' + (e.message || e)); }
+}
+/* the plants' photos in one zip, numbered as in the booklet and named by botanical name, with their credits */
+const CRC_T = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+function crc32(u8) { let c = 0xFFFFFFFF; for (let i = 0; i < u8.length; i++) c = CRC_T[(c ^ u8[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
+/* a plain zip, stored without compression (photos are compressed already) */
+function makeZip(files) {
+  const enc = new TextEncoder(), parts = [], dir = []; let off = 0;
+  for (const f of files) {
+    const name = enc.encode(f.name), data = f.data, crc = crc32(data), h = new DataView(new ArrayBuffer(30));
+    h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x0800, true); h.setUint32(14, crc, true); h.setUint32(18, data.length, true); h.setUint32(22, data.length, true); h.setUint16(26, name.length, true);
+    parts.push(new Uint8Array(h.buffer), name, data);
+    const c = new DataView(new ArrayBuffer(46));
+    c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint16(8, 0x0800, true); c.setUint32(16, crc, true); c.setUint32(20, data.length, true); c.setUint32(24, data.length, true); c.setUint16(28, name.length, true); c.setUint32(42, off, true);
+    dir.push(new Uint8Array(c.buffer), name); off += 30 + name.length + data.length;
+  }
+  const size = dir.reduce((t, x) => t + x.length, 0), e = new DataView(new ArrayBuffer(22));
+  e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true); e.setUint32(12, size, true); e.setUint32(16, off, true);
+  return new Blob([...parts, ...dir, new Uint8Array(e.buffer)], { type: 'application/zip' });
+}
+async function exportPhotosZip() {
+  const msg = $('xpMsg'), say = t => { if (msg) msg.textContent = t; };
+  try {
+    const rows = paletteRows().filter(r => photoUrl(plantById(r.id))), files = [], credits = [], pad = String(Math.max(1, ...paletteRows().map(r => r.n))).length;
+    if (!rows.length) { say('None of the plants has a photo yet. Add them from the plant palette below.'); return; }
+    for (const [i, r] of rows.entries()) {
+      say(`Collecting photos (${i + 1} of ${rows.length})…`);
+      const p = plantById(r.id), blob = await (await fetch(photoUrl(p))).blob();
+      const ext = /png/.test(blob.type) ? 'png' : /webp/.test(blob.type) ? 'webp' : 'jpg', name = `${String(r.n).padStart(pad, '0')} ${fileSafe(p.botanical || p.common)}.${ext}`;
+      files.push({ name, data: new Uint8Array(await blob.arrayBuffer()) });
+      credits.push(`${name}: ${withCultivar(p.common || '', p)}${p.photoCredit ? ' · photo ' + p.photoCredit : ''}`);
+    }
+    files.push({ name: 'Photo credits.txt', data: new TextEncoder().encode(credits.join('\r\n') + '\r\n') });
+    const zname = `${fileSafe(S.g.name)} - plant photos.zip`;
+    await saveFile(zname, makeZip(files)); say(`Saved ${zname} (${rows.length} photos)`);
+  } catch (e) { say('Could not collect the photos: ' + (e.message || e)); }
 }

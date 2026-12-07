@@ -3033,4 +3033,20 @@ test('export for your own layout: the plant schedule as an Excel file, numbered 
   eq(app.errors, [], 'no errors');
 });
 
+test('export for your own layout: plant photos as a zip, numbered and named by botanical name, with credits', async open => {
+  const seed = sample(); seed.__fixtures = ['ph0', 'ph1']; Object.assign(seed['plants/p0'], { photoId: 'ph0', photoCredit: 'A. Gardener, CC BY' }); Object.assign(seed['plants/p1'], { photoId: 'ph1' });
+  const app = await open(seed, { hash: '#presentation' }), p = app.page;
+  await p.waitForSelector('#xpZip'); await p.click('#xpZip');
+  await p.waitForFunction(() => window.__mock.saved.length === 1 || /Could not/.test(document.getElementById('xpMsg').textContent), null, { timeout: 30000 });
+  const z = await p.evaluate(async () => { const f = window.__mock.saved[0], u = new Uint8Array(await f.blob.arrayBuffer()), dv = new DataView(u.buffer), names = []; let i = 0, crcOk = true;
+    while (dv.getUint32(i, true) === 0x04034b50) { const n = dv.getUint16(i + 26, true), len = dv.getUint32(i + 18, true), name = new TextDecoder().decode(u.slice(i + 30, i + 30 + n)), data = u.slice(i + 30 + n, i + 30 + n + len);
+      if (crc32(data) !== dv.getUint32(i + 14, true)) crcOk = false; names.push(name); if (/credits/.test(name)) var cred = new TextDecoder().decode(data); i += 30 + n + len; }
+    return { name: f.filename, names, crcOk, cred, n0: paletteNumber('p0'), b0: plantById('p0').botanical }; });
+  ok(/plant photos\.zip$/.test(z.name), 'named after the garden');
+  eq(z.names.length, 3, 'two photos and the credits, got ' + JSON.stringify(z.names));
+  ok(z.names.some(n => n.startsWith(String(z.n0).padStart(String(z.n0).length, '0')) && n.includes(z.b0.replace(/[\\/:*?"<>|]+/g, '-'))), 'each photo numbered and named by its botanical name, got ' + JSON.stringify(z.names));
+  ok(z.crcOk && /A\. Gardener, CC BY/.test(z.cred), 'a sound zip, with the credits listed');
+  eq(app.errors, [], 'no errors');
+});
+
 run();
