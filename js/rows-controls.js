@@ -200,7 +200,7 @@ svg.addEventListener('pointerdown', e => {
   let hit = e.target.closest('[data-kind]');
   if (hit?.dataset.kind === 'rowc' && S.tool === 'row' && !S.row?.a) { S.drag = { rowBend: hit.dataset.id, moved: false, before: JSON.stringify(S.g), start: toM(e) }; return; }
   /* the Bed tool picks a bed wherever you click inside it, even through the planting drawn over it */
-  let bedHit = S.tool === 'bed' && !S.bedDraw?.pts.length ? (['bedh', 'bedm', 'bedr'].includes(hit?.dataset.kind) ? beds().find(x => x.id === hit.dataset.id) : (() => { const q = toM(e); return bedAt(q.x, q.y, true); })()) : null;
+  let bedHit = S.tool === 'bed' && !S.bedDraw?.pts.length ? (['bedh', 'bedm', 'bedr'].includes(hit?.dataset.kind) ? beds().find(x => x.id === hit.dataset.id) : (() => { const q = toM(e); return bedAt(q.x, q.y, true) || (hit?.dataset.kind === 'bed' ? beds().find(x => x.id === hit.dataset.id) : null); })())   /* or on its drawn edge, a hair outside its outline */ : null;
   /* drawing a rectangle or circle: a drag that starts inside another area draws a new one there (a building on the lawn); a click still picks it */
   if (bedHit && bedShape() !== 'outline' && bedHit.id !== S.bedSel && !['bedh', 'bedm', 'bedr'].includes(hit?.dataset.kind)) bedHit = null;
   if (bedHit) {

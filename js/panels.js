@@ -654,8 +654,7 @@ function renderPrefs() {
       </fieldset>
       <fieldset class="pref"><legend>Plan labels</legend>
         ${chk('pf-show', 'showLabels', 'Show plant labels')}
-        <label class="field"><span>Label size</span><span class="row" style="flex-wrap:nowrap"><input type="range" id="pf-size" data-pref="labelSize" min="0.5" max="2" step="0.1" value="${P.labelSize}" style="flex:1;accent-color:var(--accent)"><output id="pf-size-v" style="min-width:3.5em;text-align:right">${Math.round(P.labelSize * 100)}%</output></span></label>
-        <label class="field"><span>When zooming</span>${sel('pf-zoom', 'labelZoom', [['screen', 'Labels stay the same size on screen'], ['plan', 'Labels grow with the plan']])}</label>
+        <label class="field"><span>Label size</span>${labelSizeInput('pf-size')}</label>
         <label class="field"><span>Label placement</span>${sel('pf-place', 'labelPlace', [['edge', 'Around the edge, with leader lines'], ['plan', 'On the plan, beside each plant']])}</label>
         <label class="field"><span>Label text</span>${sel('pf-mode', 'labelMode', [['code', 'Short code (Lav ang H)'], ['common', 'Common name'], ['botanical', 'Botanical name'], ['number', 'Numbers, with a numbered list']])}</label>
         ${chk('pf-qty', 'labelQty', 'Show quantity before the name')}
@@ -704,13 +703,20 @@ function savePrefs() {
   clearTimeout(prefTimer);
   prefTimer = setTimeout(async () => { prefTimer = null; try { await S.db.doc('settings/prefs').set({ ...S.prefs }); } catch (e) { setStatus('Couldn’t save preferences: ' + (e?.message || ''), true); } }, 500);
 }
+/* plant lettering size, set in points as it prints on the booklet's plan page (stored as a share of LABEL_PT) */
+const ptText = v => +(v * LABEL_PT).toFixed(1) + ' pt';
+const labelSizeInput = id => `<span class="row" style="flex-wrap:nowrap"><input type="range" id="${id}" data-pref="labelSize" data-pt min="4.5" max="16" step="0.5" value="${+(num(S.prefs.labelSize, 1) * LABEL_PT).toFixed(1)}" aria-label="Plant lettering size, in points as printed" style="flex:1;accent-color:var(--accent)"><output data-pt-out style="min-width:3.5em;text-align:right">${ptText(num(S.prefs.labelSize, 1))}</output></span>`;
 function setPref(k, v) {
   S.prefs[k] = v; savePrefs();
   if (k === 'theme') { applyTheme(v); return; }
   if (k === 'esriKey') { S.aerFail = false; if (S.loaded) { renderMap(); renderTools(); } return; }
   if (k === 'pgridSpace') { if (S.loaded) { renderLibrary(); renderLayers(); renderMap(); } return; }
   if (k === 'oudolf') { if (S.loaded) renderAll(); const c = $('pf-oudolf'); if (c) c.checked = !!v; return; }   // only the drawing and counts change; no plant is moved
-  if (k === 'labelSize') { const o = $('pf-size-v'); if (o) o.textContent = Math.round(v * 100) + '%'; }
+  if (k === 'labelSize') {   // one size, set here or on the presentation page: both show it, the plan and the booklet follow
+    for (const o of document.querySelectorAll('[data-pt-out]')) o.textContent = ptText(v);
+    for (const r of document.querySelectorAll('input[data-pref=labelSize]')) if (r !== document.activeElement) r.value = v * LABEL_PT;
+    if (S.loaded) { renderMapSoon(); if (location.hash === '#presentation') { clearTimeout(BK.timer); BK.timer = setTimeout(() => renderPages(), 350); } }
+  }
   if (k === 'snap') { const o = $('pf-snap-v'); if (o) o.textContent = snapText(v); }
   const smp = $('pf-sample');
   if (smp) { smp.style.fontSize = Math.round(13 * S.prefs.labelSize) + 'px'; smp.textContent = labelSample(S.prefs); }

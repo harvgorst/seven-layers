@@ -5,3 +5,5 @@ CLAUDE.local.md
 # the one-file build, attached to releases instead
 dist/
 CHANGELOG.md
+# before and after pictures from tools/pictures.js
+pictures/

@@ -1455,20 +1455,49 @@ test('reload: the chosen theme is set before the page is first drawn, so the bas
   eq(app.errors, [], 'no page errors');
 });
 
-test('labels: a tight halo over the photo; on screen they stay one size when zooming, or grow with the plan if chosen', async open => {
+test('labels: a tight halo over the photo; on screen they keep their size on the ground, so zooming enlarges them like paper', async open => {
   const sizes = app => app.page.$$eval('#map text[pointer-events=auto]', ts => { const k = document.getElementById('map').getScreenCTM().a; return ts.map(t => +t.getAttribute('font-size') * k); });
-  let app = await open(sample());
+  const app = await open(sample());
   const halo = await app.page.evaluate(() => { const m = document.getElementById('map'); m.classList.add('over-photo'); const t = m.querySelector('text[pointer-events=auto]'), cs = getComputedStyle(t); const r = parseFloat(cs.strokeWidth) / parseFloat(cs.fontSize); m.classList.remove('over-photo'); return r; });
   ok(halo > 0 && halo <= 0.12, 'the halo over the photo is tight, got ' + halo.toFixed(3) + ' of the type size');
   const a = await sizes(app); await app.page.click('#zIn'); await app.page.click('#zIn'); await app.page.waitForTimeout(200); const b = await sizes(app);
-  ok(a.length && Math.abs(Math.min(...a) - 10) < 0.2 && Math.abs(Math.min(...b) - 10) < 0.2, `by default labels stay 10 px on screen, got ${Math.min(...a)} then ${Math.min(...b)}`);
-  await app.close();
-  app = await open({ ...sample(), 'settings/prefs': { labelZoom: 'plan', themeV: 1 } });
-  const c = await sizes(app); await app.page.click('#zIn'); await app.page.click('#zIn'); await app.page.waitForTimeout(200); const d = await sizes(app);
-  ok(Math.abs(Math.min(...c) - 10) < 0.2, 'at 100% they start the same size, got ' + Math.min(...c));
-  ok(Math.abs(Math.min(...d) / Math.min(...c) - 1.96) < 0.05, `grown with the plan, two zoom-ins make them 1.96 times larger, got ${(Math.min(...d) / Math.min(...c)).toFixed(2)}`);
+  ok(a.length && Math.min(...a) >= 9, 'readable at 100%, got ' + Math.min(...a).toFixed(1) + ' px');
+  ok(Math.abs(Math.min(...b) / Math.min(...a) - 1.96) < 0.05, `two zoom-ins make them 1.96 times larger, got ${(Math.min(...b) / Math.min(...a)).toFixed(2)}`);
   await app.page.evaluate(() => { location.hash = '#preferences'; }); await app.page.waitForTimeout(300);
-  eq(await app.page.$eval('#pf-zoom', s => s.value), 'plan', 'the preference shows the choice');
+  eq(await app.page.$('#pf-zoom'), null, 'no separate zoom choice any more');
+  eq(app.errors, [], 'no page errors');
+});
+
+test('plan lettering: one size for the plan on screen and the booklet plan, set in points in either place', async open => {
+  const app = await open(sample(), { hash: '#presentation' }), p = app.page;
+  await p.waitForSelector('#presPages img[data-plan=named]'); await p.waitForTimeout(300);
+  /* the same plant's label, against the plot's width: on screen and in the booklet picture */
+  const rel = () => p.evaluate(() => {
+    const geo = s => +((s.match(/<text [^>]*font-size="([\d.]+)"[^>]*>(?:<tspan[^>]*>\d+<\/tspan> |\d+ )?Ger roz/) || [])[1]);
+    const scr = geo(document.getElementById('map').innerHTML), bk = geo(BK.plans.named.svg);
+    return { scr: scr / S.g.width, bk: bk / S.g.width };
+  });
+  let r = await rel();
+  ok(r.scr > 0 && Math.abs(r.scr / r.bk - 1) < 0.06, `the same size against the plan, got ${JSON.stringify(r)}`);
+  eq(await p.$eval('#bk-lsize', el => el.value), '8.5', 'the presentation page shows it in points');
+  await p.$eval('#bk-lsize', el => { el.value = '12'; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); });
+  await p.waitForTimeout(1500);
+  ok(Math.abs((await app.store('settings/prefs'))?.labelSize - 12 / 8.5) < 0.01 || Math.abs(await p.evaluate(() => S.prefs.labelSize) - 12 / 8.5) < 0.01, 'kept as the one label size');
+  const r2 = await rel();
+  ok(r2.bk / r.bk > 1.25, `the booklet lettering grew, ${(r2.bk / r.bk).toFixed(2)} times`);
+  ok(Math.abs(r2.scr / r2.bk - 1) < 0.06, `and the screen still matches it, got ${JSON.stringify(r2)}`);
+  await app.go('preferences');
+  eq(await p.textContent('#pf-size + output'), '12 pt', 'Preferences shows the same size');
+  eq(app.errors, [], 'no page errors');
+});
+
+test('plan lettering: a garden with many long names never blows the booklet plan up', async open => {
+  const { complexGarden } = require('./complex-garden');
+  const seed = complexGarden(); seed['gardens/g1'].booklet.phasePages = false;
+  const app = await open(seed, { hash: '#presentation' }), p = app.page;
+  await p.waitForSelector('#presPages img[data-plan=named]', { timeout: 30000 }); await p.waitForTimeout(300);
+  const r = await p.evaluate(() => ({ vb: BK.plans.named.vb, minFs: BK.plans.named.minFs }));
+  ok(r.vb[0] < 30 * 20 && r.minFs < 10, 'no runaway (it once reached millions of metres), got ' + JSON.stringify(r));
   eq(app.errors, [], 'no page errors');
 });
 

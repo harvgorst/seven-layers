@@ -7,7 +7,11 @@ let rafPending = false;
    then rows, blocks and areas, then trees and shrubs, then single plants); a label that is in the way of one already placed
    tries nearby spots, closest first, and gets a fine leader line back to its plant if it ends up more than a line away. */
 /* labels around the edge: the plan widens on both sides by edgeEx to make room for a column of labels */
-function edgeLabels() { return S.prefs.labelPlace !== 'plan' && S.prefs.showLabels !== false && !S.print?.noEdge; }
+let edgeRoom = true;   // false when the booklet page has no room for the edge columns (see bookSize): labels go on the plan
+/* by garden: how much the last booklet plan's lettering had to be corrected once measured (see printRender), kept so the
+   screen draws it the same */
+const labelFix = {};
+function edgeLabels() { return S.prefs.labelPlace !== 'plan' && S.prefs.showLabels !== false && !S.print?.noEdge && edgeRoom; }
 function edgeEx(fs, pad, numbered) {
   if (!edgeLabels() || !S.g) return 0;
   const isNum = numbered || S.prefs.labelMode === 'number', ls = fs * (numbered ? Math.max(num(S.prefs.labelSize, 1), 1.5) : num(S.prefs.labelSize, 1)), size = ls * (isNum ? 0.62 : 0.68);
@@ -20,6 +24,30 @@ function edgeEx(fs, pad, numbered) {
   for (const gd of guildRows()) { const b = gd.b; if (b.lx == null || b.ly == null || b.lhide) continue; const [cx, cy] = bedCentre(b), x = cx + b.lx, y = cy + b.ly;
     if (x < 0 || x > S.g.width || y < 0 || y > S.g.depth) for (const r of gd.items) n = Math.max(n, String(r.qty).length + 3 + withCultivar(r.p.common || r.p.botanical || 'Plant', r.p).length); }
   return n ? Math.max(0, pad * 0.8 + n * size * 0.52 * planWk() + fs * 0.6 - pad) : 0;
+}
+/* The size of plant lettering, worked out for the booklet's plan page: cells is the space the plan fills there, in px of the
+   A4 page (see planCells; with two, the page takes whichever way up draws it larger). The smallest plant label prints at
+   LABEL_PX times the label size, and the ruler figures at LABEL_PX, however big the site. The edge columns take room from
+   the plan, which shrinks it and so makes the lettering larger against it: settled in a few passes. With so many long names
+   that the columns would squeeze the plan to a fifth of its width or less (or never settle), there is no room for them,
+   and edge is false: the labels go on the plan instead. fix corrects the estimate once the print is measured (printRender).
+   Returns lfs (lettering, in plan metres), fs and pad (ruler figures and the margin round the plot) and edge. */
+function bookSize(W, D, cells, fix = 1) {
+  const M = Math.max(W, D), T = LABEL_PX * fix, minL = beds().some(b => listTotal(b)) ? 0.62 : 0.68;
+  const solve = edge => {
+    let fs = M / 55, pad = M * 0.07, lfs = fs, pp = 0, settled = false;
+    for (let i = 0; i < 40 && !settled; i++) {
+      const e = edge ? edgeEx(lfs, pad, false) : 0;
+      const q = Math.min(...cells.map(([cw, ch]) => Math.max((W + pad * 2 + e * 2) / cw, (D + pad * 2 + fs * 3) / ch)));
+      settled = Math.abs(q - pp) <= q * 0.004; pp = q;
+      lfs = T * pp / minL; fs = Math.max(M / 55, T * pp / 0.9); pad = Math.max(M * 0.07, fs * 2.8);
+    }
+    return { lfs, fs, pad, pp, settled, edge };
+  };
+  const plain = solve(false);
+  if (!edgeLabels()) return plain;
+  const r = solve(true);
+  return r.settled && r.pp <= plain.pp * 5 ? r : plain;
 }
 /* Labels in a column down each side of the plan, in the order of what they label, each joined to its plants by a fine line
    that runs straight, then at 45°, then straight, like a metro map. A species is labelled once, with its total for the whole
@@ -406,25 +434,15 @@ function renderMap() {
   let px = (M / 900) / S.zoom;
   if (S.cx == null) { S.cx = W / 2; S.cy = D / 2; }
   S.cx = clamp(S.cx, -pad, W + pad); S.cy = clamp(S.cy, -pad, D + pad);
-  /* on screen, plant names are never smaller than about 10 px at 100% label size: the margin for edge labels grows with them,
-     which shrinks the drawing a little, so settle the size in a few passes. Prints keep their own sizes. */
-  /* with "labels grow with the plan" the size is settled as at 100% zoom and then kept on the ground, so zooming enlarges it like paper */
-  let fs = pr?.fs ?? M / 55 / S.zoom;
-  const grow = !pr && S.prefs.labelZoom === 'plan', zk = grow ? 1 : S.zoom, fs0 = grow ? M / 55 : fs;
-  let lfs = fs0;
-  if (!pr) { const bb = svg.getBoundingClientRect(); if (bb.width > 0 && bb.height > 0) for (let i = 0; i < 3; i++) {
-    const e = edgeEx(lfs, pad, false), pp = Math.max((W + pad * 2 + e * 2) / zk / bb.width, (D + pad * 2) / zk / bb.height);
-    lfs = Math.max(fs0, 10 * pp / 0.68); } }
-  /* a booklet picture is told the space it will fill on the page (pr.cells, in px of an A4 sheet 1123 px wide, so 0.75 pt a px),
-     and its lettering is settled so the smallest prints at 11.2 px, a little over 8 pt, however big the site: the plant labels
-     (names at 0.68 of the label size, an area's plant count at 0.62) and the edge figures (0.9 of fs) each on their own. The
-     margin round the plot grows to hold the figures. The biggest cell wins: the page takes whichever way up draws it larger. */
-  if (pr?.cells) {
-    const T = 11.2 * (pr.fix || 1), lsz = num(S.prefs.labelSize, 1), minL = (beds().some(b => listTotal(b)) ? 0.62 : 0.68) * lsz, fs1 = fs, pad1 = pad;
-    for (let i = 0; i < 5; i++) {
-      const e = edgeEx(lfs, pad, false), pp = Math.min(...pr.cells.map(([cw, ch]) => Math.max((W + pad * 2 + e * 2) / cw, (D + pad * 2 + fs * 3) / ch)));
-      lfs = Math.max(fs0, T * pp / minL); fs = Math.max(fs1, T * pp / 0.9); pad = Math.max(pad1, fs * 2.8);
-    }
+  /* plant lettering is sized for the booklet's plan page (see bookSize), on screen too, so the plan you work on is laid out
+     as it prints: the same size against the plan, so the same edge columns in the same places. On screen it stays that size
+     on the ground and zooming enlarges it, like paper. The scaled plan sheet and the plain exports keep their own sizes. */
+  let fs = pr?.fs ?? M / 55 / S.zoom, lfs = fs;
+  edgeRoom = true;
+  if (!pr || pr.cells) {
+    const B = bookSize(W, D, pr?.cells || planCells('named'), pr ? pr.fix : labelFix[g.id]);
+    lfs = B.lfs; edgeRoom = B.edge;
+    pad = B.pad; if (pr) fs = B.fs;
   }
   const ex = edgeEx(lfs, pad, false), vw = (W + pad * 2 + ex * 2) / S.zoom, vh = (D + pad * 2) / S.zoom;
   svg.setAttribute('viewBox', `${S.cx - vw / 2} ${S.cy - vh / 2} ${vw} ${vh}`);

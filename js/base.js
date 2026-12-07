@@ -40,7 +40,10 @@ const HINTS = {
   scale: 'Click two points a known distance apart, such as the ends of a measured fence.',
 };
 
-const PREF_DEFAULTS = { labelSize: 1, showLabels: true, labelMode: 'code', labelQty: true, labelCultivar: true, showGrid: true, gridStep: 'auto', gridStrength: 'normal', showRulers: true, showScale: true, snap: 0.1, currency: '£', roleColors: {}, theme: 'drafting', themeV: 1, pgridSpace: 0.3, oudolf: false, esriKey: '', labelPlace: 'edge', labelZoom: 'screen' };
+const PREF_DEFAULTS = { labelSize: 1, showLabels: true, labelMode: 'code', labelQty: true, labelCultivar: true, showGrid: true, gridStep: 'auto', gridStrength: 'normal', showRulers: true, showScale: true, snap: 0.1, currency: '£', roleColors: {}, theme: 'drafting', themeV: 1, pgridSpace: 0.3, oudolf: false, esriKey: '', labelPlace: 'edge' };
+/* plant lettering on the plan, at 100% label size: 8.5 pt on the booklet's A4 plan page (1123 px across, so 0.75 pt a px).
+   The screen draws it at the same size relative to the plan, so what you see is what prints */
+const LABEL_PT = 8.5, LABEL_PX = LABEL_PT / 0.75;
 /* the lettering on the plan. Each theme names its face in --f-plan; prints set S.print.font. Label widths are measured
    in that face (falling back to whatever the browser actually has), so labels pack tightly and never overlap */
 const GEORGIA = 'Georgia, "Times New Roman", serif';

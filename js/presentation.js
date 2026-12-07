@@ -247,10 +247,11 @@ async function planImage(mode = 'named', phase = 0) {
   S.zoom = 1; S.cx = null; S.cy = null; S.sel = null; S.multi = []; S.drag = null; S.cal = null; S.print = { font, img: true, phase, cells: planCells(mode), counts: bk().planCounts && bk().planLabels === 'numbers' };
   if (mode === 'clean') S.prefs.showLabels = false;
   else if (bk().planLabels === 'numbers') { S.prefs.showLabels = true; S.prefs.labelMode = 'number'; S.prefs.labelQty = false; S.prefs.labelSize = Math.max(num(save.size, 1), 1.6); }
-  else { S.prefs.showLabels = true; S.prefs.labelMode = 'common'; S.prefs.labelCultivar = true; }
+  else S.prefs.showLabels = true;   // the plant names as the plan on screen shows them
   let markup; const named = new Set(), coded = new Set();
   try {
     const r = printRender(font); markup = r.markup; var vb = r.vb;
+    if (mode === 'named') labelFix[S.g.id] = S.print.fix || 1;   // the screen uses the same correction, so its lettering matches
     /* which species have their name on the plan, and which only a short code (no common name, or a name hidden by hand
        with its patches still coded), so the sheet's key need list only those */
     if (mode === 'named') {
@@ -290,8 +291,8 @@ async function planImage(mode = 'named', phase = 0) {
 /* the pictures the booklet's pages need: the cover's clean plan and the sheet's named one */
 async function planImages() {
   const p = bk().pages;
-  const phases = {}; if (p.plan && phased()) for (const k of planPhases()) phases[k] = await planImage('named', k);
-  return { clean: p.cover ? await planImage('clean') : null, named: p.plan && !phased() ? await planImage('named') : null, phases };
+  const phases = {}; if (p.plan) for (const k of planPhases()) if (k) phases[k] = await planImage('named', k);
+  return { clean: p.cover ? await planImage('clean') : null, named: p.plan && planPhases().includes(0) ? await planImage('named') : null, phases };   // one plan with every phase, unless each phase has its own page
 }
 const chunk = (a, n) => { const out = []; for (let i = 0; i < a.length; i += n) out.push(a.slice(i, i + n)); return out; };
 function bookletPages(planImg, forExport) {
@@ -428,6 +429,7 @@ function renderPresSettings() {
     ${sec('pages', 'Pages', `<p class="note" style="margin:0">Click any heading or line of text on the pages to change its wording.</p>${Object.keys(b.edits || {}).length ? `<button type="button" class="btn sm" data-bkreword style="align-self:flex-start">Put back the original wording (${Object.keys(b.edits).length})</button>` : ''}<div class="pageopts">${pg('cover', 'Cover')}${pg('plan', 'Planting plan')}${pg('palette', 'Plant palette')}${pg('guilds', 'Guilds and planting lists', !guildRows().some(gd => gd.items.length))}${pg('schedule', 'Plant schedule')}${pg('calendar', 'Interest calendar')}${pg('pricing', 'Pricing')}</div>
       <label class="field"><span>Plan page</span><select data-bk="planOrient" aria-label="Which way up the planting plan page is">${[['landscape', 'Landscape'], ['portrait', 'Portrait, for a tall plan'], ['auto', 'Whichever draws the plan larger']].map(([v, l]) => `<option value="${v}"${b.planOrient === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
       <label class="field"><span>Number plants</span><select data-bk="numberOrder" aria-label="How the plants are numbered"><option value="az">A–Z by name</option><option value="layer"${b.numberOrder === 'layer' ? ' selected' : ''}>By layer, canopy first</option></select></label>
+      <label class="field"><span>Plant lettering</span>${labelSizeInput('bk-lsize')}</label>
       <label class="field"><span>Plan labels</span><select data-bk="planLabels" aria-label="How plants are labelled on the presentation plan"><option value="names">Plant names</option><option value="numbers"${b.planLabels === 'numbers' ? ' selected' : ''}>Numbers, with the list beside the plan</option></select></label>
       ${b.planLabels === 'numbers' ? `<label class="checks" title="Each number on the plan is followed by how many plants it labels, for example 12 (7)"><input type="checkbox" data-bk="planCounts"${b.planCounts ? ' checked' : ''}> Show how many beside each number</label>` : ''}`)}
     ${sec('pricing', 'Pricing', `<label class="field"><span>Prices</span><select data-bk="prices" aria-label="How prices show in the booklet">${[['none', 'None'], ['rough', 'Rough estimate'], ['itemised', 'Itemised']].map(([v, l]) => `<option value="${v}"${b.prices === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
@@ -736,11 +738,12 @@ function printBox(markup, vb, font) {
    preview picture are both drawn here, so they always match. */
 function printRender(font) {
   renderMap(); let markup = svg.innerHTML, vb = svg.getAttribute('viewBox');
+  const want = LABEL_PX * Math.min(1, num(S.prefs.labelSize, 1));   // the smallest lettering: plant labels, or the ruler figures if those are smaller
   if (S.print?.cells) for (let i = 0; i < 2; i++) {
     const box = printBox(markup, vb, font), mf = Math.min(...[...markup.matchAll(/font-size="([\d.]+)"/g)].map(m => +m[1]));
     const px = mf * Math.max(...S.print.cells.map(([cw, ch]) => Math.min(cw / box[2], ch / box[3])));
-    if (!(px > 0) || Math.abs(px - 11.2) < 0.4) break;
-    S.print.fix = (S.print.fix || 1) * 11.2 / px; renderMap(); markup = svg.innerHTML; vb = svg.getAttribute('viewBox');
+    if (!(px > 0) || Math.abs(px - want) < 0.4) break;
+    S.print.fix = clamp((S.print.fix || 1) * want / px, 0.5, 2); renderMap();   /* at most double: labels pushed off a crowded plan widen the picture, so growing them further would never catch up */ markup = svg.innerHTML; vb = svg.getAttribute('viewBox');
   }
   return { markup, vb };
 }
@@ -751,7 +754,7 @@ async function planVectorMarkup(o) {
   S.zoom = 1; S.cx = null; S.cy = null; S.sel = null; S.multi = []; S.drag = null; S.cal = null; S.print = { counts: bk().planCounts && (o.numbered || bk().planLabels === 'numbers'), vector: true, fs: o.fs, pad: o.pad, sheet: o.sheet, noEdge: o.noEdge, font, phase: o.phase || 0, cells: o.mode ? planCells(o.mode) : undefined };
   if (o.numbered) { S.prefs.labelMode = 'number'; S.prefs.labelQty = false; S.prefs.labelSize = Math.max(num(save.size, 1), 1.5); }
   if (o.mode === 'clean') S.prefs.showLabels = false;   // the presentation's two plans, as planImage draws them
-  if (o.mode === 'named') { S.prefs.showLabels = true; if (bk().planLabels === 'numbers') { S.prefs.labelMode = 'number'; S.prefs.labelQty = false; S.prefs.labelSize = Math.max(num(save.size, 1), 1.6); }   /* as planImage draws it */ else { S.prefs.labelMode = 'common'; S.prefs.labelCultivar = true; } }
+  if (o.mode === 'named') { S.prefs.showLabels = true; if (bk().planLabels === 'numbers') { S.prefs.labelMode = 'number'; S.prefs.labelQty = false; S.prefs.labelSize = Math.max(num(save.size, 1), 1.6); }   /* as planImage draws it */ }
   let markup, vb;
   try { ({ markup, vb } = printRender(font)); vb = vb.split(' ').map(Number); if (!o.sheet) vb = printBox(markup, vb, font); }
   finally { S.print = null; Object.assign(S, { zoom: save.zoom, cx: save.cx, cy: save.cy, sel: save.sel, multi: save.multi, drag: save.drag, cal: save.cal }); S.prefs.labelMode = save.mode; S.prefs.labelQty = save.qty; S.prefs.labelSize = save.size; S.prefs.labelCultivar = save.cv; S.prefs.showLabels = save.show; renderMap(); }

@@ -133,7 +133,7 @@ app.addEventListener('input', e => {
   }
   if (t.dataset.pref) {
     const k = t.dataset.pref;
-    const v = t.type === 'checkbox' ? t.checked : t.type === 'range' ? num(t.value, 1) : t.value;
+    const v = t.type === 'checkbox' ? t.checked : t.type === 'range' ? (t.dataset.pt !== undefined ? num(t.value, LABEL_PT) / LABEL_PT : num(t.value, 1)) : t.value;
     setPref(k, v); return;
   }
   if (t.dataset.sheet) { sheetInput(t); return; }
