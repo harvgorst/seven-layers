@@ -137,7 +137,12 @@ const roughRange = (v, band = 15) => {
 const moneyRange = ([a, c]) => { const m = x => (S.prefs.currency || '£') + moneyWhole.format(x); return a === c ? m(a) : `${m(a)}–${m(c)}`; };
 const unpricedNote = rows => { const n = rows.filter(r => !priced(r.p)).length; return n ? ` (${n} species not priced)` : ''; };
 let plantIndex = null, plantIndexOf = null;
-const plantById = id => { if (plantIndexOf !== S.plants) { plantIndex = new Map(S.plants.map(p => [p.id, p])); plantIndexOf = S.plants; } return plantIndex.get(id); };
+const plantBase = id => { if (plantIndexOf !== S.plants) { plantIndex = new Map(S.plants.map(p => [p.id, p])); plantIndexOf = S.plants; } return plantIndex.get(id); };   // the species as kept in the plant database
+/* a garden can give a species its own colour, pattern and size (set on its plan), without touching the database or any
+   other garden: plantById gives the species as this garden draws it. The database page and the species form use plantBase */
+const SP_OWN = ['planColor', 'flowerColor', 'flowerColorName', 'planPattern', 'height', 'spread', 'spacing'], SPO = new WeakMap();
+const plantById = id => { const p = plantBase(id), o = p && S.g?.spOver?.[id]; if (!o) return p;
+  const k = JSON.stringify(o); let c = SPO.get(p); if (!c || c.k !== k) { c = { k, m: { ...p, ...o } }; SPO.set(p, c); } return c.m; };
 const upsertPlant = rec => { S.plants = [...S.plants.filter(x => x.id !== rec.id), rec]; };
 const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch {} } };
 function setStatus(t, err) { const el = $('status'); el.textContent = t; el.classList.toggle('err', !!err); }

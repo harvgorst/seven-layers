@@ -45,7 +45,7 @@ $('libChips').addEventListener('click', e => {
 $('addPlantBtn').addEventListener('click', () => { if (S.g) openAddPlants(); else openPlantEditor(null); });
 /* a copy of a species to change (another cultivar, another pot size): the form opens on it as a new species, saved into this garden's library */
 function duplicateSpecies(id) {
-  const p = plantById(id); if (!p) return;
+  const p = plantBase(id); if (!p) return;
   const c = JSON.parse(JSON.stringify(p));
   for (const k of ['example', 'check', 'updatedAt', '_touched', '_pfafGot']) delete c[k];
   Object.assign(c, { id: uid(), _new: true, _dupOk: true, common: `${(p.common || p.botanical || 'Plant').trim()} (copy)` });
@@ -54,7 +54,7 @@ function duplicateSpecies(id) {
   setStatus(`A copy of ${p.common || p.botanical || 'this species'}: change what differs and save it.`);
 }
 function openPlantEditor(id) {
-  const p = id ? plantById(id) : null;
+  const p = id ? plantBase(id) : null;
   S.editPlant = p ? JSON.parse(JSON.stringify(p)) : { id: uid(), _new: true, common: '', botanical: '', role: 'herbaceous', spread: 0.5, potSpread: 0.2, height: 0.5, light: ['sun'], moisture: ['moist'], cost: null };
   S.confirm = null; renderLibrary();
   setTimeout(() => (id ? $('sp-common') : $('sp-bot'))?.focus(), 0);
@@ -264,7 +264,7 @@ app.addEventListener('click', async e => {
   if (act === 'resetRoleCols') { S.prefs.roleColors = {}; applyRoleColours(); savePrefs(); renderPrefs(); }
   if (act === 'addInterest' && S.editPlant) { const used = new Set((S.editPlant.interest || []).map(x => x.kind)), k = Object.keys(INTEREST).find(x => !used.has(x)) || 'berries', v = INTEREST[k]; S.editPlant.interest = [...(S.editPlant.interest || []), { kind: k, from: v[1], to: v[2], color: v[3] }].slice(0, 8); renderLibrary(); }
   if (act === 'autoPlanColour' && S.editPlant) { S.editPlant.planPattern = null; renderLibrary(); }
-  if (act === 'spAutoStyle') { const p = barSpecies(); if (p) setSpeciesFields(p.id, { planColor: null, planPattern: null }); return; }
+  if (act === 'spAutoStyle') { const p = barSpecies(); if (p && S.g?.spOver?.[p.id]) { const before = JSON.stringify(S.g), O = S.g.spOver = { ...S.g.spOver }; delete O[p.id]; if (!Object.keys(O).length) delete S.g.spOver; pushHistory(before); saveGarden(); renderMap(); renderInspector(); refreshDerived(); } return; }
   if (act === 'clearColour') { Object.assign(S.editPlant, colourPatch(null)); renderLibrary(); }
   if (act === 'editSpecies') { const it = findSel() || selectedItems()[0]?.it; if (it?.plantId) openPlantEditor(it.plantId); }
   if (act === 'calApply') applyScale(num($('cal-m')?.value));
@@ -284,7 +284,7 @@ app.addEventListener('click', async e => {
   if (act === 'cancelConfirm') { S.confirm = null; renderLibrary(); }
   if (act === 'deletePlant') {
     const id = S.editPlant.id;
-    const was = plantById(id);
+    const was = plantBase(id);
     if (S.online) { try { await S.db.doc('plants/' + id).delete(); } catch (err) { $('plantErr').textContent = 'Couldn’t delete: ' + (err?.message || 'try again'); return; } }
     if (was) pushHistory({ plants: [{ id, before: { ...was }, after: null }] });
     S.plants = S.plants.filter(p => p.id !== id); if (S.activePlant === id) S.activePlant = null;
@@ -309,7 +309,7 @@ app.addEventListener('click', async e => {
     const twin = p._new && !p._dupOk && !p.existing && S.plants.find(x => x.id !== p.id && !x.existing && spKey(x) === spKey(p));
     if (twin) { $('plantErr').innerHTML = `${esc(withCultivar(twin.common || twin.botanical, twin))} is already in your plant database. <button class="btn sm" type="button" data-act="useTwin" data-pid="${esc(twin.id)}">Use that one</button> <button class="btn sm quiet" type="button" data-act="saveTwin">Save a second one</button>`; return; }
     const body = { ...p }; delete body._new; delete body._dupOk; delete body.id; delete body.example; delete body._toGarden; delete body._toList; delete body._touched; delete body._pfafGot; delete body.check; body.updatedAt = Date.now();
-    const orig = plantById(p.id);
+    const orig = plantBase(p.id);
     if (p.existing && !p._new && orig && !orig.existing && S.g && getPage() !== 'database') {
       /* ticking On site makes this garden its own copy: the database species, and every other garden using it, stay as they were */
       const id = uid(), gBefore = JSON.stringify(S.g); delete body.source; delete body.supplier; delete body.cost; delete body.supply;
@@ -322,7 +322,7 @@ app.addEventListener('click', async e => {
       return;
     }
     if (S.online) { b.disabled = true; try { await S.db.doc('plants/' + p.id).set(body); } catch (err) { b.disabled = false; $('plantErr').textContent = 'Couldn’t save: ' + (err?.message || 'try again'); return; } }
-    const was = plantById(p.id);
+    const was = plantBase(p.id);
     pushHistory({ plants: [{ id: p.id, before: was ? { ...was } : null, after: { id: p.id, ...body } }] });
     upsertPlant({ id: p.id, ...body });
     if (S.g && getPage() !== 'database' && (p._new || p._toGarden)) addToLibrary([p.id]);   // made from this garden's library: it joins it

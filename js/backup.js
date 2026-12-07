@@ -60,6 +60,10 @@ function cleanGarden(d) {
   const u = d.underlay;
   if (u && typeof u === 'object' && numOrNull(u.natW) > 0 && numOrNull(u.natH) > 0)
     g.underlay = { assetId: safeId(u.assetId), kind: str(u.kind, 20), name: str(u.name, 200), natW: +u.natW, natH: +u.natH, mPerPx: numOrNull(u.mPerPx) > 0 ? +u.mPerPx : 0.01, opacity: clamp(numOrNull(u.opacity) ?? 0.6, 0.1, 1), calibrated: !!u.calibrated, ...(numOrNull(u.ox) ? { ox: +u.ox } : {}), ...(numOrNull(u.oy) ? { oy: +u.oy } : {}) };
+  if (d.spOver && typeof d.spOver === 'object') {   // the garden's own colours, patterns and sizes for species
+    const o = Object.fromEntries(Object.entries(d.spOver).filter(([k, v]) => k.length < 80 && v && typeof v === 'object').slice(0, 2000).map(([k, v]) => [k, Object.fromEntries(Object.entries(v).filter(([f, x]) => SP_OWN.includes(f) && (typeof x === 'string' ? x.length < 80 : Number.isFinite(x))))]).filter(([, v]) => Object.keys(v).length));
+    if (Object.keys(o).length) g.spOver = o;
+  }
   const b = d.booklet;
   if (b && typeof b === 'object') g.booklet = { subtitle: str(b.subtitle, 200), designer: str(b.designer, 200), site: str(b.site, 300), date: str(b.date, 80), intro: str(b.intro, 2000), notes: str(b.notes, 4000),
     numberPlan: !!b.numberPlan, phasePages: b.phasePages !== false, planCounts: !!b.planCounts, ...Object.fromEntries(['planNameSize', 'planFigSize', 'planKeySize'].filter(k => numOrNull(b[k]) != null).map(k => [k, clamp(numOrNull(b[k]), 50, 250)])), ...(b.fmt && typeof b.fmt === 'object' ? { fmt: Object.fromEntries(Object.entries(b.fmt).filter(([k, f]) => k.length < 200 && f && typeof f === 'object').slice(0, 500).map(([k, f]) => [k, {

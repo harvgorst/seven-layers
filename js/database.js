@@ -18,7 +18,7 @@ function normGarden(id, d) {
     underlay: d.underlay && d.underlay.natW ? d.underlay : null,
     areas: Array.isArray(d.areas) ? d.areas.filter(a => a && a.kind === 'drift' && Array.isArray(a.pts) && a.pts.length >= 3 && a.pts.every(okPt)) : [],
     plantings: Array.isArray(d.plantings) ? d.plantings.filter(x => x && typeof x.plantId === 'string' && Number.isFinite(x.x) && Number.isFinite(x.y)) : [], updatedAt: d.updatedAt || 0, example: !!d.example,
-    booklet: d.booklet && typeof d.booklet === 'object' ? d.booklet : undefined, colors: d.colors && typeof d.colors === 'object' ? d.colors : undefined, sheet: d.sheet && typeof d.sheet === 'object' ? d.sheet : undefined, planKey: d.planKey && Number.isFinite(d.planKey.x) && Number.isFinite(d.planKey.y) ? { x: d.planKey.x, y: d.planKey.y } : undefined,
+    booklet: d.booklet && typeof d.booklet === 'object' ? d.booklet : undefined, spOver: d.spOver && typeof d.spOver === 'object' ? d.spOver : undefined, colors: d.colors && typeof d.colors === 'object' ? d.colors : undefined, sheet: d.sheet && typeof d.sheet === 'object' ? d.sheet : undefined, planKey: d.planKey && Number.isFinite(d.planKey.x) && Number.isFinite(d.planKey.y) ? { x: d.planKey.x, y: d.planKey.y } : undefined,
     lat: Number.isFinite(d.lat) ? d.lat : undefined, phaseNames: Array.isArray(d.phaseNames) ? d.phaseNames : undefined, phases: Array.isArray(d.phases) ? d.phases : undefined, lon: Number.isFinite(d.lon) ? d.lon : undefined,
     blocks: Array.isArray(d.blocks) ? d.blocks.filter(b => b && Array.isArray(b.pts) && b.pts.length >= 2) : undefined,
     beds: Array.isArray(d.beds) ? d.beds.filter(b => b && Array.isArray(b.pts) && b.pts.length >= 3) : undefined,
@@ -799,7 +799,7 @@ $('dbSelRemove').addEventListener('click', async () => {
 });
 async function deletePlants(ids, also) {
   let removed = 0, failed = 0; const gone = new Set(), was = [];
-  for (const id of ids) { const p = plantById(id); try { if (S.online) await S.db.doc('plants/' + id).delete(); gone.add(id); removed++; if (p) was.push({ id, before: { ...p }, after: null }); } catch { failed++; } }
+  for (const id of ids) { const p = plantBase(id); try { if (S.online) await S.db.doc('plants/' + id).delete(); gone.add(id); removed++; if (p) was.push({ id, before: { ...p }, after: null }); } catch { failed++; } }
   if (was.length || also?.garden || also?.gardens?.length) pushHistory({ plants: was, ...also });   /* one undo puts the species and the plans they were taken off back together */
   S.plants = S.plants.filter(p => !gone.has(p.id)); if (gone.has(S.activePlant)) S.activePlant = null;
   return { removed, failed };
@@ -844,7 +844,7 @@ $('dbTable').addEventListener('click', e => {
 function autoSavePlant() {
   const p = S.editPlant; if (!p) return;
   const norm = o => JSON.stringify(Object.entries(o || {}).filter(([k, v]) => !['_new', 'example', 'id'].includes(k) && v != null && v !== '' && !(Array.isArray(v) && !v.length)).sort(([a], [b]) => a.localeCompare(b)));
-  const was = plantById(p.id), untouched = was ? norm(was) === norm(p) : !(p.common || '').trim() && !(p.botanical || '').trim();
+  const was = plantBase(p.id), untouched = was ? norm(was) === norm(p) : !(p.common || '').trim() && !(p.botanical || '').trim();
   if (untouched) { S.editPlant = null; S.confirm = null; renderLibrary(); return; }
   $(getPage() === 'database' ? 'plantModalBody' : 'editPane').querySelector('[data-act=savePlant]')?.click();
 }

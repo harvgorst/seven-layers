@@ -154,15 +154,21 @@ function setDensity(id, v) {
    never says so, and its colour showed on the plan unsaved until the next save of any plant put it back. */
 let spLive = null;
 function barSpecies() { return S.tool === 'plant' && S.activePlant && !S.sel && !S.multi.length ? plantById(S.activePlant) : plantById(S.multi.length ? selectedItems()[0]?.it.plantId : findSel()?.plantId); }
-function setSpeciesFields(id, patch, before) { setSpeciesFieldsMany([id], patch, before && { [id]: before }); }
+function setSpeciesFields(id, patch, before) { setSpeciesFieldsMany([id], patch, before); }
 /* one undo step for the same change to several species (a colour picked with several species selected) */
-function setSpeciesFieldsMany(ids, patch, befores = {}) {
+function setSpeciesFieldsMany(ids, patch, before) {   // kept with this garden only (see plantById); before: the garden as it was, for a colour previewed while dragged
+  if (!S.g) return;
   if ('planColor' in patch) patch = { ...patch, ...colourPatch(patch.planColor) };   // one colour: the plan's is the calendar's too
-  const plants = ids.filter(id => plantById(id)).map(id => { const before = befores[id] || { ...plantById(id) }; return { id, before, after: { ...before, ...patch } }; })
-    .filter(c => JSON.stringify(c.before) !== JSON.stringify(c.after));
-  if (!plants.length) return;
-  const entry = { plants };
-  pushHistory(entry); applyPlantChange(entry, 'after').then(() => { renderMap(); renderInspector(); refreshDerived(); });
+  before = before || JSON.stringify(S.g);
+  const O = S.g.spOver = { ...(S.g.spOver || {}) };
+  for (const id of ids) {
+    const b = plantBase(id); if (!b) continue; const o = { ...(O[id] || {}) };
+    for (const [k, v] of Object.entries(patch)) { if (!SP_OWN.includes(k)) continue; if (v == null || v === (b[k] ?? null)) delete o[k]; else o[k] = v; }
+    if (Object.keys(o).length) O[id] = o; else delete O[id];
+  }
+  if (!Object.keys(O).length) delete S.g.spOver;
+  if (before === JSON.stringify(S.g)) { renderMap(); return; }
+  pushHistory(before); saveGarden(); renderMap(); renderInspector(); refreshDerived();
 }
 function flushSpLive() { const L = spLive; spLive = null; if (L) setSpeciesFieldsMany(L.ids, { planColor: L.col }, L.before); }
 addEventListener('pagehide', flushSpLive); document.addEventListener('visibilitychange', () => { if (document.hidden) flushSpLive(); });
@@ -173,8 +179,8 @@ document.body.addEventListener('input', e => {
   const t = e.target; if (t.dataset.sp !== 'planColor') return;
   const ids = spIdsOf(t); if (!ids.length) return;
   if (spLive && spLive.ids.join() !== ids.join()) flushSpLive();
-  if (!spLive) spLive = { ids, before: Object.fromEntries(ids.map(id => [id, { ...plantById(id) }])) };
-  t.classList.remove('blank'); spLive.col = t.value; ids.forEach(id => { Object.assign(plantById(id), colourPatch(t.value)); }); renderMapSoon();
+  if (!spLive) spLive = { ids, before: JSON.stringify(S.g) };
+  t.classList.remove('blank'); spLive.col = t.value; S.g.spOver = { ...(S.g.spOver || {}) }; ids.forEach(id => { S.g.spOver[id] = { ...(S.g.spOver[id] || {}), ...colourPatch(t.value) }; }); renderMapSoon();
 });
 document.body.addEventListener('change', e => {
   const t = e.target, k = t.dataset.sp; if (!k) return;

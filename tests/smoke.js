@@ -174,7 +174,7 @@ test('plan colours picked one species after another are all kept, even when the 
     await p.$eval('[data-sp=planColor]', (el, c) => { el.value = c; el.dispatchEvent(new Event('input', { bubbles: true })); }, col);
   }
   await p.evaluate(() => { select(null); renderAll(); }); await p.waitForTimeout(400);
-  const saved = []; for (const id of ['p0', 'p1', 'p2']) saved.push((await app.store('plants/' + id)).planColor);
+  const saved = []; for (const id of ['p0', 'p1', 'p2']) saved.push((await app.page.evaluate(i => S.g.spOver?.[i] || {}, id)).planColor);
   eq(saved, ['#111111', '#222222', '#333333'], 'every colour is saved');
   await p.evaluate(() => setSpeciesFields('p4', { height: 0.7 })); await p.waitForTimeout(300);
   eq(await p.evaluate(() => ['p0', 'p1', 'p2'].map(id => plantById(id).planColor)), ['#111111', '#222222', '#333333'], 'and none jumps back when another plant is saved');
@@ -184,9 +184,9 @@ test('plan colours picked one species after another are all kept, even when the 
   await p.evaluate(() => { S.sel = { kind: 'planting', id: 'd' }; });   // the tulip is selected before the picker reports
   await el.evaluate(el => { el.value = '#abcdef'; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); });
   await p.waitForTimeout(300);
-  ok((await app.store('plants/p0')).planColor === '#abcdef' && (await app.store('plants/p3')).planColor == null, 'the lavender changes, the tulip does not');
+  ok((await app.page.evaluate(() => S.g.spOver?.p0 || {})).planColor === '#abcdef' && (await app.page.evaluate(() => S.g.spOver?.p3 || {})).planColor == null, 'the lavender changes, the tulip does not');
   await p.click('#undoBtn'); await p.waitForTimeout(300);
-  eq((await app.store('plants/p0')).planColor, '#111111', 'one undo puts the lavender back');
+  eq((await app.page.evaluate(() => S.g.spOver?.p0 || {})).planColor, '#111111', 'one undo puts the lavender back');
   eq(app.errors, [], 'no errors');
 });
 
@@ -1800,23 +1800,23 @@ test('plan colour, pattern and size in the bar beside the plant name', async ope
   await app.page.click('#lib [data-pid=p1]');
   ok(await app.page.isVisible('#inspector [data-sp=planColor]') && await app.page.isVisible('#inspector [data-sp=planPattern]'), 'colour and pattern offered');
   await app.page.fill('#inspector [data-sp=planColor]', '#123456'); await app.page.waitForTimeout(300);
-  eq((await app.store('plants/p1')).planColor, '#123456', 'colour kept with the species');
-  eq((await app.store('plants/p1')).flowerColor, '#123456', 'as its one colour, the calendar’s too');
+  eq((await app.page.evaluate(() => S.g.spOver?.p1 || {})).planColor, '#123456', 'colour kept with this garden');
+  eq((await app.page.evaluate(() => S.g.spOver?.p1 || {})).flowerColor, '#123456', 'as its one colour, the calendar’s too');
   ok(/#123456/i.test(await app.page.innerHTML('#map')), 'and drawn on the plan');
   await app.page.selectOption('#inspector [data-sp=planPattern]', 'dots'); await app.page.waitForTimeout(300);
-  eq((await app.store('plants/p1')).planPattern, 'dots', 'pattern kept');
+  eq((await app.page.evaluate(() => S.g.spOver?.p1 || {})).planPattern, 'dots', 'pattern kept');
   await app.page.click('#undoBtn'); await app.page.waitForTimeout(300);
-  eq((await app.store('plants/p1')).planPattern ?? null, null, 'undone one step at a time');
-  eq((await app.store('plants/p1')).planColor, '#123456', 'the colour stays');
+  eq((await app.page.evaluate(() => S.g.spOver?.p1 || {})).planPattern ?? null, null, 'undone one step at a time');
+  eq((await app.page.evaluate(() => S.g.spOver?.p1 || {})).planColor, '#123456', 'the colour stays');
   await app.page.click('#inspector [data-act=spAutoStyle]'); await app.page.waitForTimeout(300);
-  eq([(await app.store('plants/p1')).planColor ?? null, (await app.store('plants/p1')).flowerColor ?? null], [null, null], 'Automatic puts it back');
+  eq([(await app.page.evaluate(() => S.g.spOver?.p1 || {})).planColor ?? null, (await app.page.evaluate(() => S.g.spOver?.p1 || {})).flowerColor ?? null], [null, null], 'Automatic puts it back');
   // a selected tree: spread and height; a bulb: spacing and no pattern
   await app.page.keyboard.press('v'); await app.clickPlan(10, 4.4);
   ok(/Apple/.test(await app.page.textContent('#inspector')), 'apple selected');
   ok(await app.page.isVisible('#inspector [data-sp=planColor]') && !(await app.page.isVisible('#inspector [data-sp=spread]')), 'the bar keeps the colour; spread is under More');
   await app.page.click('#inspector [data-act=inspMore]');
   await app.page.fill('#inspMore [data-sp=spread]', '3.5'); await app.page.press('#inspMore [data-sp=spread]', 'Enter'); await app.page.waitForTimeout(300);
-  eq((await app.store('plants/p5')).spread, 3.5, 'spread kept');
+  eq((await app.page.evaluate(() => S.g.spOver?.p5 || {})).spread, 3.5, 'spread kept');
   await app.page.click('#lib [data-pid=p3]');
   ok(await app.page.isVisible('#inspector [data-sp=spacing]') && !(await app.page.$('#inspector [data-sp=planPattern]')), 'bulb: spacing, no pattern');
   eq(app.errors, [], 'no errors');
@@ -3086,16 +3086,16 @@ test('a plan colour picked with several species selected colours them all, as on
   await p.$eval(pick, el => { el.value = '#445566'; el.dispatchEvent(new Event('input', { bubbles: true })); });
   eq(await p.evaluate(() => ['p0', 'p1', 'p2'].map(id => plantById(id).planColor)), ['#445566', '#445566', '#445566'], 'the plan previews it on all three while dragging');
   await p.$eval(pick, el => el.dispatchEvent(new Event('change', { bubbles: true }))); await p.waitForTimeout(400);
-  const saved = []; for (const id of ['p0', 'p1', 'p2', 'p3']) saved.push((await app.store('plants/' + id)).planColor ?? null);
+  const saved = []; for (const id of ['p0', 'p1', 'p2', 'p3']) saved.push((await app.page.evaluate(i => S.g.spOver?.[i] || {}, id)).planColor ?? null);
   eq(saved, ['#445566', '#445566', '#445566', null], 'all three are saved, the unselected tulip is not');
   await p.click('#undoBtn'); await p.waitForTimeout(400);
-  const back = []; for (const id of ['p0', 'p1', 'p2']) back.push((await app.store('plants/' + id)).planColor ?? null);
+  const back = []; for (const id of ['p0', 'p1', 'p2']) back.push((await app.page.evaluate(i => S.g.spOver?.[i] || {}, id)).planColor ?? null);
   eq(back, [null, null, null], 'one undo puts all three back');
   // a picker closed by clicking elsewhere, with no change event, still saves all of them
   await p.evaluate(() => { S.multi = ['a', 'b'].map(id => ({ kind: 'planting', id })); renderAll(); }); await p.waitForTimeout(200);
   await p.$eval(pick, el => { el.value = '#778899'; el.dispatchEvent(new Event('input', { bubbles: true })); });
   await p.evaluate(() => { select(null); renderAll(); }); await p.waitForTimeout(400);
-  eq([(await app.store('plants/p0')).planColor, (await app.store('plants/p1')).planColor], ['#778899', '#778899'], 'kept when the selection changes before the picker says it is done');
+  eq([(await app.page.evaluate(() => S.g.spOver?.p0 || {})).planColor, (await app.page.evaluate(() => S.g.spOver?.p1 || {})).planColor], ['#778899', '#778899'], 'kept when the selection changes before the picker says it is done');
   eq(app.errors, [], 'no errors');
 });
 
@@ -3198,6 +3198,25 @@ test('booklet plan page: plant names, measurements and the key can each be set l
   await p.selectOption('[data-bk=planKeySize]', '120'); await wait();
   ok(await key() > k0 * 1.1, 'the key larger');
   eq(await p.evaluate(() => [S.g.booklet.planNameSize, S.g.booklet.planFigSize, S.g.booklet.planKeySize]), ['140', '170', '120'], 'kept with the garden');
+  eq(app.errors, [], 'no errors');
+});
+
+test('species colour and size set on the plan belong to that garden: the database and other gardens keep theirs', async open => {
+  const seed = sample(); seed['gardens/g2'] = { ...JSON.parse(JSON.stringify(seed['gardens/g1'])), name: 'Other garden' };
+  const app = await open(seed), p = app.page;
+  const base = await app.store('plants/p0');
+  await p.evaluate(() => { const a = S.g.plantings.find(x => x.plantId === 'p0'); S.sel = { kind: 'planting', id: a.id }; renderAll(); });
+  await p.$eval('#inspector [data-sp=planColor]', el => { el.value = '#aa3311'; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); });
+  await p.click('[data-act=inspMore]'); await p.fill('#inspMore [data-sp=spread]', '2.2'); await p.press('#inspMore [data-sp=spread]', 'Enter'); await p.waitForTimeout(700);
+  const g1 = await app.store('gardens/g1');
+  eq([g1.spOver?.p0?.planColor, g1.spOver?.p0?.spread], ['#aa3311', 2.2], 'kept with this garden');
+  eq([(await app.store('plants/p0')).planColor ?? null, (await app.store('plants/p0')).spread], [base.planColor ?? null, base.spread], 'the plant database keeps its own');
+  ok(!(await app.store('gardens/g2')).spOver, 'the other garden is untouched');
+  eq(await p.evaluate(() => [plantById('p0').spread, plantBase('p0').spread]), [2.2, base.spread], 'this garden draws its own size');
+  await p.click('#inspMore [data-act=spAutoStyle]'); await p.waitForTimeout(900);
+  ok(!(await app.store('gardens/g1')).spOver, 'Use plant database settings clears them');
+  await p.click('#undoBtn'); await p.waitForTimeout(900);
+  eq((await app.store('gardens/g1')).spOver?.p0?.spread, 2.2, 'undo brings them back');
   eq(app.errors, [], 'no errors');
 });
 

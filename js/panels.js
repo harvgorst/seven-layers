@@ -84,7 +84,7 @@ function drawLibrary() {
   const q = S.filter.trim().toLowerCase(), used = LIBF.used ? usedHere() : null;
   const lib = libIds();
   if (S.g && !lib.size) { $('lib').innerHTML = `<li class="empty" style="display:block;cursor:default">This garden’s plant library is empty. Use <b>Add plants</b> to bring species in from your plant database, or to make new ones. Each garden keeps its own list; your plant database stays as it is.</li>`; return; }
-  const list = S.plants.filter(p => (!S.g || lib.has(p.id)) && (!q || [p.common, p.botanical, p.cultivar, ROLES[p.role]].join(' ').toLowerCase().includes(q)) && (!LIBF.layers.size || LIBF.layers.has(layerOf(p.role))) && (!used || used.has(p.id)))
+  const list = S.plants.map(p => plantById(p.id)).filter(p => (!S.g || lib.has(p.id)) && (!q || [p.common, p.botanical, p.cultivar, ROLES[p.role]].join(' ').toLowerCase().includes(q)) && (!LIBF.layers.size || LIBF.layers.has(layerOf(p.role))) && (!used || used.has(p.id)))
     .sort((a, b) => (LAYER_ORDER.indexOf(layerOf(a.role)) - LAYER_ORDER.indexOf(layerOf(b.role))) || (a.common || '').localeCompare(b.common || ''));
   renderLibChips();
   if (!S.plants.length) { $('lib').innerHTML = `<li class="empty" style="display:block;cursor:default">${S.loaded ? 'Your plant database is empty. Use <b>Add plants</b> to make your first species, or to pick from Plants For A Future. Every species you add is kept for all your gardens.' : 'Loading your plant library…'}</li>`; return; }
@@ -114,11 +114,11 @@ function speciesOpts(sel) { return S.plants.slice().sort((a, b) => (a.common || 
 /* the species' own plan settings, in the bar beside its name: colour, pattern and size, kept with the species and undoable */
 function speciesBar(p, part) {   // part: 'colour' for the colour alone, 'rest' for everything else, or all of it
   if (!p) return '';
-  const st = speciesStyle(p), k = kindOf(p), reset = p.planColor || p.flowerColor || p.planPattern ? '<button class="btn sm" type="button" data-act="spAutoStyle" title="Go back to the automatic colour and pattern">Reset</button>' : '';
+  const st = speciesStyle(p), k = kindOf(p), reset = S.g?.spOver?.[p.id] ? '<button class="btn sm" type="button" data-act="spAutoStyle" title="Use the colour, pattern and size from the plant database again">Reset</button>' : '';
   const colour = `<div class="pf"><span>Colour</span><input type="color" data-sp="planColor" data-spid="${esc(p.id)}" value="${st.col}" aria-label="Colour of every ${esc(p.common || 'plant of this species')}" style="width:34px;height:24px;padding:1px">${part ? '' : reset}</div>`;
   if (part === 'colour') return colour;
-  return `<span class="ssub">Every ${esc(withCultivar(p.common || 'plant of this species', p))}</span>
-    ${part ? (reset ? `<div class="pf"><span>Colour</span>${reset.replace('>Reset<', '>Automatic colour<')}</div>` : '') : colour}
+  return `<span class="ssub">Every ${esc(withCultivar(p.common || 'plant of this species', p))} in this garden</span>
+    ${part ? (reset ? `<div class="pf"><span></span>${reset.replace('>Reset<', '>Use plant database settings<')}</div>` : '') : colour}
     ${k === 'bulb' ? '' : `<label class="pf"><span>Pattern</span><select data-sp="planPattern" data-spid="${esc(p.id)}" aria-label="Plan pattern"><option value="">Automatic</option>${opt(PATTERNS, p.planPattern || '')}</select></label>`}
     ${k === 'bulb' ? `<label class="pf"><span>Spacing</span><input class="n" type="number" min="0.05" max="2" step="0.01" data-sp="spacing" data-spid="${esc(p.id)}" value="${+spacingOf(p).toFixed(2)}" aria-label="Bulb spacing in metres"><span class="pv">m</span></label>` : ''}
     ${k === 'structure' ? `<label class="pf"><span>Height</span><input class="n" type="number" min="0" max="60" step="0.1" data-sp="height" data-spid="${esc(p.id)}" value="${num(p.height)}" aria-label="Height in metres"><span class="pv">m</span></label>
@@ -133,7 +133,7 @@ function speciesBarMany(sps, part) {
   const n1 = (f, v, min, max, step, aria) => `<input class="n" type="number" min="${min}" max="${max}" step="${step}" data-sp="${f}" data-spids="${ids}" value="${v ?? ''}" aria-label="${aria} of all ${sps.length} species">`;
   const colour = `<div class="pf"><span>Colour</span><input type="color"${col ? '' : ' class="blank"'} data-sp="planColor" data-spids="${ids}" value="${col || '#000000'}" aria-label="Colour of all ${sps.length} species" title="${col ? 'Sets the colour of all of them' : 'They differ now; a colour picked here is given to all of them'}" style="width:34px;height:24px;padding:1px"></div>`;
   if (part === 'colour') return colour;
-  return `<span class="ssub">${sps.length === 2 ? 'Both species' : `All ${sps.length} species`}</span>
+  return `<span class="ssub">${sps.length === 2 ? 'Both species' : `All ${sps.length} species`} in this garden</span>
     ${part ? '' : colour}
     ${sps.some(p => kindOf(p) === 'bulb') ? '' : `<label class="pf"><span>Pattern</span><select data-sp="planPattern" data-spids="${ids}" aria-label="Plan pattern of all ${sps.length} species">${pat === null ? '<option value="__mixed" selected disabled></option>' : ''}<option value="">Automatic</option>${opt(PATTERNS, pat ?? '__none')}</select></label>`}
     ${k === 'bulb' ? `<label class="pf"><span>Spacing</span>${n1('spacing', same(p => +spacingOf(p).toFixed(2)), 0.05, 2, 0.01, 'Bulb spacing')}<span class="pv">m</span></label>` : ''}
