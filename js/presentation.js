@@ -437,15 +437,14 @@ const presSel = () => { const o = pageOrder(); return o.includes(PRES.sel) ? PRE
 function renderPresHead() {
   const h = $('presHead'); if (h.dataset.built) return; h.dataset.built = '1';
   h.innerHTML = `<div class="prestitle"><h2 id="presH">Client booklet</h2><span class="note" id="presCount"></span></div>
-    <p class="note" id="presMsg" aria-live="polite"></p>
-    <div class="menuwrap dlsplit"><button class="btn primary" type="button" id="presPdf">Download booklet PDF</button><button class="btn primary" type="button" id="presDlBtn" aria-expanded="false" aria-controls="presDlMenu" aria-label="Other downloads" title="Other downloads">▾</button>
+    <div class="presdl"><div class="menuwrap dlsplit"><button class="btn primary" type="button" id="presPdf">Download booklet PDF</button><button class="btn primary" type="button" id="presDlBtn" aria-expanded="false" aria-controls="presDlMenu" aria-label="Other downloads" title="Other downloads">▾</button>
       <div class="menu dlmenu" id="presDlMenu" hidden role="group" aria-label="Downloads" style="left:auto;right:0">
         <button class="mi" type="button" data-dl="pdf"><span><b>Booklet PDF</b><small>Every page that is switched on</small></span></button>
         <button class="mi" type="button" data-dl="sheet"><span>Scaled plan sheet…<small>At a true scale, with a title block, for setting out on site</small></span></button>
         <button class="mi" type="button" data-dl="files"><span>Plan as SVG or PNG…<small>For Illustrator, InDesign, Affinity, Canva or Word</small></span></button>
         <button class="mi" type="button" id="xpXlsx"><span>Schedule as Excel<small>Numbered and coded as in the booklet</small></span></button>
         <button class="mi" type="button" id="xpZip"><span>Photos as zip<small>Named by botanical name, with the photo credits</small></span></button>
-      </div></div>`;
+      </div></div><p class="note" id="presMsg" aria-live="polite"></p></div>`;
 }
 const closeDlMenu = () => { const m = $('presDlMenu'); if (m && !m.hidden) { m.hidden = true; $('presDlBtn').setAttribute('aria-expanded', 'false'); } };
 function renderPresStrip() {

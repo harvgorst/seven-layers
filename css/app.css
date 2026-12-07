@@ -336,13 +336,16 @@ fieldset.pref { border: 1px solid var(--line); border-radius: 12px; padding: 14p
 .mapgrid label > span { font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
 .preview td, .preview th { white-space: nowrap; max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
 /* presentation: header with the Download menu, the strip of booklet parts, the pages, and the chosen part's settings */
-.presview { display: grid; grid-template-columns: minmax(0, 1fr) 300px; grid-template-rows: auto auto minmax(0, 1fr); grid-template-areas: "head head" "strip strip" "pages set"; gap: 0 28px; padding: 0; overflow: hidden; background: none; border: 0; }
-.preshead { grid-area: head; display: flex; align-items: center; gap: 16px; padding: 2px 0 10px; flex-wrap: wrap; }
-.prestitle { display: flex; align-items: baseline; gap: 12px; }
-.prestitle h2 { font-size: 20px; margin: 0; }
-#presMsg { margin: 0 0 0 auto; flex: 1 1 200px; min-width: 0; text-align: right; }
+.presview { display: grid; grid-template-columns: auto minmax(0, 1fr) 300px; grid-template-rows: auto minmax(0, 1fr); grid-template-areas: "title strip dl" "pages pages set"; gap: 0 28px; padding: 0; overflow: hidden; background: none; border: 0; }
+.preshead { display: contents; }
+.prestitle, .presdl, .presstrip { padding-bottom: 12px; }
+.presview::before { content: ""; grid-row: 2; grid-column: 1 / -1; align-self: start; border-top: 1px solid var(--line); }   /* one rule under the whole top row */
+.prespages, .presset { margin-top: 16px; }
+.prestitle { grid-area: title; display: flex; flex-direction: column; gap: 2px; padding-top: 6px; }
+.prestitle h2 { font-size: 20px; margin: 0; white-space: nowrap; }
+.presdl { grid-area: dl; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; padding-top: 6px; }
+#presMsg { margin: 0; text-align: right; }
 #presMsg:empty { display: none; }
-.dlsplit { margin-left: auto; }
 .dlsplit { display: flex; }
 .dlsplit > #presPdf { border-top-right-radius: 0; border-bottom-right-radius: 0; }
 .dlsplit > #presDlBtn { border-top-left-radius: 0; border-bottom-left-radius: 0; border-left: 1px solid rgba(255, 255, 255, 0.3); padding-left: 10px; padding-right: 10px; }
@@ -350,7 +353,7 @@ fieldset.pref { border: 1px solid var(--line); border-radius: 12px; padding: 14p
 .dlmenu .mi > span { display: flex; flex-direction: column; gap: 1px; }
 .dlmenu .mi small { color: var(--muted); font-size: 12px; }
 .dlmenu .mi[data-dl=pdf] { border-bottom: 1px solid var(--line); border-radius: 7px 7px 0 0; padding-bottom: 9px; margin-bottom: 3px; }
-.presstrip { grid-area: strip; display: flex; gap: 16px; overflow-x: auto; padding: 6px 4px 12px; margin-bottom: 16px; border-bottom: 1px solid var(--line); }
+.presstrip { grid-area: strip; display: flex; gap: 16px; overflow-x: auto; padding: 6px 4px 12px; }
 .pthumb { flex: none; display: flex; flex-direction: column; align-items: center; gap: 7px; min-width: 128px; }
 .pthimg { all: unset; box-sizing: border-box; width: 128px; height: 92px; display: flex; align-items: center; justify-content: center; cursor: grab; }
 .pthpage { display: block; position: relative; width: 120px; height: 85px; overflow: hidden; background: #F8F9F5; box-shadow: 0 1px 3px rgba(20, 18, 15, 0.2); pointer-events: none; transition: transform .2s, box-shadow .2s; }
@@ -385,7 +388,13 @@ input.sw:disabled { opacity: 0.5; cursor: default; }
 .psethead .linkbtn { font-size: 13px; }
 @media (max-width: 760px) {
   .presview { display: flex; flex-direction: column; overflow: visible; min-width: 0; max-width: 100%; }
-  .presstrip, .preshead { min-width: 0; max-width: 100%; }
+  .presstrip { min-width: 0; max-width: 100%; }
+  .presview::before { display: none; }
+  .prespages, .presset { margin-top: 0; }
+  .presstrip { border-bottom: 1px solid var(--line); margin-bottom: 16px; }
+  .prestitle, .presdl { padding-bottom: 8px; }
+  .prestitle { flex-direction: row; align-items: baseline; gap: 12px; }
+  .presdl { align-items: flex-start; }
   .prespages { overflow: visible; min-width: 0; width: 100%; padding-bottom: 110px; }
   .pthumb { min-width: 96px; } .pthimg { width: 96px; height: 70px; }
   .pthpage { transform: scale(0.78); }
