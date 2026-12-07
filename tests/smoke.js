@@ -3270,4 +3270,14 @@ test('zones: a dashed outline named on the plan; plants in it show their zone an
   ok(/Front garden/.test(await app.page.textContent('#inspector')), 'the selected plant shows its zone');
 });
 
+test('plan page key: a plant only in a hedge list shown beside the plan is not repeated under Not labelled', async open => {
+  const mk = lx => { const seed = sample(); seed['gardens/g1'].underlay = null;
+    seed['plants/q1'] = { common: 'Chokeberry', botanical: 'Aronia melanocarpa', role: 'shrub', spread: 1, height: 1.5 }; seed['gardens/g1'].palette.push('q1');
+    seed['gardens/g1'].beds = [{ id: 'h1', name: 'Foraging hedge', kind: 'hedge', straight: true, pts: [[0.5, 7.4], [10.5, 7.4], [10.5, 8], [0.5, 8]], list: [{ pid: 'q1', qty: 4, typed: true }], lx, ly: 0 }];
+    return seed; };
+  const key = async lx => { const a = await open(mk(lx), { hash: '#presentation' }); await a.page.waitForSelector('.bsheet .key'); await a.page.waitForTimeout(400); return a.page.textContent('.bsheet .key'); };
+  ok(!/Chokeberry/.test(await key(-7)), 'listed beside the plan under the hedge: not in the key');
+  ok(/Chokeberry/.test(await key(0)), 'hedge name inside the plot: the key still lists it');
+});
+
 run();

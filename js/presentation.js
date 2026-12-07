@@ -317,7 +317,8 @@ function bookletPages(planImg, forExport) {
        with no common name, shown by its code), or every plant when the plan is numbered. Names are never cut short: the key takes
        the first layout whose wrapped lines fit, from a 268 px panel at full size to a wider one in smaller type, then two columns;
        whatever still won't fit carries on to the next page (numbered) or is left to the plant schedule */
-    const numd = b.planLabels === 'numbers', unl = numd ? palP : P ? palP.filter(r => !P.named.has(r.id)) : [];
+    const numd = b.planLabels === 'numbers', placed = new Set([...(S.g.plantings || []).map(q => q.plantId), ...(S.g.areas || []).map(a => a.plantId)]), listed = new Set(beds().filter(x => x.lx != null && x.ly != null && !x.lhide && (([cx, cy]) => cx + x.lx < 0 || cx + x.lx > S.g.width || cy + x.ly < 0 || cy + x.ly > S.g.depth)(innerPoint(bedPoly(x)))).flatMap(x => listItems(x).map(r => r.pid))),   // lists headed by their name beside the plan
+      unl = numd ? palP : P ? palP.filter(r => !P.named.has(r.id) && (placed.has(r.id) || !listed.has(r.id))) : [];   // plants only in an area's plant list are listed under it on the plan
     /* an A4 portrait sheet keeps the key down the right, so a tall plan gets the page's full height; Automatic takes whichever draws the plan larger */
     const cellFor = pt => pt ? [468 - 44, 1021] : [797 - 44, 692], fitIn = pt => P?.vb ? Math.min(cellFor(pt)[0] / P.vb[0], cellFor(pt)[1] / P.vb[1]) : 0;
     const port = b.planOrient === 'portrait' || (b.planOrient === 'auto' && fitIn(true) > fitIn(false) * 1.08);
