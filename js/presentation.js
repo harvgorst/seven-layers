@@ -277,7 +277,7 @@ async function planImage(mode = 'named', phase = 0) {
     const c = document.createElement('canvas'); c.width = W; c.height = H; const ctx = c.getContext('2d');
     ctx.fillStyle = '#F8F9F5'; ctx.fillRect(0, 0, W, H); ctx.drawImage(img, 0, 0, W, H);
     const minFs = Math.min(...[...markup.matchAll(/font-size="([\d.]+)"/g)].map(m => +m[1]));   // its smallest lettering, in plan units: the tests check it prints at 8 pt or more
-    C[ck] = { img: c.toDataURL('image/jpeg', 0.92), key, vb: [vw, vh], named, coded, minFs };
+    C[ck] = { img: c.toDataURL('image/jpeg', 0.92), key, vb: [vw, vh], named, coded, minFs, svg: doc };   // the drawing itself is kept for Export
   } catch { C[ck] = null; }
   finally { URL.revokeObjectURL(url); }
   return C[ck]?.img || null;
@@ -445,6 +445,11 @@ function renderPresSettings() {
       <label class="checks"><input type="checkbox" data-sheet="numbered"${sheetOpts().numbered ? ' checked' : ''}> Number plants to match the schedule</label>
       <p class="note" id="sheetNote" style="margin:0">${esc(sheetNote())}</p>
       <button class="btn" type="button" id="sheetPdf" style="align-self:flex-start">Download plan sheet</button>`)}
+    ${sec('export', 'Export for your own layout', `<p class="note" style="margin:0">The parts of the booklet as files, to lay out in InDesign, Affinity, Canva, Word or PowerPoint.</p>
+      <label class="field"><span>Plan labels</span><select id="xpLab"><option value="named">As on the booklet plan</option><option value="clean">No labels</option></select></label>
+      ${phased() ? `<label class="field"><span>Phase</span><select id="xpPhase"><option value="0">All phases</option>${planPhases().filter(Boolean).map(k => `<option value="${k}">${esc(phaseTitle(k))}</option>`).join('')}</select></label>` : ''}
+      <div class="row" style="gap:6px;flex-wrap:wrap"><button class="btn" type="button" id="xpSvg" title="A drawing that stays sharp at any size: opens in Illustrator, Affinity, Inkscape or InDesign">Plan as SVG</button><button class="btn" type="button" id="xpPng" title="A large picture, about 6000 pixels across, for Canva, Word or PowerPoint">Plan as PNG</button></div>
+      <p class="note" id="xpMsg" style="margin:0" aria-live="polite"></p>`)}
     ${sec('photos', 'Photos', `<p class="note" id="presMsg" style="margin:0" aria-live="polite">Click “Add photo” on a plant in the palette to use your own close-up, or “Find photo” to choose one from Wikimedia Commons.</p>
       <button class="btn" type="button" id="findMissing" style="align-self:flex-start"${paletteRows().some(r => !photoUrl(r.p)) ? '' : ' disabled'}>Find missing photos online</button>`)}`;
 }
@@ -458,6 +463,7 @@ $('presSet').addEventListener('click', e => {
   const tog = e.target.closest('[data-sectog]'); if (tog) { const k = tog.dataset.sectog; PRES_SHUT[k] = !PRES_SHUT[k]; try { localStorage.setItem('sl-presShut', JSON.stringify(PRES_SHUT)); } catch (err) { /* not kept */ } tog.closest('.psec').classList.toggle('shut', PRES_SHUT[k]); tog.setAttribute('aria-expanded', String(!PRES_SHUT[k])); return; }
   if (e.target.id === 'presPdf') exportPdf();
   if (e.target.id === 'sheetPdf') exportSheet();
+  if (e.target.id === 'xpSvg' || e.target.id === 'xpPng') exportPlanFile(e.target.id === 'xpSvg' ? 'svg' : 'png');
 });
 let pagesGen = 0;
 async function renderPages() {
@@ -779,3 +785,25 @@ async function exportPdf() {
   } finally { host.remove(); BK.busy = false; btn.disabled = false; }
 }
 
+
+/* ----- export for your own layout: the plan as a drawing or a large picture ----- */
+const fileSafe = n => String(n || 'Garden').replace(/[\\/:*?"<>|]+/g, '-').trim();
+async function exportPlanFile(kind) {
+  const msg = $('xpMsg'), mode = $('xpLab')?.value === 'clean' ? 'clean' : 'named', ph = +($('xpPhase')?.value || 0);
+  const say = t => { if (msg) msg.textContent = t; };
+  say('Drawing the plan…');
+  try {
+    await planImage(mode, ph);
+    const c = BK.plans?.[mode + (ph || '')]; if (!c?.svg) throw new Error('the plan could not be drawn');
+    const name = `${fileSafe(S.g.name)} - planting plan${ph ? ' - phase ' + ph : ''}${mode === 'clean' ? ' (no labels)' : ''}`;
+    if (kind === 'svg') { await saveFile(name + '.svg', new Blob([c.svg], { type: 'image/svg+xml' })); say('Saved ' + name + '.svg'); return; }
+    const W = 6000, H = Math.round(W * c.vb[1] / c.vb[0]), url = URL.createObjectURL(new Blob([c.svg], { type: 'image/svg+xml' }));
+    try {
+      const img = new Image(); await new Promise((res, rej) => { img.onload = res; img.onerror = rej; img.src = url; });
+      const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const ctx = cv.getContext('2d');
+      ctx.fillStyle = '#F8F9F5'; ctx.fillRect(0, 0, W, H); ctx.drawImage(img, 0, 0, W, H);
+      const blob = await new Promise(res => cv.toBlob(res, 'image/png'));
+      await saveFile(name + '.png', blob); say('Saved ' + name + '.png');
+    } finally { URL.revokeObjectURL(url); }
+  } catch (e) { say('Could not export the plan: ' + (e.message || e)); }
+}

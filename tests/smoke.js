@@ -3006,4 +3006,18 @@ test('plant lists: a planting order along the hedge, with gaps, repeated; shown 
   eq(app.errors, [], 'no errors');
 });
 
+test('export for your own layout: the plan as an SVG drawing and a large PNG, with or without labels', async open => {
+  const app = await open(sample(), { hash: '#presentation' }), p = app.page;
+  await p.waitForSelector('#xpSvg');
+  await p.click('#xpSvg'); await p.waitForFunction(() => window.__mock.saved.length === 1, null, { timeout: 30000 });
+  const svg = await p.evaluate(async () => { const f = window.__mock.saved[0]; return { name: f.filename, text: await f.blob.text() }; });
+  ok(/planting plan\.svg$/.test(svg.name), 'named after the garden, got ' + svg.name);
+  ok(svg.text.startsWith('<svg') && /<text/.test(svg.text) && /Lav|Lavender/.test(svg.text), 'a drawing with its labels');
+  await p.selectOption('#xpLab', 'clean'); await p.click('#xpPng'); await p.waitForFunction(() => window.__mock.saved.length === 2, null, { timeout: 30000 });
+  const png = await p.evaluate(async () => { const f = window.__mock.saved[1]; const b = await createImageBitmap(f.blob); return { name: f.filename, type: f.blob.type, w: b.width }; });
+  ok(/\(no labels\)\.png$/.test(png.name) && png.type === 'image/png' && png.w === 6000, 'a 6000-pixel PNG without labels, got ' + JSON.stringify(png));
+  ok(/Saved/.test(await p.textContent('#xpMsg')), 'and says so');
+  eq(app.errors, [], 'no errors');
+});
+
 run();
