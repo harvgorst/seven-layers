@@ -1455,21 +1455,29 @@ test('reload: the chosen theme is set before the page is first drawn, so the bas
   eq(app.errors, [], 'no page errors');
 });
 
-test('labels: a tight halo over the photo; on screen they stay one size when zooming, or grow with the plan if chosen', async open => {
+test('labels: a tight halo over the photo; lettering on the drawing that grows with the plan, and is left off when too small to read', async open => {
   const sizes = app => app.page.$$eval('#map text[pointer-events=auto]', ts => { const k = document.getElementById('map').getScreenCTM().a; return ts.map(t => +t.getAttribute('font-size') * k); });
-  let app = await open(sample());
+  const app = await open(sample());
   const halo = await app.page.evaluate(() => { const m = document.getElementById('map'); m.classList.add('over-photo'); const t = m.querySelector('text[pointer-events=auto]'), cs = getComputedStyle(t); const r = parseFloat(cs.strokeWidth) / parseFloat(cs.fontSize); m.classList.remove('over-photo'); return r; });
   ok(halo > 0 && halo <= 0.12, 'the halo over the photo is tight, got ' + halo.toFixed(3) + ' of the type size');
   const a = await sizes(app); await app.page.click('#zIn'); await app.page.click('#zIn'); await app.page.waitForTimeout(200); const b = await sizes(app);
-  ok(a.length && Math.abs(Math.min(...a) - 10) < 0.2 && Math.abs(Math.min(...b) - 10) < 0.2, `by default labels stay 10 px on screen, got ${Math.min(...a)} then ${Math.min(...b)}`);
-  await app.close();
-  app = await open({ ...sample(), 'settings/prefs': { labelZoom: 'plan', themeV: 1 } });
-  const c = await sizes(app); await app.page.click('#zIn'); await app.page.click('#zIn'); await app.page.waitForTimeout(200); const d = await sizes(app);
-  ok(Math.abs(Math.min(...c) - 10) < 0.2, 'at 100% they start the same size, got ' + Math.min(...c));
-  ok(Math.abs(Math.min(...d) / Math.min(...c) - 1.96) < 0.05, `grown with the plan, two zoom-ins make them 1.96 times larger, got ${(Math.min(...d) / Math.min(...c)).toFixed(2)}`);
+  ok(a.length && b.length, 'labels show at 100% and zoomed in');
+  ok(Math.abs(Math.min(...b) / Math.min(...a) - 1.96) < 0.05, `like lettering on paper, two zoom-ins make them 1.96 times larger, got ${(Math.min(...b) / Math.min(...a)).toFixed(2)}`);
   await app.page.evaluate(() => { location.hash = '#preferences'; }); await app.page.waitForTimeout(300);
-  eq(await app.page.$eval('#pf-zoom', s => s.value), 'plan', 'the preference shows the choice');
+  eq(await app.page.$$eval('#pf-zoom', s => s.length), 0, 'no "When zooming" choice in Preferences');
   eq(app.errors, [], 'no page errors');
+  await app.close();
+  /* a 30 m plot in a laptop window: zoomed out, names would be under 5 px, so they and their edge columns are left off */
+  const big = await open(require('./themed-garden').themedGarden(), { viewport: { width: 1024, height: 700 } });
+  const edge = () => big.page.$$eval('#map text', ts => ts.filter(t => /^\d+ /.test(t.textContent)).length);
+  await big.page.click('#zOut'); await big.page.click('#zOut'); await big.page.waitForTimeout(200);
+  eq((await sizes(big)).length, 0, 'zoomed out, no plant names');
+  ok(await edge() === 0, 'and no edge column of names with their totals');
+  for (let i = 0; i < 4; i++) await big.page.click('#zIn');
+  await big.page.waitForTimeout(200);
+  ok((await sizes(big)).length > 0 && Math.min(...await sizes(big)) >= 5, 'zoomed in, the names are back and readable');
+  eq(big.errors, [], 'no page errors');
+  await big.close();
 });
 
 test('plan lettering: Drafting table (the default) letters the plan in Plex Sans Condensed, other themes keep Georgia', async open => {
@@ -3324,6 +3332,47 @@ test('plan page: with nothing for the key, the key column goes and the plan take
   const r = await p.evaluate(() => ({ tb: !!document.querySelector('.bsheet .tb'), key: document.querySelector('.bsheet .key')?.textContent || '', w: document.querySelector('.bsheet .bplan').offsetWidth, fw: document.querySelector('.bsheet .frame').offsetWidth }));
   ok(!r.tb && r.w > r.fw - 4, 'no key column; the plan fills the frame, got ' + JSON.stringify(r));
   eq(a.errors, [], 'no errors');
+});
+
+/* A garden as a designer plants it (tests/themed-garden.js): 24 species in repeating drifts over a 30 x 22 m plot */
+const { themedGarden } = require('./themed-garden');
+const bookletPlans = async app => {
+  await app.page.click('#navPres');
+  await app.page.waitForFunction(() => document.querySelectorAll('#presPages .bpage').length > 0, null, { timeout: 20000 });
+  await app.page.waitForTimeout(2500);
+  return app.page.evaluate(() => ({ cover: +(document.querySelector('#presPages .bpage')?.innerText.match(/plan about 1:(\d+)/)?.[1] || 0),
+    frames: Object.fromEntries(Object.entries(BK.plans || {}).map(([k, v]) => [k, v.vb])) }));
+};
+
+test('themed garden: the booklet plan keeps its scale when the label columns cannot fit beside it at 8 pt', async open => {
+  const seed = themedGarden(), g = seed['gardens/g1']; let n = 0;   // its trees and ten bulb clumps, in one phase
+  g.plantings = g.plantings.filter(q => { const r = seed['plants/' + q.plantId].role; return ['canopy', 'understory'].includes(r) || (r === 'tuber' && n++ < 10); });
+  g.phaseNames = ['All']; g.plantings.forEach(q => { q.phase = 1; });
+  const app = await open(seed), r = await bookletPlans(app);
+  ok(r.cover > 0 && r.cover <= 200, 'a 30 m plot draws at about 1:110 to 1:200 on A4, got 1:' + r.cover);
+  ok(r.frames.named && r.frames.named[0] < 30 * 1.6, 'the named plan picture is the plot and a margin, not columns of names far wider than it, got ' + JSON.stringify(r.frames.named));
+  eq(app.errors, [], 'no page errors');
+});
+
+test('themed garden: no booklet plan picture runs away, page by phase or all on one page', async open => {
+  const app = await open(themedGarden());
+  let r = await bookletPlans(app);
+  for (const [k, vb] of Object.entries(r.frames)) ok(vb[0] < 30 * 6 && vb[1] < 22 * 6, `${k}: the picture stays within a few plot widths, got ${vb.map(v => v.toFixed(1)).join(' x ')} m`);
+  ok(r.cover > 0 && r.cover < 1000, 'the cover scale is a real scale, got 1:' + r.cover);
+  eq(app.errors, [], 'no page errors');
+});
+
+test('themed garden: order lists, the schedule and its copy keep two cultivars of one species apart', async open => {
+  const app = await open(themedGarden());
+  await app.go('#schedule');
+  const rows = await app.page.$$eval('#orderLists tr', rs => rs.map(r => r.innerText.replace(/\s+/g, ' ')).filter(t => /Tulipa/.test(t)));
+  eq(rows.length, 2, 'two tulip lines on the order');
+  ok(/Tulipa ‘Ballerina’/.test(rows.join()) && /Tulipa ‘[^’]+’/.test(rows[1]) && rows[0].split(' Tulip ')[0] !== rows[1].split(' Tulip ')[0], 'each named with its cultivar, got ' + JSON.stringify(rows));
+  const sched = await app.page.$$eval('#sched tr', rs => rs.map(r => r.innerText.replace(/\s+/g, ' ')).filter(t => /Tulipa/.test(t)));
+  ok(sched.every(t => /Tulipa ‘[^’]+’/.test(t)), 'the schedule writes the cultivar in quotes, got ' + JSON.stringify(sched));
+  const text = await app.page.evaluate(() => orderText(orderGroups()[0]));
+  ok((text.match(/Tulipa ‘[^’]+’/g) || []).length === 2, 'the copied order names both, got ' + text.split('\n').filter(l => /Tulipa/.test(l)).join(' | '));
+  eq(app.errors, [], 'no page errors');
 });
 
 run();

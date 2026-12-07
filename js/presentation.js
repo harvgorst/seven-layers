@@ -877,7 +877,7 @@ function printRender(font) {
     const px = mf * Math.max(...S.print.cells.map(([cw, ch]) => Math.min(cw / box[2], ch / box[3])));
     const want = 11.2 * Math.min(S.print.ls || 1, S.print.fz || 1);   // the smallest lettering at 8 pt, or the size picked for it
     if (!(px > 0) || Math.abs(px - want) < 0.4) break;
-    S.print.fix = (S.print.fix || 1) * want / px; renderMap(); markup = svg.innerHTML; vb = svg.getAttribute('viewBox');
+    S.print.fix = clamp((S.print.fix || 1) * want / px, 0.5, 2); renderMap();   // a correction, never a runaway markup = svg.innerHTML; vb = svg.getAttribute('viewBox');
   }
   return { markup, vb };
 }
@@ -1160,7 +1160,7 @@ async function exportScheduleXlsx() {
     if (!window.XLSX) await loadScript('https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js');
     const pick = z => scheduleRows(z).filter(r => r.p).sort((a, b) => (paletteNumber(a.id) || 1e9) - (paletteNumber(b.id) || 1e9)), rows = pick();
     const head = ['No.', 'Common name', 'Botanical name', 'Layer', 'Supply', 'Qty', 'Unit cost', 'Line total', 'Supplier'];
-    const line = r => [paletteNumber(r.id) || '', r.p.common || '', r.p.botanical || '', ROLES[r.p.role] || '', r.p.supply || '', r.qty,
+    const line = r => [paletteNumber(r.id) || '', r.p.common || '', botText(r.p), ROLES[r.p.role] || '', r.p.supply || '', r.qty,
       r.p.cost == null || r.p.cost === '' ? '' : num(r.p.cost), r.p.cost == null || r.p.cost === '' ? '' : Math.round(num(r.p.cost) * r.qty * 100) / 100, r.p.supplier || ''];
     const sum = (rs, lbl) => ['', lbl, '', '', '', rs.reduce((t, r) => t + r.qty, 0), '', Math.round(rs.reduce((t, r) => t + num(r.p.cost) * r.qty, 0) * 100) / 100, ''];
     const zs = zones(), body = !zs.length ? rows.map(line) : [...zs.map(z => [zoneName(z), pick(z)]), ['Outside any zone', pick(null)]].filter(([, rs]) => rs.length)   // split by zone, each with a subtotal

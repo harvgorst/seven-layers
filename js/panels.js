@@ -483,7 +483,7 @@ function renderSchedule() {
   let total = 0, count = 0;
   if (!rows.length) t.innerHTML = `<tbody><tr><td class="empty">${exRows.length ? 'No new plants yet.' : 'The schedule fills in as you place plants on the plan.'}</td></tr></tbody>`;
   else {
-    const rowHtml = r => { const each = num(r.p?.cost); return `<tr><td>${showCol(r.p) ? `<span class="fdot" style="background:${esc(showCol(r.p))}"></span>` : ''}${esc(r.p?.common || 'Missing species')}</td><td><i>${esc(r.p?.botanical || '')}</i>${r.p?.cultivar ? ` <i>${esc(r.p.cultivar)}</i>` : ''}</td><td>${esc(ROLES[r.p?.role] || '')}</td><td>${esc(r.p?.supply || '')}</td><td>${esc(r.p?.supplier || '')}</td><td class="n">${r.qty}</td><td class="n">${priceOr(r.p, each)}</td><td class="n">${priceOr(r.p, each * r.qty)}</td></tr>`; };
+    const rowHtml = r => { const each = num(r.p?.cost); return `<tr><td>${showCol(r.p) ? `<span class="fdot" style="background:${esc(showCol(r.p))}"></span>` : ''}${esc(r.p?.common || 'Missing species')}</td><td>${botHtml(r.p)}</td><td>${esc(ROLES[r.p?.role] || '')}</td><td>${esc(r.p?.supply || '')}</td><td>${esc(r.p?.supplier || '')}</td><td class="n">${r.qty}</td><td class="n">${priceOr(r.p, each)}</td><td class="n">${priceOr(r.p, each * r.qty)}</td></tr>`; };
     for (const r of rows) { total += num(r.p?.cost) * r.qty; count += r.qty; }
     const zs = zones(), parts = zs.length ? [...zs.map(z => [zoneName(z), scheduleRows(z)]), ['Outside any zone', scheduleRows(null)]].filter(([, rs]) => rs.length) : null;   // split by zone, each with its own count and cost
     const zoneSum = rs => { const n = rs.reduce((t, r) => t + r.qty, 0), c = rs.reduce((t, r) => t + num(r.p?.cost) * r.qty, 0); return `<tr class="zsum"><td colspan="5"></td><td class="n">${n}</td><td></td><td class="n">${money(c)}</td></tr>`; };
@@ -492,6 +492,11 @@ function renderSchedule() {
   $('schedSum').textContent = rows.length ? `${rows.length} species · ${count} plants · ${money(total)}${unpricedNote(rows)}` : '';
   renderOrders(rows);
 }
+/* a botanical name as it is written: the Latin in italics, the cultivar upright in single quotes, so two cultivars of one
+   species are never listed as the same plant (on an order a nursery would otherwise read three "Tulipa" lines as one) */
+const cvOf = p => withCultivar('', p).replace(/^ ‘|’$/g, '');
+const botText = p => { const l = latinOf(p) || p?.botanical || '', c = cvOf(p); return c ? `${l} ‘${c}’` : l; };
+const botHtml = p => { const l = latinOf(p) || p?.botanical || '', c = cvOf(p); return `<i>${esc(l)}</i>${c ? ` ‘${esc(c)}’` : ''}`; };
 function orderGroups(rows = scheduleRows()) {
   const m = new Map();
   for (const r of rows) { if (!r.p) continue; const k = (r.p.supplier || '').trim(); if (!m.has(k)) m.set(k, []); m.get(k).push(r); }
@@ -505,7 +510,7 @@ function renderOrders(rows) {
     const total = g.rows.reduce((t, r) => t + num(r.p.cost) * r.qty, 0), count = g.rows.reduce((t, r) => t + r.qty, 0);
     const short = g.rows.filter(r => { const s = stockNum(r.p.source?.stock); return s != null && r.qty > s; }), checked = Math.max(0, ...g.rows.map(r => num(r.p.source?.checkedAt)));
     return `<section class="order"><div class="row"><h3>${esc(g.supplier || 'No supplier set')}</h3><span class="note">${count} plants · ${money(total)}${checked ? ` · stock as listed on ${new Date(checked).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}` : ''}</span><span class="spacer"></span>${short.length ? `<span class="shortn">${plural(short.length, 'line')} short of stock</span>` : ''}<button class="btn sm" type="button" data-copyorder="${gi}">Copy order</button></div>
-      <table class="sched wide"><thead><tr><th>Plant</th><th>Supply</th><th>Code</th><th class="n">Qty</th><th class="n">Each</th><th class="n">Total</th><th class="n">Stock</th></tr></thead><tbody>${g.rows.map(r => { const s = stockNum(r.p.source?.stock), sh = s != null && r.qty > s; return `<tr><td><i>${esc(r.p.botanical || '')}</i> <span class="cn">${esc(r.p.common || '')}</span></td><td>${esc(r.p.supply || '')}</td><td>${esc(r.p.source?.code || '')}</td><td class="n">${r.qty}</td><td class="n">${priceOr(r.p, num(r.p.cost))}</td><td class="n">${priceOr(r.p, num(r.p.cost) * r.qty)}</td><td class="n"${sh ? ' style="color:var(--crit);font-weight:600"' : ''}>${r.p.source?.stock ? esc(r.p.source.stock) + (sh ? ` · short by ${r.qty - s}` : '') : '–'}</td></tr>`; }).join('')}</tbody></table></section>`;
+      <table class="sched wide"><thead><tr><th>Plant</th><th>Supply</th><th>Code</th><th class="n">Qty</th><th class="n">Each</th><th class="n">Total</th><th class="n">Stock</th></tr></thead><tbody>${g.rows.map(r => { const s = stockNum(r.p.source?.stock), sh = s != null && r.qty > s; return `<tr><td>${botHtml(r.p)} <span class="cn">${esc(r.p.common || '')}</span></td><td>${esc(r.p.supply || '')}</td><td>${esc(r.p.source?.code || '')}</td><td class="n">${r.qty}</td><td class="n">${priceOr(r.p, num(r.p.cost))}</td><td class="n">${priceOr(r.p, num(r.p.cost) * r.qty)}</td><td class="n"${sh ? ' style="color:var(--crit);font-weight:600"' : ''}>${r.p.source?.stock ? esc(r.p.source.stock) + (sh ? ` · short by ${r.qty - s}` : '') : '–'}</td></tr>`; }).join('')}</tbody></table></section>`;
   }).join('');
 }
 async function copyText(text, b, label) {
@@ -517,7 +522,7 @@ function orderText(g) {
   const clean = v => String(v ?? '').replace(/[\t\n]/g, ' '), total = g.rows.reduce((t, r) => t + num(r.p.cost) * r.qty, 0);
   return [`Order for ${g.supplier || 'supplier not set'}`, `${S.g?.name || ''}${S.g?.client ? ' · ' + S.g.client : ''} · ${new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}`, '',
     ['Code', 'Botanical name', 'Common name', 'Supply', 'Qty', 'Each', 'Total'].join('\t'),
-    ...g.rows.map(r => [r.p.source?.code, r.p.botanical, r.p.common, r.p.supply, r.qty, num(r.p.cost).toFixed(2), (num(r.p.cost) * r.qty).toFixed(2)].map(clean).join('\t')),
+    ...g.rows.map(r => [r.p.source?.code, botText(r.p), r.p.common, r.p.supply, r.qty, num(r.p.cost).toFixed(2), (num(r.p.cost) * r.qty).toFixed(2)].map(clean).join('\t')),
     ['', '', '', 'Total', g.rows.reduce((t, r) => t + r.qty, 0), '', total.toFixed(2)].join('\t')].join('\n');
 }
 function renderPicker() {
@@ -660,7 +665,6 @@ function renderPrefs() {
       <fieldset class="pref"><legend>Plan labels</legend>
         ${chk('pf-show', 'showLabels', 'Show plant labels')}
         <label class="field"><span>Label size</span><span class="row" style="flex-wrap:nowrap"><input type="range" id="pf-size" data-pref="labelSize" min="0.5" max="2" step="0.1" value="${P.labelSize}" style="flex:1;accent-color:var(--accent)"><output id="pf-size-v" style="min-width:3.5em;text-align:right">${Math.round(P.labelSize * 100)}%</output></span></label>
-        <label class="field"><span>When zooming</span>${sel('pf-zoom', 'labelZoom', [['screen', 'Labels stay the same size on screen'], ['plan', 'Labels grow with the plan']])}</label>
         <label class="field"><span>Label placement</span>${sel('pf-place', 'labelPlace', [['edge', 'Around the edge, with leader lines'], ['plan', 'On the plan, beside each plant']])}</label>
         <label class="field"><span>Label text</span>${sel('pf-mode', 'labelMode', [['code', 'Short code (Lav ang H)'], ['common', 'Common name'], ['botanical', 'Botanical name'], ['number', 'Numbers, with a numbered list']])}</label>
         ${chk('pf-qty', 'labelQty', 'Show quantity before the name')}

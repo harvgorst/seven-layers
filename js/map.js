@@ -7,7 +7,8 @@ let rafPending = false;
    then rows, blocks and areas, then trees and shrubs, then single plants); a label that is in the way of one already placed
    tries nearby spots, closest first, and gets a fine leader line back to its plant if it ends up more than a line away. */
 /* labels around the edge: the plan widens on both sides by edgeEx to make room for a column of labels */
-function edgeLabels() { return S.prefs.labelPlace !== 'plan' && S.prefs.showLabels !== false && !S.print?.noEdge; }
+let labelsTiny = false;   // set as the plan is drawn: plant labels would be too small to read at this zoom (see renderMap)
+function edgeLabels() { return S.prefs.labelPlace !== 'plan' && S.prefs.showLabels !== false && !S.print?.noEdge && !(labelsTiny && !S.print); }
 function edgeEx(fs, pad, numbered) {
   if (!edgeLabels() || !S.g) return 0;
   const isNum = numbered || S.prefs.labelMode === 'number', ls = fs * (numbered ? Math.max(num(S.prefs.labelSize, 1), 1.5) : num(S.prefs.labelSize, 1)), size = ls * (isNum ? 0.62 : 0.68);
@@ -406,24 +407,31 @@ function renderMap() {
   let px = (M / 900) / S.zoom;
   if (S.cx == null) { S.cx = W / 2; S.cy = D / 2; }
   S.cx = clamp(S.cx, -pad, W + pad); S.cy = clamp(S.cy, -pad, D + pad);
-  /* on screen, plant names are never smaller than about 10 px at 100% label size: the margin for edge labels grows with them,
-     which shrinks the drawing a little, so settle the size in a few passes. Prints keep their own sizes. */
-  /* with "labels grow with the plan" the size is settled as at 100% zoom and then kept on the ground, so zooming enlarges it like paper */
+  /* plant labels are lettering on the drawing, as on paper: a fixed size on the ground (a 55th of the plot's longer side, times
+     the label size), so zooming in enlarges them and zooming out shrinks them. Once a name would be under 5 px on screen it
+     can't be read, so the labels (and their edge columns) are left off until you zoom in. The rulers and scale figures stay one
+     size on screen. Prints keep their own sizes. */
   let fs = pr?.fs ?? M / 55 / S.zoom;
-  const grow = !pr && S.prefs.labelZoom === 'plan', zk = grow ? 1 : S.zoom, fs0 = grow ? M / 55 : fs;
+  const fs0 = pr ? fs : M / 55;
   let lfs = fs0;
-  if (!pr) { const bb = svg.getBoundingClientRect(); if (bb.width > 0 && bb.height > 0) for (let i = 0; i < 3; i++) {
-    const e = edgeEx(lfs, pad, false), pp = Math.max((W + pad * 2 + e * 2) / zk / bb.width, (D + pad * 2) / zk / bb.height);
-    lfs = Math.max(fs0, 10 * pp / 0.68); } }
+  labelsTiny = false;
+  if (!pr) { const bb = svg.getBoundingClientRect(); if (bb.width > 0 && bb.height > 0) {
+    const mpp = Math.max((W + pad * 2) / S.zoom / bb.width, (D + pad * 2) / S.zoom / bb.height);   // metres a screen pixel, near enough
+    labelsTiny = lfs * 0.68 * num(S.prefs.labelSize, 1) / mpp < 5; } }
   /* a booklet picture is told the space it will fill on the page (pr.cells, in px of an A4 sheet 1123 px wide, so 0.75 pt a px),
      and its lettering is settled so the smallest prints at 11.2 px, a little over 8 pt, however big the site: the plant labels
      (names at 0.68 of the label size, an area's plant count at 0.62) and the edge figures (0.9 of fs) each on their own. The
      margin round the plot grows to hold the figures. The biggest cell wins: the page takes whichever way up draws it larger. */
   if (pr?.cells) {
     const T = 11.2 * (pr.fix || 1), lsz = num(S.prefs.labelSize, 1), minL = (beds().some(b => listTotal(b)) ? 0.62 : 0.68) * lsz, fs1 = fs, pad1 = pad;
+    /* names in a column down each side print at 8 pt whatever the scale, so each column takes a fixed width of the page.
+       When the two would take more than half the widest cell, there's no scale at which plan and columns both fit (the sizes
+       would only grow and the plan shrink to nothing), so the names go on the plan instead, as on a scaled sheet */
+    if (edgeLabels() && 2 * edgeEx(1, 0, false) * T * (pr.ls || 1) / minL > Math.max(...pr.cells.map(([cw]) => cw)) / 2) pr.noEdge = true;
     for (let i = 0; i < 5; i++) {
       const e = edgeEx(lfs, pad, false), pp = Math.min(...pr.cells.map(([cw, ch]) => Math.max((W + pad * 2 + e * 2) / cw, (D + pad * 2 + fs * 3) / ch)));
-      lfs = Math.max(fs0 * Math.min(1, pr.ls || 1), T * (pr.ls || 1) * pp / minL); fs = Math.max(fs1 * Math.min(1, pr.fz || 1), T * (pr.fz || 1) * pp / 0.9);   // the booklet's own name and figure sizes pad = Math.max(pad1, fs * 2.8);
+      lfs = Math.max(fs0 * Math.min(1, pr.ls || 1), T * (pr.ls || 1) * pp / minL); fs = Math.max(fs1 * Math.min(1, pr.fz || 1), T * (pr.fz || 1) * pp / 0.9);   // the booklet's own name and figure sizes
+      pad = Math.max(pad1, fs * 2.8);
     }
   }
   const ex = edgeEx(lfs, pad, false), vw = (W + pad * 2 + ex * 2) / S.zoom, vh = (D + pad * 2) / S.zoom;
@@ -446,7 +454,7 @@ function renderMap() {
   if (S.prefs.showRulers) for (let x = 0; x <= W + 1e-6; x += lab) parts.push(`<text ${rlBox(x - String(x).length * fs * 0.26, x + String(x).length * fs * 0.26, -fs * 1.45, -fs * 0.55)} x="${x}" y="${-fs * 0.7}" font-size="${fs * 0.9}" text-anchor="middle" style="fill:var(--muted)" pointer-events="none">${x}</text>`);
   if (S.prefs.showRulers) for (let y = lab; y <= D + 1e-6; y += lab) parts.push(`<text ${rlBox(-fs * 0.6 - String(y).length * fs * 0.52, -fs * 0.5, y - fs * 0.45, y + fs * 0.45)} x="${-fs * 0.6}" y="${y + fs * 0.3}" font-size="${fs * 0.9}" text-anchor="end" style="fill:var(--muted)" pointer-events="none">${y}</text>`);
   if (S.prefs.showRulers) parts.push(`<text ${rlBox(W + fs * 1.1, W + fs * 2.2, -fs * 1.45, -fs * 0.55)} x="${W}" y="${-fs * 0.7}" dx="${fs * 1.2}" font-size="${fs * 0.9}" style="fill:var(--muted)" pointer-events="none">m</text>`);
-  const ls = lfs * num(S.prefs.labelSize, 1), showL = S.prefs.showLabels;
+  const ls = lfs * num(S.prefs.labelSize, 1), showL = S.prefs.showLabels && !(labelsTiny && !pr);
   const NAME = ls * 0.68, NUM = NAME;   // every plant label on the plan, name, number or code, is one size
   if (aerialOn()) {   // the photo's credit in its bottom corner, on a pale strip, as maps do, so the row under the plan stays clear for the scale bar and north arrow
     const cf = fs * 0.5, cw = ESRI_ATTR.length * cf * 0.47 + cf * 0.8;

@@ -40,7 +40,7 @@ const HINTS = {
   scale: 'Click two points a known distance apart, such as the ends of a measured fence.',
 };
 
-const PREF_DEFAULTS = { labelSize: 1, showLabels: true, labelMode: 'code', labelQty: true, labelCultivar: true, showGrid: true, gridStep: 'auto', gridStrength: 'normal', showRulers: true, showScale: true, snap: 0.1, currency: '£', roleColors: {}, theme: 'drafting', themeV: 1, pgridSpace: 0.3, oudolf: false, esriKey: '', labelPlace: 'edge', labelZoom: 'screen' };
+const PREF_DEFAULTS = { labelSize: 1, showLabels: true, labelMode: 'code', labelQty: true, labelCultivar: true, showGrid: true, gridStep: 'auto', gridStrength: 'normal', showRulers: true, showScale: true, snap: 0.1, currency: '£', roleColors: {}, theme: 'drafting', themeV: 1, pgridSpace: 0.3, oudolf: false, esriKey: '', labelPlace: 'edge' };
 /* the lettering on the plan. Each theme names its face in --f-plan; prints set S.print.font. Label widths are measured
    in that face (falling back to whatever the browser actually has), so labels pack tightly and never overlap */
 const GEORGIA = 'Georgia, "Times New Roman", serif';

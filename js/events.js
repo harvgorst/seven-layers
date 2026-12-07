@@ -432,7 +432,7 @@ $('orderLists').addEventListener('click', e => { const b = e.target.closest('[da
 $('copyBtn').addEventListener('click', async () => {
   const rows = scheduleRows();
   const lines = [['Botanical name', 'Common name', 'Layer', 'Qty', 'Supply', 'Unit cost', 'Line total', 'Supplier'].join('\t')]
-    .concat(rows.map(r => [r.p?.botanical || '', r.p?.common || '', ROLES[r.p?.role] || '', r.qty, r.p?.supply || '', num(r.p?.cost).toFixed(2), (num(r.p?.cost) * r.qty).toFixed(2), r.p?.supplier || ''].join('\t')));
+    .concat(rows.map(r => [botText(r.p), r.p?.common || '', ROLES[r.p?.role] || '', r.qty, r.p?.supply || '', num(r.p?.cost).toFixed(2), (num(r.p?.cost) * r.qty).toFixed(2), r.p?.supplier || ''].join('\t')));
   const text = lines.join('\n'), b = $('copyBtn');
   try { await navigator.clipboard.writeText(text); b.textContent = 'Copied'; }
   catch { const ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); b.textContent = 'Copied'; } catch { b.textContent = 'Copy failed'; } ta.remove(); }
