@@ -423,7 +423,7 @@ function renderMap() {
     const T = 11.2 * (pr.fix || 1), lsz = num(S.prefs.labelSize, 1), minL = (beds().some(b => listTotal(b)) ? 0.62 : 0.68) * lsz, fs1 = fs, pad1 = pad;
     for (let i = 0; i < 5; i++) {
       const e = edgeEx(lfs, pad, false), pp = Math.min(...pr.cells.map(([cw, ch]) => Math.max((W + pad * 2 + e * 2) / cw, (D + pad * 2 + fs * 3) / ch)));
-      lfs = Math.max(fs0, T * pp / minL); fs = Math.max(fs1, T * pp / 0.9); pad = Math.max(pad1, fs * 2.8);
+      lfs = Math.max(fs0 * Math.min(1, pr.ls || 1), T * (pr.ls || 1) * pp / minL); fs = Math.max(fs1 * Math.min(1, pr.fz || 1), T * (pr.fz || 1) * pp / 0.9);   // the booklet's own name and figure sizes pad = Math.max(pad1, fs * 2.8);
     }
   }
   const ex = edgeEx(lfs, pad, false), vw = (W + pad * 2 + ex * 2) / S.zoom, vh = (D + pad * 2) / S.zoom;

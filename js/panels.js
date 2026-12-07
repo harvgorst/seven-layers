@@ -24,13 +24,13 @@ function renderTools() {
     const v = [...sp.values()], n = k => v.filter(k).length;
     h = `${MONTH_NAMES[S.season - 1]}: ${n(w => w === 'flower')} of ${v.length} species in flower, ${n(w => w && w !== 'flower' && w !== 'evergreen')} with a harvest, berries, autumn colour, stems or foliage, ${n(w => w === 'evergreen')} evergreen. The rest are drawn faint.`;
   }
-  else if (S.tool === 'select' && S.g && !S.g.underlay) h = 'Start with Site plan ▾ to bring in your survey, or draw straight onto the plot. ' + HINTS.select;
+  else if (S.tool === 'select' && S.g && !S.g.underlay) h = 'Start with Background ▾ to bring in your survey, or draw straight onto the plot. ' + HINTS.select;
   else if (S.tool === 'select' && S.g?.underlay && !S.g.underlay.calibrated) h = 'Your plan isn’t scaled yet. Use Set scale and click two points a known distance apart.';
   $('hint').textContent = h; $('hint').title = h;
   const u = S.g?.underlay;
   $('ulImport').disabled = !S.g || S.busy || (S.loaded && S.online && !S.assets); $('geoImport').disabled = !S.g;
   $('ulImport').textContent = S.busy ? 'Importing…' : u ? 'Replace plan…' : 'Import plan…';
-  $('ulMenuBtn').textContent = (u && !u.calibrated ? 'Site plan · not scaled' : 'Site plan') + ' ▾';
+  $('ulMenuBtn').textContent = (u && !u.calibrated ? 'Background · not scaled' : 'Background') + ' ▾';
   updateClear();
   $('ulScale').disabled = !u; $('ulRemove').disabled = !u; $('ulToggle').disabled = !u; $('ulOpacity').disabled = !u;
   $('ulScale').setAttribute('aria-pressed', S.tool === 'scale');

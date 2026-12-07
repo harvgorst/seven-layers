@@ -240,11 +240,11 @@ function planCells(mode) {
 async function planImage(mode = 'named', phase = 0) {
   if (aerialOn()) await aerialReady(S.g.aerial).p;
   const font = await printFont();
-  const ck = mode + (phase || ''), key = JSON.stringify([phase, font, S.g.id, S.g.updatedAt, mode, bk().planLabels, bk().planOrient, bk().planCounts, S.prefs.labelQty, S.prefs.labelSize, S.prefs.labelPlace, S.view, aerialOn(), [...S.layers], S.showExisting, S.plants.length, S.prefs.roleColors, S.prefs.pgridSpace, S.prefs.oudolf, S.g.oudolf, S.plants.map(p => [p.planColor, p.planPattern, p.spacing, p.density].join()).join()]);
+  const ck = mode + (phase || ''), key = JSON.stringify([phase, font, S.g.id, S.g.updatedAt, mode, bk().planLabels, bk().planOrient, bk().planCounts, bk().planNameSize, bk().planFigSize, S.prefs.labelQty, S.prefs.labelSize, S.prefs.labelPlace, S.view, aerialOn(), [...S.layers], S.showExisting, S.plants.length, S.prefs.roleColors, S.prefs.pgridSpace, S.prefs.oudolf, S.g.oudolf, S.plants.map(p => [p.planColor, p.planPattern, p.spacing, p.density].join()).join()]);
   const C = (BK.plans ||= {});
   if (C[ck]?.img && C[ck].key === key) return C[ck].img;
   const save = { zoom: S.zoom, cx: S.cx, cy: S.cy, sel: S.sel, multi: S.multi, mode: S.prefs.labelMode, qty: S.prefs.labelQty, size: S.prefs.labelSize, cv: S.prefs.labelCultivar, show: S.prefs.showLabels, drag: S.drag, cal: S.cal };
-  S.zoom = 1; S.cx = null; S.cy = null; S.sel = null; S.multi = []; S.drag = null; S.cal = null; S.print = { font, img: true, phase, cells: planCells(mode), counts: bk().planCounts && bk().planLabels === 'numbers' };
+  S.zoom = 1; S.cx = null; S.cy = null; S.sel = null; S.multi = []; S.drag = null; S.cal = null; S.print = { font, img: true, phase, cells: planCells(mode), counts: bk().planCounts && bk().planLabels === 'numbers', ls: num(bk().planNameSize, 100) / 100, fz: num(bk().planFigSize, 100) / 100 };
   if (mode === 'clean') S.prefs.showLabels = false;
   else if (bk().planLabels === 'numbers') { S.prefs.showLabels = true; S.prefs.labelMode = 'number'; S.prefs.labelQty = false; S.prefs.labelSize = Math.max(num(save.size, 1), 1.6); }
   else { S.prefs.showLabels = true; S.prefs.labelMode = 'common'; S.prefs.labelCultivar = true; }
@@ -315,7 +315,7 @@ function bookletPages(planImg, forExport) {
     /* an A4 portrait sheet keeps the key down the right, so a tall plan gets the page's full height; Automatic takes whichever draws the plan larger */
     const cellFor = pt => pt ? [468 - 44, 1021] : [797 - 44, 692], fitIn = pt => P?.vb ? Math.min(cellFor(pt)[0] / P.vb[0], cellFor(pt)[1] / P.vb[1]) : 0;
     const port = b.planOrient === 'portrait' || (b.planOrient === 'auto' && fitIn(true) > fitIn(false) * 1.08);
-    const KEYH = (port ? 1065 : 736) - 26 - 21 - 5 - (exRows.length ? 18 : 0) - (ph ? 24 : 0),   /* the key has the sheet's whole right-hand column, less its padding, heading, gaps and any phase name */ KL = [[268, 1, 12.5], [340, 1, 12], [340, 1, 11], [380, 2, 11]];   /* never below 11 px: 8 pt on the printed page */
+    const KEYH = (port ? 1065 : 736) - 26 - 21 - 5 - (exRows.length ? 18 : 0) - (ph ? 24 : 0),   /* the key has the sheet's whole right-hand column, less its padding, heading, gaps and any phase name */ KL = [[268, 1, 12.5], [340, 1, 12], [340, 1, 11], [380, 2, 11]].map(([w, c, f]) => [w, c, +(f * num(b.planKeySize, 100) / 100).toFixed(2)]);   /* never below 11 px: 8 pt on the printed page */
     const rowH = (r, [w, cols, fs]) => { const kn = String(numd ? r.n : P?.coded.has(r.id) ? code(r.p) : ''), colW = (w - 32 - (cols - 1) * 10) / cols;
       return keyLines(r.p, fs, colW - 15 - 12 - fontW(kn, `600 ${fs}px ${bkFonts(forExport).body}`) - 2, forExport) * fs * 1.2 + (fs > 9 ? 5 : 3); };
     const keyFit = L => { const hs = unl.map(r => rowH(r, L)), cols = Array(L[1]).fill(0); let n = 0;   // grid rows: each row as tall as its taller entry
@@ -429,6 +429,7 @@ function renderPresSettings() {
       <label class="field"><span>Plan page</span><select data-bk="planOrient" aria-label="Which way up the planting plan page is">${[['landscape', 'Landscape'], ['portrait', 'Portrait, for a tall plan'], ['auto', 'Whichever draws the plan larger']].map(([v, l]) => `<option value="${v}"${b.planOrient === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
       <label class="field"><span>Number plants</span><select data-bk="numberOrder" aria-label="How the plants are numbered"><option value="az">A–Z by name</option><option value="layer"${b.numberOrder === 'layer' ? ' selected' : ''}>By layer, canopy first</option></select></label>
       <label class="field"><span>Plan labels</span><select data-bk="planLabels" aria-label="How plants are labelled on the presentation plan"><option value="names">Plant names</option><option value="numbers"${b.planLabels === 'numbers' ? ' selected' : ''}>Numbers, with the list beside the plan</option></select></label>
+      <div class="field"><span>Plan page lettering</span><span style="display:flex;flex-direction:column;gap:4px;flex:1">${[['planNameSize', 'Plant names'], ['planFigSize', 'Measurements and area names'], ['planKeySize', 'Key beside the plan']].map(([k, l]) => `<label style="display:flex;gap:6px;align-items:center;justify-content:space-between"><span class="note" style="margin:0">${l}</span><select data-bk="${k}" aria-label="${l} size">${[70, 85, 100, 120, 140, 170, 200].map(v => `<option value="${v}"${num(b[k], 100) === v ? ' selected' : ''}>${v}%</option>`).join('')}</select></label>`).join('')}</span></div>
       ${b.planLabels === 'numbers' ? `<label class="checks" title="Each number on the plan is followed by how many plants it labels, for example 12 (7)"><input type="checkbox" data-bk="planCounts"${b.planCounts ? ' checked' : ''}> Show how many beside each number</label>` : ''}`)}
     ${sec('pricing', 'Pricing', `<label class="field"><span>Prices</span><select data-bk="prices" aria-label="How prices show in the booklet">${[['none', 'None'], ['rough', 'Rough estimate'], ['itemised', 'Itemised']].map(([v, l]) => `<option value="${v}"${b.prices === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
       ${b.prices === 'rough' ? `<label class="field"><span>Give or take %</span><input type="number" min="0" max="50" step="5" data-bk="band" value="${num(b.band, 15)}"></label>` : ''}
@@ -739,8 +740,9 @@ function printRender(font) {
   if (S.print?.cells) for (let i = 0; i < 2; i++) {
     const box = printBox(markup, vb, font), mf = Math.min(...[...markup.matchAll(/font-size="([\d.]+)"/g)].map(m => +m[1]));
     const px = mf * Math.max(...S.print.cells.map(([cw, ch]) => Math.min(cw / box[2], ch / box[3])));
-    if (!(px > 0) || Math.abs(px - 11.2) < 0.4) break;
-    S.print.fix = (S.print.fix || 1) * 11.2 / px; renderMap(); markup = svg.innerHTML; vb = svg.getAttribute('viewBox');
+    const want = 11.2 * Math.min(S.print.ls || 1, S.print.fz || 1);   // the smallest lettering at 8 pt, or the size picked for it
+    if (!(px > 0) || Math.abs(px - want) < 0.4) break;
+    S.print.fix = (S.print.fix || 1) * want / px; renderMap(); markup = svg.innerHTML; vb = svg.getAttribute('viewBox');
   }
   return { markup, vb };
 }

@@ -3170,4 +3170,27 @@ test('booklet text style: a bar over the text being edited makes it larger, smal
   eq(app.errors, [], 'no errors');
 });
 
+test('booklet plan page: plant names, measurements and the key can each be set larger or smaller', async open => {
+  const app = await open(sample(), { hash: '#presentation' }), p = app.page;
+  await p.waitForSelector('.bsheet img[data-plan]');
+  /* printed sizes: the plan picture's lettering over its width, and the key's text */
+  const sizes = () => p.evaluate(() => { const c = BK.plans.named, f = re => +(c.svg.match(re) || [])[1];
+    return { fig: f(/font-size="([\d.]+)"[^>]*>0</), name: f(/font-size="([\d.]+)"[^>]*>Old birch/), w: c.vb[0] }; });
+  const key = () => p.evaluate(() => parseFloat(getComputedStyle(document.querySelector('.bsheet .kr')).fontSize));
+  const wait = () => p.waitForTimeout(1500);
+  const s0 = await sizes();
+  await p.selectOption('[data-bk=planNameSize]', '140'); await wait();
+  const s1 = await sizes();
+  ok(s1.name / s1.fig > s0.name / s0.fig * 1.25, 'names larger against the figures');
+  await p.selectOption('[data-bk=planFigSize]', '170'); await wait();
+  const s2 = await sizes();
+  ok(s2.fig / s2.name > s1.fig / s1.name * 1.4, 'figures larger against the names');
+  await p.selectOption('[data-bk=planLabels]', 'numbers'); await wait();
+  const k0 = await key();
+  await p.selectOption('[data-bk=planKeySize]', '120'); await wait();
+  ok(await key() > k0 * 1.1, 'the key larger');
+  eq(await p.evaluate(() => [S.g.booklet.planNameSize, S.g.booklet.planFigSize, S.g.booklet.planKeySize]), ['140', '170', '120'], 'kept with the garden');
+  eq(app.errors, [], 'no errors');
+});
+
 run();
