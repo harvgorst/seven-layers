@@ -551,7 +551,6 @@ html[data-skin=xp] .pgrid button { border-radius: 0; }
 .btable td { border-bottom: 1px solid var(--bk-soft); padding: 6px 8px; vertical-align: top; }
 .btable .n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .btable .no { width: 28px; color: var(--bk-muted); }
-.btable .cd { width: 62px; font-weight: 600; white-space: nowrap; }
 .btable .swv { margin-right: 7px; vertical-align: -1px; }
 .btable .lr { display: inline-block; width: 12px; height: 3px; margin-right: 7px; vertical-align: 3px; }
 .btable tr.sub td { color: var(--bk-muted); font-size: .92em; padding-top: 3px; padding-bottom: 3px; } .btable tr.sub td:first-child { padding-left: 22px; }
