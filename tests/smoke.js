@@ -3049,4 +3049,34 @@ test('export for your own layout: plant photos as a zip, numbered and named by b
   eq(app.errors, [], 'no errors');
 });
 
+test('booklet wording: click a heading or line on a page and type; kept with the garden, in the PDF, and put back on request', async open => {
+  const app = await open(sample(), { hash: '#presentation' }), p = app.page;
+  await p.waitForSelector('.bpage .bktext');
+  const sel = '.bpage h3 [data-ek^="Plant schedule|h3"], .bpage h3[data-ek^="Plant schedule|h3"]';
+  await p.click(sel); await p.keyboard.press('Control+A'); await p.keyboard.type('What we will plant'); await p.keyboard.press('Enter');
+  eq(await p.evaluate(() => Object.values(S.g.booklet.edits)), ['What we will plant'], 'kept with the garden');
+  const sub = '.bpage .bsub[data-ek^="Plant schedule|bsub"]';
+  await p.click(sub); await p.keyboard.press('Control+A'); await p.keyboard.type('Sizes as supplied.'); await p.keyboard.press('Tab');
+  eq(Object.keys(await p.evaluate(() => S.g.booklet.edits)).length, 2, 'a line too');
+  await p.click('.bcover .eb'); await p.keyboard.press('Control+A'); await p.keyboard.type('Garden proposal'); await p.keyboard.press('Enter');
+  eq(await p.evaluate(() => S.g.booklet.subtitle), 'Garden proposal', 'the cover heading is the Heading setting');
+  await p.waitForFunction(() => [...document.querySelectorAll('.bpage .bh span')].some(s => s.textContent.includes('Garden proposal')));
+  await p.click('.bpage h3 [data-ek^="Plant schedule|h3"], .bpage h3[data-ek^="Plant schedule|h3"]'); await p.keyboard.press('Escape');
+  eq((await p.textContent(sel)).trim(), 'What we will plant', 'Esc keeps the wording');
+  await p.evaluate(() => { const x = S.g.plantings[0]; S.g.plantings.push({ ...x, id: 'extra', x: x.x + 1 }); saveGarden(); renderPages(); });
+  await p.waitForFunction(() => document.querySelector('.bpage .bktext'));
+  eq((await p.textContent(sel)).trim(), 'What we will plant', 'still there when the garden changes');
+  await p.click('#presPdf');
+  await p.waitForFunction(() => /PDF saved|Couldn/.test(document.getElementById('presMsg').textContent), null, { timeout: 60000 });
+  let plain = null;
+  try { const fs = require('fs'), os = require('os'), path = require('path'), f = path.join(os.tmpdir(), 'sl-words-' + process.pid + '.pdf'); fs.writeFileSync(f, await app.savedBytes(0)); plain = require('child_process').execFileSync('pdftotext', [f, '-'], { encoding: 'utf8' }); fs.unlinkSync(f); } catch {}
+  if (plain) ok(plain.includes('What we will plant') && plain.includes('Sizes as supplied.'), 'in the PDF');
+  await p.evaluate(() => undo()); await p.waitForTimeout(300);
+  await p.click('[data-bkreword]');
+  await p.waitForFunction(() => [...document.querySelectorAll('.bpage h3')].some(h => h.textContent.trim() === 'Plant schedule'));
+  ok(!(await p.evaluate(() => S.g.booklet.edits)), 'put back');
+  eq((await p.textContent(sel)).trim(), 'Plant schedule', 'the original heading');
+  eq(app.errors, [], 'no errors');
+});
+
 run();

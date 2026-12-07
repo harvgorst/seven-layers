@@ -380,6 +380,10 @@ fieldset.pref { border: 1px solid var(--line); border-radius: 12px; padding: 14p
 .bcover .cl h1 { font-family: var(--f-display); font-weight: 600; font-size: 64px; line-height: 0.96; margin: 14px 0 0; letter-spacing: -0.02em; color: var(--bk-ink); overflow-wrap: break-word; }
 .bcover .meta { display: grid; grid-template-columns: auto 1fr; gap: 7px 20px; font-size: 14px; border-top: 1px solid var(--bk-ink); padding-top: 14px; }
 .bcover .meta span:nth-child(odd) { font-size: 12px; color: var(--bk-muted); padding-top: 2px; }
+.bktext { outline: 1px dashed transparent; outline-offset: 3px; border-radius: 2px; cursor: text; }
+.bktext:hover { outline-color: rgba(120, 120, 110, .55); }
+.bktext:focus { outline: 2px solid var(--accent, #5b7a4a); background: rgba(255, 255, 255, .6); }
+.bpage .bsub, .bpage .bnotes { white-space: pre-line; }
 .bcover .intro { font-size: 14.5px; line-height: 1.55; color: var(--bk-ink); max-width: 36ch; white-space: pre-line; }
 .bcover .cr { flex: 1; display: flex; align-items: center; justify-content: center; padding: 44px; }
 .bcover .cr img, .bplan img { max-width: 100%; max-height: 100%; object-fit: contain; display: block; }

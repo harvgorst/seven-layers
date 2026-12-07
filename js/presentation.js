@@ -294,8 +294,8 @@ function bookletPages(planImg, forExport) {
   const pages = [];
   const head = sec => `<div class="bh"><span>${esc(b.subtitle || 'Planting proposal')} · ${esc(title)}</span><span>${esc(sec)}</span></div>`;
   const lc = p => `var(--r-${layerOf(p.role)})`, bands = LAYER_ORDER.map(k => `<div style="background:var(--r-${k})"></div>`).join('');
-  if (b.pages.cover) pages.push({ cls: 'bcover', html: `<div class="strata">${bands}</div><div class="cl"><div>${logoUrl() ? `<img class="blogo" src="${esc(logoUrl())}" alt="">` : ''}<div class="eb">${esc(b.subtitle || 'Planting proposal')}</div><h1>${esc(title)}</h1></div>
-      <div style="display:flex;flex-direction:column;gap:22px">${b.intro ? `<div class="intro">${esc(b.intro)}</div>` : ''}
+  if (b.pages.cover) pages.push({ cls: 'bcover', html: `<div class="strata">${bands}</div><div class="cl"><div>${logoUrl() ? `<img class="blogo" src="${esc(logoUrl())}" alt="">` : ''}<div class="eb" data-bkset="subtitle">${esc(b.subtitle || 'Planting proposal')}</div><h1>${esc(title)}</h1></div>
+      <div style="display:flex;flex-direction:column;gap:22px">${b.intro ? `<div class="intro" data-bkset="intro">${esc(b.intro)}</div>` : ''}
       <div class="meta">${g.client ? `<span>Client</span><span>${esc(g.client)}</span>` : ''}${b.site ? `<span>Site</span><span>${esc(b.site)}</span>` : ''}${b.designer ? `<span>Designer</span><span>${esc(b.designer)}</span>` : ''}${b.date ? `<span>Date</span><span>${esc(b.date)}</span>` : ''}${pal.length ? `<span>Planting</span><span>${pal.reduce((t, r) => t + r.qty, 0)} new plants, ${pal.length} species</span>` : ''}<span>Plot</span><span>${+num(g.width).toFixed(1)} × ${+num(g.depth).toFixed(1)} m{{scale}}</span></div></div></div>
       <div class="cr">${planImg.clean ? `<img data-plan="clean" src="${planImg.clean}" alt="">` : ''}</div>`, foot: false });
   const PHT = phaseTotals(); let planScale = 0;
@@ -392,7 +392,7 @@ function bookletPages(planImg, forExport) {
     pages.push({ html: `${head('Pricing')}<h3>Pricing</h3><p class="bsub">${esc(b.date || '')}${rough ? `${b.date ? '. ' : ''}Plant supply is a rough estimate, give or take ${clamp(num(b.band, 15), 0, 50)}%, as availability and prices change.` : ''}</p>
       <div class="bbody"><div style="flex:1;max-width:640px"><table class="btable${wide ? ' rough' : ''}"><thead><tr><th>Item</th><th class="n">${rough ? 'Estimate' : 'Amount'}</th></tr></thead><tbody>${lines.map(l => `<tr><td>${esc(l.label)}</td><td class="n">${amt(l.range)}</td></tr>${l.supply ? phaseRows : ''}`).join('')}</tbody>
       <tfoot>${rate ? `<tr><td>Subtotal</td><td class="n">${amt(sub)}</td></tr><tr><td style="font-weight:400">VAT at ${num(b.vat)}%</td><td class="n" style="font-weight:400">${amt(vat)}</td></tr>` : ''}<tr class="total"><td>Total</td><td class="n">${amt(add(sub, vat))}</td></tr></tfoot></table></div>
-      ${b.notes ? `<div class="bnotes" style="flex:1">${esc(b.notes)}</div>` : ''}</div>` });
+      ${b.notes ? `<div class="bnotes" data-bkset="notes" style="flex:1">${esc(b.notes)}</div>` : ''}</div>` });
   }
   if (pages[0]?.cls === 'bcover') pages[0].html = pages[0].html.replace('{{scale}}', b.pages.plan && planScale ? `, plan about 1:${planScale} at A4` : '');
   return pages.map((pg, i) => `<div class="bpage ${pg.cls || ''}">${pg.html.replace('{{sheet}}', `${i + 1} of ${pages.length}`)}${pg.foot === false ? '' : `<div class="bf"><span>${esc([b.designer, b.date].filter(Boolean).join(' · '))}</span><span>${i + 1} / ${pages.length}</span></div>`}</div>`);
@@ -420,7 +420,7 @@ function renderPresSettings() {
       <label class="field"><span>Date</span><input type="text" data-bk="date" value="${esc(b.date)}"></label>
       <div class="field"><span>Logo</span><div class="row" style="flex-wrap:nowrap;align-items:center">${logoUrl() ? `<img src="${esc(logoUrl())}" alt="Your logo" style="max-width:96px;max-height:40px;object-fit:contain">` : ''}<label class="btn sm" style="cursor:pointer">${logoUrl() ? 'Replace' : 'Add your logo'}<input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml,.svg" data-logo hidden></label>${logoUrl() ? '<button class="btn sm" type="button" data-logodel>Remove</button>' : ''}</div></div>
       <label style="display:flex;flex-direction:column;gap:4px"><span class="lbl">Introduction (cover)</span><textarea rows="3" data-bk="intro" placeholder="A short note about the planting concept">${esc(b.intro)}</textarea></label>`)}
-    ${sec('pages', 'Pages', `<div class="pageopts">${pg('cover', 'Cover')}${pg('plan', 'Planting plan')}${pg('palette', 'Plant palette')}${pg('guilds', 'Guilds and planting lists', !guildRows().some(gd => gd.items.length))}${pg('schedule', 'Plant schedule')}${pg('calendar', 'Interest calendar')}${pg('pricing', 'Pricing')}</div>
+    ${sec('pages', 'Pages', `<p class="note" style="margin:0">Click any heading or line of text on the pages to change its wording.</p>${Object.keys(b.edits || {}).length ? `<button type="button" class="btn sm" data-bkreword style="align-self:flex-start">Put back the original wording (${Object.keys(b.edits).length})</button>` : ''}<div class="pageopts">${pg('cover', 'Cover')}${pg('plan', 'Planting plan')}${pg('palette', 'Plant palette')}${pg('guilds', 'Guilds and planting lists', !guildRows().some(gd => gd.items.length))}${pg('schedule', 'Plant schedule')}${pg('calendar', 'Interest calendar')}${pg('pricing', 'Pricing')}</div>
       <label class="field"><span>Plan page</span><select data-bk="planOrient" aria-label="Which way up the planting plan page is">${[['landscape', 'Landscape'], ['portrait', 'Portrait, for a tall plan'], ['auto', 'Whichever draws the plan larger']].map(([v, l]) => `<option value="${v}"${b.planOrient === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
       <label class="field"><span>Number plants</span><select data-bk="numberOrder" aria-label="How the plants are numbered"><option value="az">A–Z by name</option><option value="layer"${b.numberOrder === 'layer' ? ' selected' : ''}>By layer, canopy first</option></select></label>
       <label class="field"><span>Plan labels</span><select data-bk="planLabels" aria-label="How plants are labelled on the presentation plan"><option value="names">Plant names</option><option value="numbers"${b.planLabels === 'numbers' ? ' selected' : ''}>Numbers, with the list beside the plan</option></select></label>
@@ -461,6 +461,7 @@ $('presSet').addEventListener('click', e => {
   const del = e.target.closest('[data-bkdel]'); if (del) { b.lines = b.lines.filter((_, i) => i !== +del.dataset.bkdel); S.g.booklet = b; saveGarden(); renderPresSettings(); renderPages(); return; }
   if (e.target.closest('[data-logodel]')) { const old = S.prefs.logoId; delete S.prefs.logoId; savePrefs(); if (BK.localLogo) { URL.revokeObjectURL(BK.localLogo); BK.localLogo = null; } if (old && S.assets) S.assets.delete(old).catch(() => {}); renderPresSettings(); renderPages(); return; }
   const tog = e.target.closest('[data-sectog]'); if (tog) { const k = tog.dataset.sectog; PRES_SHUT[k] = !PRES_SHUT[k]; try { localStorage.setItem('sl-presShut', JSON.stringify(PRES_SHUT)); } catch (err) { /* not kept */ } tog.closest('.psec').classList.toggle('shut', PRES_SHUT[k]); tog.setAttribute('aria-expanded', String(!PRES_SHUT[k])); return; }
+  if (e.target.closest('[data-bkreword]')) { const before = JSON.stringify(S.g); S.g.booklet = { ...(S.g.booklet || {}) }; delete S.g.booklet.edits; pushHistory(before); saveGarden(); renderPresSettings(); renderPages(); return; }
   if (e.target.id === 'presPdf') exportPdf();
   if (e.target.id === 'sheetPdf') exportSheet();
   if (e.target.id === 'xpXlsx') exportScheduleXlsx();
@@ -478,7 +479,59 @@ async function renderPages() {
   const pages = bookletPages(img, false);
   const w = Math.min(wrap.clientWidth - 12, 1123), k = Math.max(0.3, w / 1123);
   wrap.innerHTML = pages.length ? pages.map(h => `<div class="pwrap" style="width:${(/^<div class="bpage [^"]*\bbport\b/.test(h) ? 794 : 1123) * k}px;height:${(/^<div class="bpage [^"]*\bbport\b/.test(h) ? 1123 : 794) * k}px">${h.replace('<div class="bpage', `<div style="transform:scale(${k})" class="bpage`)}</div>`).join('') : '<p class="empty">Turn on at least one page.</p>';
+  bookText(wrap, true);
 }
+/* ----- your own wording: click a heading or note on a page and type. Cover, notes and the heading come from the settings
+   and change them; every other heading and line is kept by page and place, so the plant lists and tables still update ----- */
+function bookText(root, live) {
+  const edits = S.g?.booklet?.edits || {}, seen = {};
+  for (const pg of root.querySelectorAll('.bpage')) {
+    const sec = pg.classList.contains('bcover') ? 'Cover' : pg.querySelector('.bh span:last-child')?.textContent || 'Page';
+    for (const el of pg.querySelectorAll('h1, h3, .eb, .bsub, .intro, .bnotes')) {
+      if (el.closest('table')) continue;
+      let t = el;
+      if (el.children.length) {   // a heading with its page count after it: only the words before it are yours
+        if (![...el.children].every(c => c.classList.contains('pg'))) continue;
+        t = document.createElement('span'); while (el.firstChild && !el.firstChild.classList?.contains('pg')) t.appendChild(el.firstChild); el.prepend(t);
+      }
+      if (!el.dataset.bkset) {
+        const kind = el.tagName === 'H1' || el.tagName === 'H3' ? el.tagName.toLowerCase() : el.classList[0], at = sec + '|' + kind;
+        const key = t.dataset.ek = at + '|' + (seen[at] = (seen[at] ?? -1) + 1);
+        t.dataset.orig = t.textContent.trim();
+        if (edits[key] != null) { t.textContent = edits[key] + (t === el ? '' : ' '); t.classList.add('bkedited'); }
+      } else if (t !== el) t.dataset.bkset = el.dataset.bkset;
+      if (live) { t.contentEditable = 'true'; t.spellcheck = true; t.classList.add('bktext'); t.title = 'Click to change the wording. Clear it to go back to the original.'; }
+    }
+  }
+}
+function saveBookText(t) {
+  if (!S.g || !t?.isConnected) return;
+  const one = /^(H1|H3|SPAN)$/.test(t.tagName) || t.classList.contains('eb');
+  let v = t.innerText.replace(/\u00a0/g, ' ').replace(/\n{3,}/g, '\n\n').trim(); if (one) v = v.replace(/\s*\n\s*/g, ' ');
+  const before = JSON.stringify(S.g), b = S.g.booklet = { ...(S.g.booklet || {}) };
+  if (t.dataset.bkset) { if ((b[t.dataset.bkset] || '') === v) return; b[t.dataset.bkset] = v; }
+  else {
+    const k = t.dataset.ek, e = { ...(b.edits || {}) };
+    if (!v || v === t.dataset.orig) delete e[k]; else e[k] = v.slice(0, 2000);
+    if (Object.keys(e).length) b.edits = e; else delete b.edits;
+    t.textContent = e[k] ?? t.dataset.orig; if (t.tagName === 'SPAN') t.textContent += ' ';
+    t.classList.toggle('bkedited', e[k] != null);
+  }
+  if (before === JSON.stringify(S.g)) return;
+  pushHistory(before); saveGarden(); renderPresSettings();
+  if (t.dataset.bkset) renderPages();   // the heading runs along the top of every page
+}
+$('presPages').addEventListener('focusout', e => { if (e.target.classList?.contains('bktext')) saveBookText(e.target); });
+$('presPages').addEventListener('keydown', e => {
+  const t = e.target.closest?.('.bktext'); if (!t) return;
+  e.stopPropagation();   // typing here is not a shortcut
+  if (e.key === 'Escape') { e.preventDefault(); t.textContent = t.dataset.bkset ? (bk()[t.dataset.bkset] || '') : (S.g.booklet?.edits?.[t.dataset.ek] ?? t.dataset.orig) + (t.tagName === 'SPAN' ? ' ' : ''); t.blur(); }
+  if (e.key === 'Enter' && (!e.shiftKey || /^(H1|H3|SPAN)$/.test(t.tagName) || t.classList.contains('eb'))) { e.preventDefault(); t.blur(); }
+});
+$('presPages').addEventListener('paste', e => {
+  if (!e.target.closest?.('.bktext')) return;
+  e.preventDefault(); document.execCommand('insertText', false, (e.clipboardData?.getData('text/plain') || '').replace(/\r/g, ''));
+});
 window.addEventListener('resize', () => { clearTimeout(BK.timer); BK.timer = setTimeout(() => renderPages(), 200); });
 /* ---------- PDFs: the plan as true vector lines, a scaled plan sheet, and the booklet ---------- */
 const pdfText = s => String(s ?? '').replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/[–—]/g, '-').replace(/×/g, 'x').replace(/€/g, 'EUR ').replace(/[^\x00-\xFF]/g, '');
@@ -757,7 +810,7 @@ async function exportPdf() {
     const canVector = await loadPdfLibs(false);
     const img = await planImages();
     if (!(await plexFiles())) host.classList.add('noplex');
-    BK.noplex = host.classList.contains('noplex'); host.innerHTML = bookletPages(img, true).join(''); BK.noplex = false; document.body.appendChild(host);
+    BK.noplex = host.classList.contains('noplex'); host.innerHTML = bookletPages(img, true).join(''); BK.noplex = false; bookText(host, false); document.body.appendChild(host);
     await Promise.all([...host.querySelectorAll('img')].map(im => im.complete ? 0 : new Promise(r => { im.onload = im.onerror = r; })));
     await document.fonts?.ready;
     const els = [...host.children], k = 297 / 1123, orient = el => el.classList.contains('bport') ? 'portrait' : 'landscape';
