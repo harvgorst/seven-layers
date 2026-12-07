@@ -48,7 +48,7 @@ function duplicateSpecies(id) {
   const p = plantById(id); if (!p) return;
   const c = JSON.parse(JSON.stringify(p));
   for (const k of ['example', 'check', 'updatedAt', '_touched', '_pfafGot']) delete c[k];
-  Object.assign(c, { id: uid(), _new: true, common: `${(p.common || p.botanical || 'Plant').trim()} (copy)` });
+  Object.assign(c, { id: uid(), _new: true, _dupOk: true, common: `${(p.common || p.botanical || 'Plant').trim()} (copy)` });
   S.editPlant = c; S.confirm = null; renderLibrary();
   setTimeout(() => { const el = $('sp-common'); if (el) { el.focus(); el.select(); } }, 0);
   setStatus(`A copy of ${p.common || p.botanical || 'this species'}: change what differs and save it.`);
@@ -290,6 +290,13 @@ app.addEventListener('click', async e => {
     S.plants = S.plants.filter(p => p.id !== id); if (S.activePlant === id) S.activePlant = null;
     S.editPlant = null; S.confirm = null; renderAll();
   }
+  if (act === 'saveTwin' && S.editPlant) { S.editPlant._dupOk = true; document.querySelector('[data-act=savePlant]')?.click(); return; }
+  if (act === 'useTwin' && S.editPlant) {
+    const p = S.editPlant, id = b.dataset.pid; if (!plantById(id)) return;
+    if (S.g && getPage() !== 'database' && (p._new || p._toGarden)) addToLibrary([id]);
+    const lb = p._toList && beds().find(x => x.id === p._toList); if (lb) addToList(lb, [id]);
+    S.editPlant = null; S.activePlant = id; S.tool = 'plant'; renderAll(); if (lb) openList(lb.id); return;
+  }
   if (act === 'savePlant') {
     const p = S.editPlant;
     if (!(p.common || '').trim() && (p.botanical || '').trim()) p.common = p.botanical.trim();   // a botanical name alone will do
@@ -298,7 +305,10 @@ app.addEventListener('click', async e => {
     if (num(p.height) < 0 || num(p.potSpread) < 0 || num(p.spread) < 0) { $('plantErr').textContent = 'Heights and spreads can’t be less than 0.'; return; }
     if (num(p.height) > 120 || num(p.spread) > 60) { $('plantErr').textContent = 'That height or spread looks too big: sizes are in metres.'; return; }
     if (!(num(p.spread) > 0)) { $('plantErr').textContent = 'Mature spread must be more than 0 m.'; return; }
-    const body = { ...p }; delete body._new; delete body.id; delete body.example; delete body._toGarden; delete body._toList; delete body._touched; delete body._pfafGot; delete body.check; body.updatedAt = Date.now();
+    /* a new species with the name of one already in the database: use that one, or keep a second on purpose */
+    const twin = p._new && !p._dupOk && !p.existing && S.plants.find(x => x.id !== p.id && !x.existing && spKey(x) === spKey(p));
+    if (twin) { $('plantErr').innerHTML = `${esc(withCultivar(twin.common || twin.botanical, twin))} is already in your plant database. <button class="btn sm" type="button" data-act="useTwin" data-pid="${esc(twin.id)}">Use that one</button> <button class="btn sm quiet" type="button" data-act="saveTwin">Save a second one</button>`; return; }
+    const body = { ...p }; delete body._new; delete body._dupOk; delete body.id; delete body.example; delete body._toGarden; delete body._toList; delete body._touched; delete body._pfafGot; delete body.check; body.updatedAt = Date.now();
     const orig = plantById(p.id);
     if (p.existing && !p._new && orig && !orig.existing && S.g && getPage() !== 'database') {
       /* ticking On site makes this garden its own copy: the database species, and every other garden using it, stay as they were */

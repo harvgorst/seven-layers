@@ -444,3 +444,7 @@ function plantAt(pl) {
 function radiusOf(pl) { const p = plantAt(pl); if (onGrid(p)) { const s = spacingOf(p); return hexR(Math.max(1, pl.qty || 1)) * s + s / 2; } return (spreadOf(p) / 2) * Math.sqrt(Math.max(1, pl.qty || 1)); }
 function defaultDensity(p) { const s = num(p?.spread, 0.5); return Math.round((1 / (s * s)) * 10) / 10; }
 
+
+/* what makes two species the same one: the botanical name with its cultivar, or without one the common name and cultivar */
+const spKey = p => { const n = t => String(t || '').trim().toLowerCase().replace(/[‘’`]/g, "'").replace(/\s+/g, ' ');
+  return n(p.botanical) ? 'b:' + n(p.botanical) + '|' + n(p.cultivar) : 'c:' + n(p.common) + '|' + n(p.cultivar); };

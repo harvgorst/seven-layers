@@ -2905,12 +2905,20 @@ test('plant lists: Add plants picks from the whole database; new ones join the g
   await p.click('[data-apx=add]'); await p.waitForTimeout(100);
   eq(await p.$$eval('#listBody tbody tr', l => l.length), 2, 'both on the list');
   await p.click('#lst-add');
-  eq(await p.$$eval('#addModal [data-ap]', l => l.filter(x => ['p1', 'p3'].includes(x.dataset.ap)).length), 0, 'what is on the list is not offered again');
+  eq(await p.$$eval('#addModal [data-ap]', l => l.filter(x => ['p1', 'p3'].includes(x.dataset.ap)).map(x => x.checked && x.disabled)), [true, true], 'what is on the list shows ticked and greyed, so it does not look missing');
+  // a new species named like one in the database: offered the one that is there
+  const n0 = await p.evaluate(() => S.plants.length), bot = await p.evaluate(() => plantById('p0').botanical);
+  await p.click('[data-apx=new]'); await p.fill('#sp-bot', bot); await p.click('[data-act=savePlant]'); await p.waitForTimeout(300);
+  ok(/already in your plant database/.test(await p.textContent('#plantErr')), 'warned about the twin');
+  await p.click('[data-act=useTwin]'); await p.waitForTimeout(600);
+  eq(await p.evaluate(() => S.plants.length), n0, 'no copy made');
+  ok(await p.evaluate(() => beds()[0].list.some(it => it.pid === 'p0')), 'the one in the database goes on the list');
+  await p.click('#lst-add');
   await p.click('[data-apx=new]'); await p.fill('#sp-common', 'Blackthorn'); await p.click('[data-act=savePlant]'); await p.waitForTimeout(600);
   ok(await p.isVisible('#listModal') && /Blackthorn/.test(await p.textContent('#listBody')), 'a new species made from the list goes on it and the list opens again');
   await p.click('[data-lst=close]'); await p.waitForTimeout(900);
   const lib = await p.$$eval('#lib li[data-pid]', l => l.map(x => x.dataset.pid));
-  ok(lib.length === 3 && lib.includes('p1') && lib.includes('p3'), 'they joined the garden’s library too, got ' + lib);
+  ok(lib.length === 4 && lib.includes('p1') && lib.includes('p3') && lib.includes('p0'), 'they joined the garden’s library too, got ' + lib);
   eq(app.errors, [], 'no errors');
 });
 

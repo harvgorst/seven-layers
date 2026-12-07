@@ -890,3 +890,4 @@ input[type=color].blank::-moz-color-swatch { background: repeating-linear-gradie
 .inspmore[hidden] { display: none; }
 .inspmore .moreacts { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 10px; border-top: 1px solid var(--line); }
 .inspmore > .ssub:first-child { border-top: 0; padding-top: 0; margin-top: 0; }
+.addlist label.onlist { opacity: .55; }
