@@ -7,3 +7,5 @@ dist/
 CHANGELOG.md
 # before and after pictures from tools/pictures.js
 pictures/
+# the Playwright plugin's screenshots and page snapshots
+.playwright-mcp/
