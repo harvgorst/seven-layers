@@ -174,11 +174,16 @@ document.body.addEventListener('input', e => {
   const ids = spIdsOf(t); if (!ids.length) return;
   if (spLive && spLive.ids.join() !== ids.join()) flushSpLive();
   if (!spLive) spLive = { ids, before: Object.fromEntries(ids.map(id => [id, { ...plantById(id) }])) };
-  spLive.col = t.value; ids.forEach(id => { plantById(id).planColor = t.value; }); renderMapSoon();
+  t.classList.remove('blank'); spLive.col = t.value; ids.forEach(id => { Object.assign(plantById(id), colourPatch(t.value)); }); renderMapSoon();
 });
 document.body.addEventListener('change', e => {
   const t = e.target, k = t.dataset.sp; if (!k) return;
   if (k === 'planColor' && t.dataset.spids) { const ids = spIdsOf(t); if (spLive?.ids.join() === ids.join()) { spLive.col = t.value; flushSpLive(); } else setSpeciesFieldsMany(ids, { planColor: t.value }); return; }
+  if (t.dataset.spids) {   // a field shown with several species selected: what is picked goes to all of them
+    const ids = spIdsOf(t); if (!ids.length || t.value === '__mixed' || (k !== 'planPattern' && t.value === '')) return;
+    const v = k === 'planPattern' ? (t.value || null) : k === 'spacing' ? +clamp(num(t.value), 0.05, 2).toFixed(2) : k === 'spread' ? +clamp(num(t.value), 0.05, 40).toFixed(2) : +clamp(num(t.value), 0, 60).toFixed(2);
+    setSpeciesFieldsMany(ids, { [k]: v }); return;
+  }
   const p = spOf(t); if (!p) return;
   if (k === 'planColor' && spLive?.ids.join() === p.id) { spLive.col = t.value; flushSpLive(); return; }
   const v = k === 'planColor' ? t.value : k === 'planPattern' ? (t.value || null)

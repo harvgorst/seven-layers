@@ -874,3 +874,6 @@ html[data-skin=root] ::selection { background: var(--accent); color: var(--accen
   .tsep { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+/* a colour several species differ in shows blank, like a font size over mixed text */
+input[type=color].blank::-webkit-color-swatch { background: repeating-linear-gradient(135deg, #FFFFFF 0 4px, #E6E6E0 4px 6px) !important; }
+input[type=color].blank::-moz-color-swatch { background: repeating-linear-gradient(135deg, #FFFFFF 0 4px, #E6E6E0 4px 6px) !important; }

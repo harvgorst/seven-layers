@@ -99,14 +99,14 @@ function ownSize(pls, label) {
   const sp = pls.map(x => plantById(x.plantId)), multi = pls.length > 1;
   const same = f => pls.every(x => (x[f] ?? '') === (pls[0][f] ?? '')) ? (pls[0][f] ?? '') : null;
   const oneSp = sp.every(p => p.id === sp[0].id) ? sp[0] : null;
-  const ph = f => oneSp ? num(oneSp[f]).toFixed(1) : 'species';
+  const ph = f => oneSp ? num(oneSp[f]).toFixed(1) : '';
   const h = same('height'), s = same('spread'), r = same('role');
   const grid = sp.some(p => onGrid(p)), lays = OWN_LAYERS[kindOf(sp[0])], sameLays = lays && sp.every(p => (OWN_LAYERS[kindOf(p)] || []).join() === lays.join());
   const id = k => multi ? 'ms-' + k : 'pl-' + k, of = multi ? 'these plants' : 'this plant';
-  const num1 = (f, v, aria) => `<input id="${id(f[0])}" class="n" aria-label="${aria} of ${of} in metres" type="number" min="0" step="0.1" data-mf="${f}" value="${v ?? ''}" placeholder="${v === null ? 'mixed' : ph(f)}">`;
+  const num1 = (f, v, aria) => `<input id="${id(f[0])}" class="n" aria-label="${aria} of ${of} in metres" type="number" min="0" step="0.1" data-mf="${f}" value="${v ?? ''}" placeholder="${v === null ? '' : ph(f)}">`;
   const own = pls.some(x => num(x.height) > 0 || num(x.spread) > 0 || x.role);
   return `<span class="pf" title="Leave blank to follow the species"><span>${label}</span>${num1('height', h, 'Height')}${grid ? '<span class="pv">m tall</span>' : `<span class="pv">×</span>${num1('spread', s, 'Spread')}<span class="pv">m</span>`}</span>`
-    + (sameLays ? `<label class="pf"><span>Layer</span><select id="${id('layer')}" data-mf="role">${r === null ? '<option value="__mixed" selected disabled>Mixed</option>' : ''}<option value=""${r === '' ? ' selected' : ''}>As species${oneSp ? ' (' + esc(ROLES[oneSp.role] || oneSp.role) + ')' : ''}</option>${lays.map(k => `<option value="${k}"${r === k ? ' selected' : ''}>${ROLES[k]}</option>`).join('')}</select></label>` : '')
+    + (sameLays ? `<label class="pf"><span>Layer</span><select id="${id('layer')}" data-mf="role">${r === null ? '<option value="__mixed" selected disabled></option>' : ''}<option value=""${r === '' ? ' selected' : ''}>As species${oneSp ? ' (' + esc(ROLES[oneSp.role] || oneSp.role) + ')' : ''}</option>${lays.map(k => `<option value="${k}"${r === k ? ' selected' : ''}>${ROLES[k]}</option>`).join('')}</select></label>` : '')
     + (own ? `<button class="btn sm" type="button" data-act="ownReset" title="Clear ${of}' own height, spread and layer">Use species size</button>` : '');
 }
 function speciesOpts(sel) { return S.plants.slice().sort((a, b) => (a.common || '').localeCompare(b.common || '')).map(x => `<option value="${x.id}"${x.id === sel ? ' selected' : ''}>${esc(x.common)}</option>`).join(''); }
@@ -120,6 +120,20 @@ function speciesBar(p) {
     ${k === 'bulb' ? `<label class="pf"><span>Spacing</span><input class="n" type="number" min="0.05" max="2" step="0.01" data-sp="spacing" data-spid="${esc(p.id)}" value="${+spacingOf(p).toFixed(2)}" aria-label="Bulb spacing in metres"><span class="pv">m</span></label>` : ''}
     ${k === 'structure' ? `<label class="pf"><span>Height</span><input class="n" type="number" min="0" max="60" step="0.1" data-sp="height" data-spid="${esc(p.id)}" value="${num(p.height)}" aria-label="Height in metres"><span class="pv">m</span></label>
     <label class="pf"><span>Spread</span><input class="n" type="number" min="0.05" max="40" step="0.1" data-sp="spread" data-spid="${esc(p.id)}" value="${num(p.spread, 0.5)}" aria-label="Spread in metres"><span class="pv">m</span></label>` : ''}`;
+}
+/* several species selected: the same fields as for one, set on all of them. Like a font size over mixed text, a field
+   they differ in is left blank, and whatever is picked there is given to every one */
+function speciesBarMany(sps) {
+  if (sps.length === 1) return speciesBar(sps[0]);
+  const ids = esc(sps.map(p => p.id).join()), same = f => { const v = sps.map(f); return v.every(x => x === v[0]) ? v[0] : null; };
+  const col = same(p => speciesStyle(p).col.toLowerCase()), pat = same(p => p.planPattern || ''), k = same(kindOf);
+  const n1 = (f, v, min, max, step, aria) => `<input class="n" type="number" min="${min}" max="${max}" step="${step}" data-sp="${f}" data-spids="${ids}" value="${v ?? ''}" aria-label="${aria} of all ${sps.length} species">`;
+  return `<span class="ssub">${sps.length === 2 ? 'Both species' : `All ${sps.length} species`}</span>
+    <div class="pf"><span>Colour</span><input type="color"${col ? '' : ' class="blank"'} data-sp="planColor" data-spids="${ids}" value="${col || '#000000'}" aria-label="Colour of all ${sps.length} species" title="${col ? 'Sets the colour of all of them' : 'They differ now; a colour picked here is given to all of them'}" style="width:34px;height:24px;padding:1px"></div>
+    ${sps.some(p => kindOf(p) === 'bulb') ? '' : `<label class="pf"><span>Pattern</span><select data-sp="planPattern" data-spids="${ids}" aria-label="Plan pattern of all ${sps.length} species">${pat === null ? '<option value="__mixed" selected disabled></option>' : ''}<option value="">Automatic</option>${opt(PATTERNS, pat ?? '__none')}</select></label>`}
+    ${k === 'bulb' ? `<label class="pf"><span>Spacing</span>${n1('spacing', same(p => +spacingOf(p).toFixed(2)), 0.05, 2, 0.01, 'Bulb spacing')}<span class="pv">m</span></label>` : ''}
+    ${k === 'structure' ? `<label class="pf"><span>Height</span>${n1('height', same(p => num(p.height)), 0, 60, 0.1, 'Height')}<span class="pv">m</span></label>
+    <label class="pf"><span>Spread</span>${n1('spread', same(p => num(p.spread, 0.5)), 0.05, 40, 0.1, 'Spread')}<span class="pv">m</span></label>` : ''}`;
 }
 /* whatever is selected is edited in a panel of its own above the plant library, where every field has room;
    in a narrow window, where the library sits below the plan, it stays under the toolbar and wraps onto more lines */
@@ -255,7 +269,8 @@ function renderInspectorBody() {
       const bits = [plants && plural(plants, 'plant'), drifts && plural(drifts, 'drift'), beds && plural(beds, 'bed outline')].filter(Boolean).join(', ');
       const pls = items.every(m => m.kind === 'planting') ? items.map(m => m.it).filter(x => plantById(x.plantId)) : [];
       const one = pls.length && pls.every(x => x.plantId === pls[0].plantId) ? plantById(pls[0].plantId) : null;
-      el.innerHTML = `<span class="pk">${one ? plantSwatch(one, 14) + esc(one.common || 'Plant') + ' · ' : ''}${items.length} selected</span><span class="pv">${esc(bits)} · drag any of them to move them together, Shift-click to add or remove</span><span class="acts">${one && pls.length < S.g.plantings.filter(x => x.plantId === one.id).length ? `<button class="btn sm" type="button" data-act="selSpecies">Select all ${esc(one.common || 'of this species')}</button>` : ''}<button class="btn sm" type="button" data-act="duplicate" title="Duplicate (Ctrl+D)">Duplicate</button><button class="btn sm" type="button" data-act="deselect">Deselect</button><button class="btn sm danger" type="button" data-act="delete">Remove all</button></span>`;
+      const sps = [...new Set(pls.map(x => x.plantId))].map(plantById).filter(p => p && !p.existing), n = pls.reduce((t, x) => t + (x.qty || 1), 0);
+      el.innerHTML = `<span class="pk">${one ? plantSwatch(one, 14) + esc(one.common || 'Plant') + ' · ' : ''}${items.length} selected</span>${pls.length === items.length && sps.length ? speciesBarMany(sps) + `<span class="ssub">These ${plural(n, 'plant')}</span>` + ownSize(pls, 'Size') : ''}<span class="pv">${esc(bits)} · drag any of them to move them together, Shift-click to add or remove</span><span class="acts">${one && pls.length < S.g.plantings.filter(x => x.plantId === one.id).length ? `<button class="btn sm" type="button" data-act="selSpecies">Select all ${esc(one.common || 'of this species')}</button>` : ''}<button class="btn sm" type="button" data-act="duplicate" title="Duplicate (Ctrl+D)">Duplicate</button><button class="btn sm" type="button" data-act="deselect">Deselect</button><button class="btn sm danger" type="button" data-act="delete">Remove all</button></span>`;
       return;
     }
   }
