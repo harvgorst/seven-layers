@@ -121,14 +121,6 @@ function speciesBar(p) {
     ${k === 'structure' ? `<label class="pf"><span>Height</span><input class="n" type="number" min="0" max="60" step="0.1" data-sp="height" data-spid="${esc(p.id)}" value="${num(p.height)}" aria-label="Height in metres"><span class="pv">m</span></label>
     <label class="pf"><span>Spread</span><input class="n" type="number" min="0.05" max="40" step="0.1" data-sp="spread" data-spid="${esc(p.id)}" value="${num(p.spread, 0.5)}" aria-label="Spread in metres"><span class="pv">m</span></label>` : ''}`;
 }
-/* with several plants selected, one colour picker sets the plan colour of every species among them */
-function multiColour(pls) {
-  const sp = [...new Set(pls.map(x => x.plantId))].map(plantById).filter(p => p && !p.existing);
-  if (!sp.length) return '';
-  const cols = sp.map(p => speciesStyle(p).col.toLowerCase()), same = cols.every(c => c === cols[0]);
-  const what = sp.length > 1 ? `all ${sp.length} species` : esc(sp[0].common || 'this species');
-  return `<label class="pf" title="Sets the plan colour of ${what}${same ? '' : ' (they differ now)'}"><span>Colour${sp.length > 1 ? (same ? '' : ' (mixed)') : ''}</span><input type="color" data-sp="planColor" data-spids="${esc(sp.map(p => p.id).join())}" value="${cols[0]}" aria-label="Plan colour of ${what}" style="width:34px;height:24px;padding:1px"></label>`;
-}
 /* whatever is selected is edited in a panel of its own above the plant library, where every field has room;
    in a narrow window, where the library sits below the plan, it stays under the toolbar and wraps onto more lines */
 let INSP_SIDE = false;
@@ -263,7 +255,7 @@ function renderInspectorBody() {
       const bits = [plants && plural(plants, 'plant'), drifts && plural(drifts, 'drift'), beds && plural(beds, 'bed outline')].filter(Boolean).join(', ');
       const pls = items.every(m => m.kind === 'planting') ? items.map(m => m.it).filter(x => plantById(x.plantId)) : [];
       const one = pls.length && pls.every(x => x.plantId === pls[0].plantId) ? plantById(pls[0].plantId) : null;
-      el.innerHTML = `<span class="pk">${one ? plantSwatch(one, 14) + esc(one.common || 'Plant') + ' · ' : ''}${items.length} selected</span>${pls.length === items.length ? ownSize(pls, 'Size') + multiColour(pls) : ''}<span class="pv">${esc(bits)} · drag any of them to move them together, Shift-click to add or remove</span><span class="acts">${one && pls.length < S.g.plantings.filter(x => x.plantId === one.id).length ? `<button class="btn sm" type="button" data-act="selSpecies">Select all ${esc(one.common || 'of this species')}</button>` : ''}${pls.length ? `<button class="btn sm" type="button" data-act="editSpeciesBatch" title="Change the layer, size, interest or supply of the species themselves, wherever they’re used">${one ? 'Edit this species…' : 'Edit these species…'}</button>` : ''}<button class="btn sm" type="button" data-act="duplicate" title="Duplicate (Ctrl+D)">Duplicate</button><button class="btn sm" type="button" data-act="deselect">Deselect</button><button class="btn sm danger" type="button" data-act="delete">Remove all</button></span>`;
+      el.innerHTML = `<span class="pk">${one ? plantSwatch(one, 14) + esc(one.common || 'Plant') + ' · ' : ''}${items.length} selected</span><span class="pv">${esc(bits)} · drag any of them to move them together, Shift-click to add or remove</span><span class="acts">${one && pls.length < S.g.plantings.filter(x => x.plantId === one.id).length ? `<button class="btn sm" type="button" data-act="selSpecies">Select all ${esc(one.common || 'of this species')}</button>` : ''}<button class="btn sm" type="button" data-act="duplicate" title="Duplicate (Ctrl+D)">Duplicate</button><button class="btn sm" type="button" data-act="deselect">Deselect</button><button class="btn sm danger" type="button" data-act="delete">Remove all</button></span>`;
       return;
     }
   }

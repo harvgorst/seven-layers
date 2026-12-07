@@ -238,7 +238,6 @@ app.addEventListener('click', async e => {
   if (act === 'deselect') select(null);
   if (act === 'selSpecies') { const pid = selectedItems().find(m => m.kind === 'planting')?.it.plantId; if (pid) selectMany(S.g.plantings.filter(x => x.plantId === pid).map(x => ({ kind: 'planting', id: x.id }))); }
   if (act === 'ownReset') { const its = selectedItems().filter(m => m.kind === 'planting').map(m => m.it); if (its.length) { checkpoint(); for (const it of its) { delete it.height; delete it.spread; delete it.role; } saveGarden(); refreshDerived(); renderInspector(); } }
-  if (act === 'editSpeciesBatch') { const ids = [...new Set(selectedItems().filter(m => m.kind === 'planting').map(m => m.it.plantId))]; if (ids.length) openSpeciesBatch(ids); }
   if (act === 'duplicate') duplicateSel();
   if (act === 'blkDone') finishBlock(false);
   if (act === 'bedDone') finishBed();
