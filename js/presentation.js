@@ -320,7 +320,8 @@ function bookletPages(planImg, forExport) {
     const numd = b.planLabels === 'numbers', placed = new Set([...(S.g.plantings || []).map(q => q.plantId), ...(S.g.areas || []).map(a => a.plantId)]), listed = new Set(beds().filter(x => x.lx != null && x.ly != null && !x.lhide && (([cx, cy]) => cx + x.lx < 0 || cx + x.lx > S.g.width || cy + x.ly < 0 || cy + x.ly > S.g.depth)(innerPoint(bedPoly(x)))).flatMap(x => listItems(x).map(r => r.pid))),   // lists headed by their name beside the plan
       unl = numd ? palP : P ? palP.filter(r => !P.named.has(r.id) && (placed.has(r.id) || !listed.has(r.id))) : [];   // plants only in an area's plant list are listed under it on the plan
     /* an A4 portrait sheet keeps the key down the right, so a tall plan gets the page's full height; Automatic takes whichever draws the plan larger */
-    const cellFor = pt => pt ? [468 - 44, 1021] : [797 - 44, 692], fitIn = pt => P?.vb ? Math.min(cellFor(pt)[0] / P.vb[0], cellFor(pt)[1] / P.vb[1]) : 0;
+    const noKey = !unl.length && !ph && !exRows.length, kw = noKey ? 268 : 0;   // nothing for the key: the plan takes the whole sheet
+    const cellFor = pt => pt ? [468 + kw - 44, 1021] : [797 + kw - 44, 692], fitIn = pt => P?.vb ? Math.min(cellFor(pt)[0] / P.vb[0], cellFor(pt)[1] / P.vb[1]) : 0;
     const port = b.planOrient === 'portrait' || (b.planOrient === 'auto' && fitIn(true) > fitIn(false) * 1.08);
     const KEYH = (port ? 1065 : 736) - 26 - 21 - 5 - (exRows.length ? 18 : 0) - (ph ? 24 : 0),   /* the key has the sheet's whole right-hand column, less its padding, heading, gaps and any phase name */ KL = [[268, 1, 12.5], [340, 1, 12], [340, 1, 11], [380, 2, 11]].map(([w, c, f]) => [w, c, +(f * num(b.planKeySize, 100) / 100).toFixed(2)]);   /* never below 11 px: 8 pt on the printed page */
     const rowH = (r, [w, cols, fs]) => { const kn = String(numd ? r.n : P?.coded.has(r.id) ? code(r.p) : ''), colW = (w - 32 - (cols - 1) * 10) / cols;
@@ -330,17 +331,17 @@ function bookletPages(planImg, forExport) {
     let KLy = KL.find(L => keyFit(L) >= unl.length) || KL[KL.length - 1]; if (!unl.length) KLy = KL[0];
     const fit = Math.max(1, keyFit(KLy)), unlShown = unl.slice(0, fit), [tbW, keyCols, keyFs] = KLy;
     /* the plan's scale on the A4 page: the picture fills the plan cell of the sheet (796 × 736 px with the usual panel, less 22 px padding) */
-    const cellW = (port ? 468 : 796) - (tbW - 268), vb = P?.vb, ppm = vb ? Math.min((cellW - 44) / vb[0], (port ? 1021 : 692) / vb[1]) : 0, mmPx = 297 / 1123;
+    const cellW = (port ? 468 : 796) + kw - (noKey ? 0 : tbW - 268), vb = P?.vb, ppm = vb ? Math.min((cellW - 44) / vb[0], (port ? 1021 : 692) / vb[1]) : 0, mmPx = 297 / 1123;
     const ratio = ppm ? 1000 / (ppm * mmPx) : 0, nice = ratio ? (ratio < 100 ? Math.round(ratio / 5) * 5 : Math.round(ratio / 10) * 10) : 0;
     const barM = ppm ? [100, 50, 20, 10, 5, 2, 1, 0.5].find(m => m * ppm <= 150) || 0.5 : 0, barW = barM * ppm;
     const scaleBar = ppm ? `<div class="sb"><svg width="${barW.toFixed(1)}" height="6" viewBox="0 0 ${barW.toFixed(1)} 6"><rect x="0.5" y="0.5" width="${(barW - 1).toFixed(1)}" height="5" fill="none" stroke="#1F2B26" stroke-width="1"/>${[0, 2].map(q => `<rect x="${(q * barW / 4).toFixed(1)}" y="0" width="${(barW / 4).toFixed(1)}" height="6" fill="#1F2B26"/>`).join('')}</svg><div class="sbl" style="width:${barW.toFixed(1)}px"><span>0</span><span>${barM} m</span></div></div>` : '';
     const north = `<div class="na"><svg width="26" height="26" viewBox="-13 -13 26 26"><circle r="12" fill="none" stroke="#1F2B26" stroke-width="1"/><g transform="rotate(${num(g.north, 0)})"><path d="M0,-10 L4.5,6 L0,3 L-4.5,6 Z" fill="#1F2B26"/></g></svg><span>N</span></div>`;
     const meta = [['Client', g.client], ['Site', b.site]].filter(([, v]) => v);
     pages.push({ cls: 'bsheet' + (port ? ' bport' : ''), foot: false, html: `<div class="frame"><div class="bplan">${pimg ? `<img data-plan="named" data-phase="${ph}" src="${pimg}" alt="${ph ? esc(phaseTitle(ph)) : 'Planting plan'}">` : ''}</div>
-      <div class="tb" style="width:${tbW}px"><div class="key">${ph ? `<div class="kph">${esc(phaseTitle(ph))}</div>` : ''}${unl.length ? `<div class="t">${numd ? 'Plant key' : 'Not labelled on the plan'}</div>
+      ${noKey ? '' : `<div class="tb" style="width:${tbW}px"><div class="key">${ph ? `<div class="kph">${esc(phaseTitle(ph))}</div>` : ''}${unl.length ? `<div class="t">${numd ? 'Plant key' : 'Not labelled on the plan'}</div>
       <div class="unl${keyCols > 1 ? ' two' : ''}${keyFs <= 9 ? ' tiny' : ''}" style="font-size:${keyFs}px">${unlShown.map(r => `<div class="kr">${plantSwatch(r.p, 11)}${numd ? `<span class="kn">${r.n}</span>` : P?.coded.has(r.id) ? `<span class="kn">${esc(code(r.p))}</span>` : '<span></span>'}<span class="kt">${presName(r.p)}</span></div>`).join('')}</div>
       ${unl.length > unlShown.length ? `<div class="t">and ${unl.length - unlShown.length} more ${numd ? 'on the next page' : 'in the plant schedule'}</div>` : ''}` : ''}${exRows.length ? `<div class="kex"><span class="d"></span>Dashed: existing trees and shrubs</div>` : ''}</div>
-      </div></div>` });
+      </div>`}</div>` });
     if (nice) planScale = nice;
     /* a numbered list too long for the sheet carries on over a page of its own, in three columns */
     if (numd && unl.length > unlShown.length) chunk(unl.slice(unlShown.length), 69).forEach((part, i, all) => pages.push({ html: `${head('Planting plan')}<h3>Plant key, continued${all.length > 1 ? ` <span class="pg">${i + 1} / ${all.length}</span>` : ''}</h3><p class="bsub">Numbered as on the plan</p>

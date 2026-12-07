@@ -3280,4 +3280,12 @@ test('plan page key: a plant only in a hedge list shown beside the plan is not r
   ok(/Chokeberry/.test(await key(0)), 'hedge name inside the plot: the key still lists it');
 });
 
+test('plan page: with nothing for the key, the key column goes and the plan takes the whole sheet', async open => {
+  const seed = sample(); seed['gardens/g1'].underlay = null; seed['gardens/g1'].plantings = seed['gardens/g1'].plantings.filter(q => q.plantId !== 'ex1'); seed['gardens/g1'].palette = seed['gardens/g1'].palette.filter(x => x !== 'ex1');
+  const a = await open(seed, { hash: '#presentation' }), p = a.page; await p.waitForSelector('.bsheet .bplan img'); await p.waitForTimeout(600);
+  const r = await p.evaluate(() => ({ tb: !!document.querySelector('.bsheet .tb'), key: document.querySelector('.bsheet .key')?.textContent || '', w: document.querySelector('.bsheet .bplan').offsetWidth, fw: document.querySelector('.bsheet .frame').offsetWidth }));
+  ok(!r.tb && r.w > r.fw - 4, 'no key column; the plan fills the frame, got ' + JSON.stringify(r));
+  eq(a.errors, [], 'no errors');
+});
+
 run();
