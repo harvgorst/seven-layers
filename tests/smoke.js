@@ -3079,4 +3079,39 @@ test('booklet wording: click a heading or line on a page and type; kept with the
   eq(app.errors, [], 'no errors');
 });
 
+test('booklet text boxes: add one to a page, type, pick plain, boxed with a pointer or heading, move it, and it is in the PDF', async open => {
+  const app = await open(sample(), { hash: '#presentation' }), p = app.page;
+  await p.setViewportSize({ width: 1400, height: 900 });
+  await p.waitForSelector('[data-nadd^="Plant schedule"]');
+  await p.hover('[data-nadd^="Plant schedule"]'); await p.click('[data-nadd^="Plant schedule"]');
+  await p.waitForFunction(() => document.activeElement?.dataset?.nf === 'text');
+  await p.keyboard.type('Plant in October.'); await p.keyboard.press('Escape');
+  let n = await p.evaluate(() => S.g.booklet.boxes);
+  eq([n.length, n[0].text, n[0].style, n[0].pk], [1, 'Plant in October.', 'plain', 'Plant schedule|0'], 'a plain box, kept with the garden');
+  await p.hover('.bnote'); await p.click('.bnote [data-nstyle="heading"]');
+  await p.waitForSelector('.bnote.heading .bnh');
+  await p.click('.bnote .bnh'); await p.keyboard.type('Timing'); await p.keyboard.press('Enter');
+  eq(await p.evaluate(() => S.g.booklet.boxes[0].head), 'Timing', 'a heading');
+  await p.hover('.bnote'); await p.click('.bnote [data-nstyle="boxed"]');
+  await p.waitForSelector('.bnote.boxed');
+  n = (await p.evaluate(() => S.g.booklet.boxes))[0];
+  ok(n.ax != null && n.head === 'Timing', 'boxed, with a pointer; the heading is kept in case');
+  ok(await p.evaluate(() => document.querySelectorAll('.bnlead line').length === 1), 'a pointer line is drawn');
+  await p.hover('.bnote'); const g = await (await p.$('.bnote .bngrip')).boundingBox();
+  await p.mouse.move(g.x + 5, g.y + 5); await p.mouse.down(); await p.mouse.move(g.x + 60, g.y + 40, { steps: 4 }); await p.mouse.up();
+  const m = (await p.evaluate(() => S.g.booklet.boxes))[0];
+  ok(m.x > n.x + 20 && m.y > n.y + 10 && m.ax === n.ax, 'moved, the pointer stays where it points');
+  await p.evaluate(() => undo()); await p.waitForTimeout(400);
+  eq((await p.evaluate(() => S.g.booklet.boxes))[0].x, n.x, 'Undo puts it back');
+  await p.click('#presPdf');
+  await p.waitForFunction(() => /PDF saved|Couldn/.test(document.getElementById('presMsg').textContent), null, { timeout: 60000 });
+  let plain = null;
+  try { const fs = require('fs'), os = require('os'), path = require('path'), f = path.join(os.tmpdir(), 'sl-box-' + process.pid + '.pdf'); fs.writeFileSync(f, await app.savedBytes(0)); plain = require('child_process').execFileSync('pdftotext', [f, '-'], { encoding: 'utf8' }); fs.unlinkSync(f); } catch {}
+  if (plain) ok(plain.includes('Plant in October.'), 'in the PDF');
+  await p.waitForSelector('.bnote'); await p.hover('.bnote'); await p.click('.bnote [data-ndel]');
+  await p.waitForFunction(() => !document.querySelector('.bnote'));
+  ok(!(await p.evaluate(() => S.g.booklet.boxes)), 'removed');
+  eq(app.errors, [], 'no errors');
+});
+
 run();

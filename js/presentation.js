@@ -479,14 +479,16 @@ async function renderPages() {
   const pages = bookletPages(img, false);
   const w = Math.min(wrap.clientWidth - 12, 1123), k = Math.max(0.3, w / 1123);
   wrap.innerHTML = pages.length ? pages.map(h => `<div class="pwrap" style="width:${(/^<div class="bpage [^"]*\bbport\b/.test(h) ? 794 : 1123) * k}px;height:${(/^<div class="bpage [^"]*\bbport\b/.test(h) ? 1123 : 794) * k}px">${h.replace('<div class="bpage', `<div style="transform:scale(${k})" class="bpage`)}</div>`).join('') : '<p class="empty">Turn on at least one page.</p>';
-  bookText(wrap, true);
+  bookText(wrap, true); layoutLeaders(wrap);
+  if (BK.focusNote) { const f = wrap.querySelector(`[data-note="${BK.focusNote}"] [data-nf]`); BK.focusNote = null; f?.focus(); }
 }
 /* ----- your own wording: click a heading or note on a page and type. Cover, notes and the heading come from the settings
    and change them; every other heading and line is kept by page and place, so the plant lists and tables still update ----- */
+const pageSec = pg => pg.classList.contains('bcover') ? 'Cover' : pg.querySelector('.bh span:last-child')?.textContent || 'Page';
 function bookText(root, live) {
-  const edits = S.g?.booklet?.edits || {}, seen = {};
+  const edits = S.g?.booklet?.edits || {}, seen = {}, pseen = {};
   for (const pg of root.querySelectorAll('.bpage')) {
-    const sec = pg.classList.contains('bcover') ? 'Cover' : pg.querySelector('.bh span:last-child')?.textContent || 'Page';
+    const sec = pageSec(pg); pg.dataset.pk = sec + '|' + (pseen[sec] = (pseen[sec] ?? -1) + 1);
     for (const el of pg.querySelectorAll('h1, h3, .eb, .bsub, .intro, .bnotes')) {
       if (el.closest('table')) continue;
       let t = el;
@@ -503,7 +505,95 @@ function bookText(root, live) {
       if (live) { t.contentEditable = 'true'; t.spellcheck = true; t.classList.add('bktext'); t.title = 'Click to change the wording. Clear it to go back to the original.'; }
     }
   }
+  bookNotes(root, live);
 }
+/* ----- your own text boxes on a page: plain text, boxed with a line pointing at something, or a heading with text under
+   it. Kept by page (its section, and which page of it), in page units, so they stay put when the pages are drawn smaller ----- */
+const NOTE_STYLES = [['plain', 'Plain', 'Plain text'], ['boxed', 'Boxed', 'In a box, with a line to point at something'], ['heading', 'Heading', 'A heading with text under it']];
+const noteList = () => S.g?.booklet?.boxes || [];
+function bookNotes(root, live) {
+  const notes = noteList();
+  for (const pg of root.querySelectorAll('.bpage')) {
+    if (live) { const w = pg.parentElement; if (w?.classList.contains('pwrap') && !w.querySelector('[data-nadd]')) w.insertAdjacentHTML('beforeend', `<button type="button" class="btn sm nadd" data-nadd="${esc(pg.dataset.pk)}" title="Put a text box of your own on this page">+ Text box</button>`); }
+    const mine = notes.filter(n => n.pk === pg.dataset.pk); if (!mine.length) continue;
+    const ce = live ? ' contenteditable="true" spellcheck="true"' : '';
+    pg.insertAdjacentHTML('beforeend', `<div class="bnl"><svg class="bnlead" width="${pg.offsetWidth || (pg.classList.contains('bport') ? 794 : 1123)}" height="${pg.offsetHeight || (pg.classList.contains('bport') ? 1123 : 794)}"></svg>`
+      + mine.map(n => `<div class="bnote ${n.style}${live ? ' live' : ''}" data-note="${n.id}" style="left:${n.x}px;top:${n.y}px;width:${n.w}px">`
+        + (live ? `<div class="bntools"><span class="bngrip" title="Drag to move">Move</span>${NOTE_STYLES.map(([v, l, t]) => `<button type="button" data-nstyle="${v}"${n.style === v ? ' class="on"' : ''} title="${t}">${l}</button>`).join('')}<button type="button" data-ndel title="Remove this text box">Remove</button></div>` : '')
+        + (n.style === 'heading' ? `<div class="bnh" data-nf="head"${ce}>${esc(n.head || '')}</div>` : '')
+        + `<div class="bnt" data-nf="text"${ce}>${esc(n.text || '')}</div>${live ? '<span class="bnsize" title="Drag to change the width"></span>' : ''}</div>`
+        + (live && n.style === 'boxed' ? `<span class="bnanchor" data-nanchor="${n.id}" title="Drag to point at something"></span>` : '')).join('') + '</div>');
+  }
+}
+/* the pointer lines, once the boxes have their heights: from the nearest point of the box to the dot */
+function layoutLeaders(root) {
+  for (const pg of root.querySelectorAll('.bpage')) {
+    const svg = pg.querySelector('.bnlead'); if (!svg) continue;
+    let out = '';
+    for (const n of noteList().filter(n => n.pk === pg.dataset.pk && n.style === 'boxed' && n.ax != null)) {
+      const el = pg.querySelector(`[data-note="${n.id}"]`); if (!el) continue;
+      const h = el.offsetHeight, px = clamp(n.ax, n.x, n.x + n.w), py = clamp(n.ay, n.y, n.y + h);
+      if (px !== n.ax || py !== n.ay) out += `<line x1="${px}" y1="${py}" x2="${n.ax}" y2="${n.ay}" stroke="#1F2B26" stroke-width="1"/><circle cx="${n.ax}" cy="${n.ay}" r="3" fill="#1F2B26"/>`;
+      const a = pg.querySelector(`[data-nanchor="${n.id}"]`); if (a) { a.style.left = n.ax + 'px'; a.style.top = n.ay + 'px'; }
+    }
+    svg.innerHTML = out;
+  }
+}
+function noteEdit(fn) {
+  if (!S.g) return;
+  const before = JSON.stringify(S.g); S.g.booklet = { ...(S.g.booklet || {}) }; const list = S.g.booklet.boxes = [...noteList()];
+  fn(list); if (!list.length) delete S.g.booklet.boxes;
+  if (before === JSON.stringify(S.g)) return false;
+  pushHistory(before); saveGarden(); return true;
+}
+function addNote(pk) {
+  const pg = $('presPages').querySelector(`.bpage[data-pk="${CSS.escape(pk)}"]`), W = pg?.offsetWidth || 1123, H = pg?.offsetHeight || 794;
+  const id = 'n' + Date.now().toString(36);
+  noteEdit(l => l.push({ id, pk, style: 'plain', x: Math.round(W / 2 - 140), y: Math.round(H / 2 - 40), w: 280, head: '', text: '' }));
+  BK.focusNote = id; renderPages();
+}
+function saveNoteField(f, to) {
+  const el = f.closest('[data-note]'), id = el?.dataset.note; if (!id) return;
+  const v = f.innerText.replace(/\u00a0/g, ' ').replace(/\n{3,}/g, '\n\n').trim(), key = f.dataset.nf === 'head' ? 'head' : 'text';
+  const leaving = !(to && el.contains(to)), empty = !v && !el.querySelector(`[data-nf="${key === 'head' ? 'text' : 'head'}"]`)?.innerText.trim();
+  noteEdit(l => { const i = l.findIndex(n => n.id === id); if (i < 0) return; if (leaving && empty) l.splice(i, 1); else l[i] = { ...l[i], [key]: (key === 'head' ? v.replace(/\s*\n\s*/g, ' ') : v).slice(0, 2000) }; });
+  if (leaving && empty) { el.remove(); layoutLeaders($('presPages')); } else layoutLeaders($('presPages'));
+}
+$('presPages').addEventListener('focusout', e => { if (e.target.dataset?.nf) saveNoteField(e.target, e.relatedTarget); });
+$('presPages').addEventListener('input', e => { if (e.target.dataset?.nf) layoutLeaders(e.target.closest('.bpage').parentElement); });
+$('presPages').addEventListener('click', e => {
+  const add = e.target.closest('[data-nadd]'); if (add) { addNote(add.dataset.nadd); return; }
+  const el = e.target.closest('[data-note]'); if (!el) return;
+  const id = el.dataset.note, st = e.target.closest('[data-nstyle]');
+  if (st) { const pg = el.closest('.bpage'); noteEdit(l => { const i = l.findIndex(n => n.id === id); if (i < 0) return; const n = l[i] = { ...l[i], style: st.dataset.nstyle };
+      if (n.style === 'boxed' && n.ax == null) { n.ax = Math.max(12, n.x - 90); n.ay = Math.min((pg?.offsetHeight || 794) - 12, n.y + el.offsetHeight + 60); } }); BK.focusNote = id; renderPages(); return; }
+  if (e.target.closest('[data-ndel]')) { noteEdit(l => { const i = l.findIndex(n => n.id === id); if (i >= 0) l.splice(i, 1); }); renderPages(); }
+});
+let ndrag = null;
+$('presPages').addEventListener('pointerdown', e => {
+  const h = e.target.closest('.bngrip, .bnsize, .bnanchor'); if (!h || !S.g) return;
+  e.preventDefault();
+  const pg = h.closest('.bpage'), id = h.dataset.nanchor || h.closest('[data-note]').dataset.note, n = noteList().find(x => x.id === id); if (!n) return;
+  const before = JSON.stringify(S.g); S.g.booklet = { ...S.g.booklet, boxes: noteList().map(x => x === n ? { ...x } : x) };
+  ndrag = { kind: h.classList.contains('bngrip') ? 'move' : h.classList.contains('bnsize') ? 'size' : 'anchor', n: S.g.booklet.boxes.find(x => x.id === id), n0: { ...n }, sx: e.clientX, sy: e.clientY,
+    k: pg.getBoundingClientRect().width / pg.offsetWidth, W: pg.offsetWidth, H: pg.offsetHeight, el: pg.querySelector(`[data-note="${id}"]`), pg, before };
+  h.setPointerCapture?.(e.pointerId);
+});
+$('presPages').addEventListener('pointermove', e => {
+  if (!ndrag) return;
+  const d = ndrag, n = d.n, dx = (e.clientX - d.sx) / d.k, dy = (e.clientY - d.sy) / d.k;
+  if (d.kind === 'move') { n.x = Math.round(clamp(d.n0.x + dx, 0, d.W - 40)); n.y = Math.round(clamp(d.n0.y + dy, 0, d.H - 20)); if (n.ax != null) { n.ax = d.n0.ax; n.ay = d.n0.ay; } }
+  if (d.kind === 'size') n.w = Math.round(clamp(d.n0.w + dx, 80, d.W - n.x));
+  if (d.kind === 'anchor') { n.ax = Math.round(clamp(d.n0.ax + dx, 0, d.W)); n.ay = Math.round(clamp(d.n0.ay + dy, 0, d.H)); }
+  Object.assign(d.el.style, { left: n.x + 'px', top: n.y + 'px', width: n.w + 'px' });
+  layoutLeaders(d.pg.parentElement);
+});
+const endNoteDrag = () => {
+  if (!ndrag) return; const d = ndrag; ndrag = null;
+  if (JSON.stringify(d.n) !== JSON.stringify(d.n0)) { pushHistory(d.before); saveGarden(); }
+};
+$('presPages').addEventListener('pointerup', endNoteDrag);
+$('presPages').addEventListener('pointercancel', endNoteDrag);
 function saveBookText(t) {
   if (!S.g || !t?.isConnected) return;
   const one = /^(H1|H3|SPAN)$/.test(t.tagName) || t.classList.contains('eb');
@@ -523,13 +613,15 @@ function saveBookText(t) {
 }
 $('presPages').addEventListener('focusout', e => { if (e.target.classList?.contains('bktext')) saveBookText(e.target); });
 $('presPages').addEventListener('keydown', e => {
+  const f = e.target.dataset?.nf ? e.target : null;
+  if (f) { e.stopPropagation(); if (e.key === 'Escape' || (e.key === 'Enter' && f.dataset.nf === 'head')) { e.preventDefault(); f.blur(); } return; }
   const t = e.target.closest?.('.bktext'); if (!t) return;
   e.stopPropagation();   // typing here is not a shortcut
   if (e.key === 'Escape') { e.preventDefault(); t.textContent = t.dataset.bkset ? (bk()[t.dataset.bkset] || '') : (S.g.booklet?.edits?.[t.dataset.ek] ?? t.dataset.orig) + (t.tagName === 'SPAN' ? ' ' : ''); t.blur(); }
   if (e.key === 'Enter' && (!e.shiftKey || /^(H1|H3|SPAN)$/.test(t.tagName) || t.classList.contains('eb'))) { e.preventDefault(); t.blur(); }
 });
 $('presPages').addEventListener('paste', e => {
-  if (!e.target.closest?.('.bktext')) return;
+  if (!e.target.closest?.('.bktext, [data-nf]')) return;
   e.preventDefault(); document.execCommand('insertText', false, (e.clipboardData?.getData('text/plain') || '').replace(/\r/g, ''));
 });
 window.addEventListener('resize', () => { clearTimeout(BK.timer); BK.timer = setTimeout(() => renderPages(), 200); });
@@ -720,7 +812,7 @@ async function exportSheet() {
    The page is laid out by the browser exactly as on screen (in Times, which the PDF has built in), then each piece is
    drawn into the PDF in its place: coloured blocks and rules as shapes, words as real text, photos cropped to fill
    their frame, swatches as vector shapes. Nothing is turned into a picture, so it's quick, sharp, and searchable. */
-async function paintPage(pdf, page) {
+async function paintPage(pdf, page, notesOnly) {
   const box = page.getBoundingClientRect(), k = 297 / 1123, X = v => (v - box.left) * k, Y = v => (v - box.top) * k;
   const rgba = c => { const m = /rgba?\(([^)]+)\)/.exec(c || ''); if (!m) return null; const v = m[1].split(/[\s,/]+/).filter(Boolean).map(Number); const a = v.length > 3 ? v[3] : 1; return a > 0.02 ? { r: v[0], g: v[1], b: v[2], a } : null; };
   const opacity = a => { try { pdf.setGState(new pdf.GState({ opacity: a })); } catch {} };
@@ -776,6 +868,13 @@ async function paintPage(pdf, page) {
   }
   async function walk(el) {
     const cs = getComputedStyle(el); if (cs.display === 'none' || cs.visibility === 'hidden') return;
+    if (el.classList.contains('bnl') && !notesOnly) return;   // your own text boxes go on last, over the plan
+    if (el.classList.contains('bnlead')) {
+      pdf.setDrawColor(31, 43, 38); pdf.setFillColor(31, 43, 38); pdf.setLineWidth(1 * k);
+      for (const l of el.querySelectorAll('line')) pdf.line(+l.getAttribute('x1') * k, +l.getAttribute('y1') * k, +l.getAttribute('x2') * k, +l.getAttribute('y2') * k);
+      for (const c of el.querySelectorAll('circle')) pdf.circle(+c.getAttribute('cx') * k, +c.getAttribute('cy') * k, 3 * k, 'F');
+      return;
+    }
     const r = el.getBoundingClientRect(), w = r.width * k, h = r.height * k;
     const bg = rgba(cs.backgroundColor), rad = Math.min(parseFloat(cs.borderTopLeftRadius) || 0, r.width / 2, r.height / 2) * k;
     if (bg && w > 0 && h > 0) { if (bg.a < 1) opacity(bg.a); pdf.setFillColor(bg.r, bg.g, bg.b); if (rad > 0.15) pdf.roundedRect(X(r.left), Y(r.top), w, h, rad, rad, 'F'); else pdf.rect(X(r.left), Y(r.top), w, h, 'F'); if (bg.a < 1) opacity(1); }
@@ -799,7 +898,7 @@ async function paintPage(pdf, page) {
     }
     for (const ch of el.childNodes) { if (ch.nodeType === 3) { if (ch.nodeValue.trim()) words(ch, cs); } else if (ch.nodeType === 1) await walk(ch); }
   }
-  await walk(page);
+  if (!notesOnly) await walk(page); else { const l = page.querySelector('.bnl'); if (l) await walk(l); }
 }
 async function exportPdf() {
   if (BK.busy || !S.g) return;
@@ -810,7 +909,7 @@ async function exportPdf() {
     const canVector = await loadPdfLibs(false);
     const img = await planImages();
     if (!(await plexFiles())) host.classList.add('noplex');
-    BK.noplex = host.classList.contains('noplex'); host.innerHTML = bookletPages(img, true).join(''); BK.noplex = false; bookText(host, false); document.body.appendChild(host);
+    BK.noplex = host.classList.contains('noplex'); host.innerHTML = bookletPages(img, true).join(''); BK.noplex = false; bookText(host, false); document.body.appendChild(host); layoutLeaders(host);
     await Promise.all([...host.querySelectorAll('img')].map(im => im.complete ? 0 : new Promise(r => { im.onload = im.onerror = r; })));
     await document.fonts?.ready;
     const els = [...host.children], k = 297 / 1123, orient = el => el.classList.contains('bport') ? 'portrait' : 'landscape';
@@ -831,6 +930,7 @@ async function exportPdf() {
       if (i) pdf.addPage('a4', orient(els[i]));
       await paintPage(pdf, els[i]);
       if (spot) { pdf.setFillColor('#F8F9F5'); pdf.rect(spot.x, spot.y, spot.w, spot.h, 'F'); await drawPlanVector(pdf, spot.vec, spot.x, spot.y, spot.w, spot.h); }
+      if (els[i].querySelector('.bnl')) await paintPage(pdf, els[i], true);
     }
     const blob = pdf.output('blob'), name = `${(S.g.name || 'Planting plan').replace(/[\\/:*?"<>|]+/g, '').trim()} - planting proposal.pdf`;
     await saveFile(name, blob);

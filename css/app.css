@@ -380,6 +380,30 @@ fieldset.pref { border: 1px solid var(--line); border-radius: 12px; padding: 14p
 .bcover .cl h1 { font-family: var(--f-display); font-weight: 600; font-size: 64px; line-height: 0.96; margin: 14px 0 0; letter-spacing: -0.02em; color: var(--bk-ink); overflow-wrap: break-word; }
 .bcover .meta { display: grid; grid-template-columns: auto 1fr; gap: 7px 20px; font-size: 14px; border-top: 1px solid var(--bk-ink); padding-top: 14px; }
 .bcover .meta span:nth-child(odd) { font-size: 12px; color: var(--bk-muted); padding-top: 2px; }
+.pwrap { position: relative; }
+.pwrap .nadd { position: absolute; top: 8px; right: 8px; z-index: 3; opacity: 0; transition: opacity .15s; }
+.pwrap:hover .nadd, .pwrap .nadd:focus-visible { opacity: 1; }
+.bnl { position: absolute; inset: 0; pointer-events: none; z-index: 2; }
+.bnl > * { pointer-events: auto; }
+.bnl > svg { position: absolute; left: 0; top: 0; pointer-events: none; overflow: visible; }
+.bnote { position: absolute; box-sizing: border-box; font-size: 14px; line-height: 1.45; color: var(--bk-ink); white-space: pre-line; }
+.bnote.boxed { background: #FFFFFF; border: 1px solid var(--bk-ink); padding: 10px 12px; }
+.bnote .bnh { font-family: var(--f-display); font-weight: 600; font-size: 21px; line-height: 1.15; margin-bottom: 5px; }
+.bnote.live [data-nf] { outline: 1px dashed rgba(120, 120, 110, .45); outline-offset: 2px; min-height: 1.4em; cursor: text; }
+.bnote.live [data-nf]:focus { outline: 2px solid var(--accent); }
+.bnote.live .bnt:empty::before { content: 'Type your note'; color: var(--bk-muted); }
+.bnote.live .bnh:empty::before { content: 'Heading'; color: var(--bk-muted); }
+.bntools { position: absolute; left: -1px; bottom: calc(100% + 6px); display: none; gap: 2px; background: #FFFFFF; border: 1px solid var(--bk-line); border-radius: 6px; padding: 3px; box-shadow: 0 3px 10px rgba(0,0,0,.12); white-space: nowrap; font: 500 13px/1 var(--f-body); }
+.bntools::after { content: ''; position: absolute; left: 0; right: 0; top: 100%; height: 8px; }
+.bnote.live:hover .bntools, .bnote.live:focus-within .bntools { display: flex; }
+.bntools > * { border: 0; background: none; padding: 5px 8px; border-radius: 4px; color: var(--bk-ink); font: inherit; cursor: pointer; }
+.bntools > .on { background: var(--accent-soft); }
+.bntools > :hover { background: var(--bk-film); }
+.bntools .bngrip { cursor: move; touch-action: none; }
+.bnsize { position: absolute; right: -6px; top: 50%; width: 10px; height: 24px; margin-top: -12px; background: #FFFFFF; border: 1px solid var(--bk-muted); border-radius: 3px; cursor: ew-resize; display: none; touch-action: none; }
+.bnote.live:hover .bnsize, .bnote.live:focus-within .bnsize { display: block; }
+.bnanchor { position: absolute; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; cursor: move; touch-action: none; }
+.bnanchor:hover { background: rgba(102, 125, 94, .35); }
 .bktext { outline: 1px dashed transparent; outline-offset: 3px; border-radius: 2px; cursor: text; }
 .bktext:hover { outline-color: rgba(120, 120, 110, .55); }
 .bktext:focus { outline: 2px solid var(--accent, #5b7a4a); background: rgba(255, 255, 255, .6); }
