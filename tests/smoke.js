@@ -3240,4 +3240,14 @@ test('plant lists: plants are dragged from the list into the planting order, and
   eq(app.errors, [], 'no errors');
 });
 
+test('plant lists: double-clicking a hedge opens its plant list', async open => {
+  const seed = sample(); seed['gardens/g1'].beds = [{ id: 'h1', name: 'Hedge', kind: 'hedge', straight: true, pts: [[0.5, 7.4], [10.5, 7.4], [10.5, 8], [0.5, 8]], list: [{ pid: 'p2', qty: 20, typed: true }] }];
+  const app = await open(seed), p = app.page;
+  const xy = await app.planXY(1.5, 7.7);
+  await p.mouse.dblclick(xy.x, xy.y); await p.waitForTimeout(300);
+  ok(await p.isVisible('#listModal') && /Hedge/.test(await p.textContent('#listH')), 'the list opens');
+  eq(JSON.stringify((await app.store('gardens/g1')).beds[0].pts), JSON.stringify(seed['gardens/g1'].beds[0].pts), 'the hedge is not changed');
+  eq(app.errors, [], 'no errors');
+});
+
 run();
