@@ -76,6 +76,9 @@ async function open(seed = {}, opts = {}) {
     planXY: (x, y) => page.evaluate(([x, y]) => { const svg = document.getElementById('map'), pt = svg.createSVGPoint(); pt.x = x; pt.y = y; const r = pt.matrixTransform(svg.getScreenCTM()); return { x: r.x, y: r.y }; }, [x, y]),
     clickPlan: async (x, y, o) => { const p = await api.planXY(x, y); await page.mouse.click(p.x, p.y, o); await page.waitForTimeout(60); },
     dragPlan: async (x1, y1, x2, y2) => { const a = await api.planXY(x1, y1), b = await api.planXY(x2, y2); await page.mouse.move(a.x, a.y); await page.mouse.down(); await page.mouse.move((a.x + b.x) / 2, (a.y + b.y) / 2, { steps: 4 }); await page.mouse.move(b.x, b.y, { steps: 4 }); await page.mouse.up(); await page.waitForTimeout(80); },
+    // the presentation: show one part of the booklet with its settings, or pick from the Download menu
+    presPage: async k => { await page.click(`.pthimg[data-pgsel="${k}"]`); await page.waitForTimeout(150); },
+    presDl: async k => { await page.click('#presDlBtn'); await page.click(k === 'xlsx' ? '#xpXlsx' : k === 'zip' ? '#xpZip' : `.dlmenu [data-dl="${k}"]`); await page.waitForTimeout(150); },
     close: () => browser.close(),
   };
   return api;

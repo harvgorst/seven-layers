@@ -142,7 +142,7 @@ test('plant numbers run A–Z by name, or by layer when asked, the same on every
   eq(await nums(), '1 Apple, 2 Geranium, 3 Lavender, 4 Rose, 5 Salvia, 6 Tulip', 'A–Z by common name to start with');
   await app.go('presentation'); await p.waitForSelector('#presPages .bcard');
   ok(/Numbered A–Z by name/.test(await p.textContent('#presPages')), 'the palette says how it is numbered');
-  await p.selectOption('[data-bk=numberOrder]', 'layer'); await p.waitForTimeout(1200);
+  await app.presPage('plan'); await p.selectOption('[data-bk=numberOrder]', 'layer'); await p.waitForTimeout(1200);
   eq(await nums(), '1 Apple, 2 Lavender, 3 Rose, 4 Salvia, 5 Geranium, 6 Tulip', 'by layer when asked: understory, shrubs, perennials, ground cover, bulbs');
   eq((await app.store('gardens/g1')).booklet.numberOrder, 'layer', 'kept with the garden');
   eq(app.errors, [], 'no errors');
@@ -237,7 +237,7 @@ test('presentation numbered plan: the full numbered list beside the plan, carrie
   const kn = await p.$$eval('.bsheet .kr .kn', ns => ns.map(n => n.textContent));
   eq(kn, ['1', '2', '3', '4', '5', '6'], 'every species numbered on the plan page');
   eq(await p.textContent('.bsheet .key .t'), 'Plant key', 'headed as the key');
-  eq(await p.inputValue('[data-bk=planLabels]'), 'numbers', 'the setting shows');
+  await app.presPage('plan'); eq(await p.inputValue('[data-bk=planLabels]'), 'numbers', 'the setting shows');
   // a long list
   const big = sample(); big['gardens/g1'].booklet = { planLabels: 'numbers' };
   for (let i = 0; i < 70; i++) { big['plants/q' + i] = { common: 'Plant ' + i, botanical: 'Genus sp' + i, role: 'herbaceous', spread: 0.4, height: 0.4 }; big['gardens/g1'].palette.push('q' + i); big['gardens/g1'].plantings.push({ id: 'z' + i, plantId: 'q' + i, x: 0.5 + (i % 10), y: 6 + Math.floor(i / 10) * 0.3, qty: 1 }); }
@@ -269,7 +269,7 @@ test('presentation numbered plan: an option shows how many plants each number la
   await p.waitForSelector('.bsheet .kr');
   const counts = () => p.evaluate(async () => { const v = await planVectorMarkup({ mode: 'named', lw: 0.1 }); return [...v.markup.matchAll(/> \((\d+)\)</g)].map(m => +m[1]).sort((a, b) => a - b); });
   eq(await counts(), [], 'off by default: numbers only');
-  ok(await p.isVisible('[data-bk=planCounts]'), 'the option is offered beside Numbers');
+  await app.presPage('plan'); ok(await p.isVisible('[data-bk=planCounts]'), 'the option is offered beside Numbers');
   await p.check('[data-bk=planCounts]'); await p.waitForTimeout(800);
   const got = await counts();
   eq(got, [2, 3, 5, 7, 40], 'each label carries the count of the plants it points to: the lavender 5 and 2 apart, never 7 together; single plants have none');
@@ -568,7 +568,7 @@ test('scaled plan sheet: A3 at a true 1:50, with a logo', async open => {
   await app.page.setInputFiles('[data-logo]', { name: 'logo.png', mimeType: 'image/png', buffer: png });
   await app.page.waitForFunction(() => /Logo added/.test(document.getElementById('presMsg').textContent));
   eq(await app.page.locator('.bcover img.blogo').count(), 1, 'logo on the booklet cover');
-  ok((await app.page.textContent('#sheetNote')).startsWith('Prints at 1:50 on A3 landscape'), 'fit note');
+  await app.presDl('sheet'); ok((await app.page.textContent('#sheetNote')).startsWith('Prints at 1:50 on A3 landscape'), 'fit note');
   await app.page.click('#sheetPdf');
   await app.page.waitForFunction(() => /Plan sheet saved|Couldn/.test(document.getElementById('presMsg').textContent), null, { timeout: 30000 });
   eq((await app.saved()).map(s => s.filename), ['Elm Road - planting plan 1-50 A3.pdf'], 'file name');
@@ -616,7 +616,7 @@ test('booklet: a tall plan can go on an A4 portrait page, chosen by hand or by w
   g.plantings = g.plantings.filter(q => q.x < 6).concat(Array.from({ length: 6 }, (_, i) => ({ id: 'n' + i, plantId: 'p' + (i % 5), x: 1 + (i % 3) * 1.8, y: 8 + Math.floor(i / 3) * 3, qty: 1 })));
   const app = await open(seed, { hash: '#presentation' }), p = app.page; await p.waitForSelector('.bpage.bsheet'); await p.waitForTimeout(300);
   const sheet = () => p.$eval('.bpage.bsheet', el => { const w = el.closest('.pwrap').getBoundingClientRect(), i = el.querySelector('.bplan img').getBoundingClientRect(); return { port: el.classList.contains('bport'), w: el.offsetWidth, h: el.offsetHeight, tall: w.height > w.width, imgH: i.height / w.height }; });
-  ok(!(await sheet()).port && await p.inputValue('[data-bk=planOrient]') === 'landscape', 'landscape unless asked');
+  await app.presPage('plan'); ok(!(await sheet()).port && await p.inputValue('[data-bk=planOrient]') === 'landscape', 'landscape unless asked');
   await p.selectOption('[data-bk=planOrient]', 'portrait'); await p.waitForSelector('.bpage.bsheet.bport .bplan img'); await p.waitForTimeout(300);
   let s = await sheet(); ok(s.port && s.w === 794 && s.h === 1123 && s.tall, 'the plan sheet turns to A4 portrait, shown upright, got ' + JSON.stringify(s));
   ok(s.imgH > 0.75, 'and the tall plan fills most of its height, got ' + s.imgH);
@@ -823,7 +823,7 @@ test('plant photos from Wikimedia Commons: cultivar first, only usable licences,
   await app.page.waitForFunction(() => /Fern Gardener/.test(document.getElementById('presPages').textContent));
   ok(/Photo: Fern Gardener, CC BY-SA 4.0, Wikimedia Commons/.test(await app.page.textContent('#presPages')), 'credit printed in the booklet');
   // Find missing photos steps through the rest; Skip moves on, Stop closes
-  await app.page.click('#findMissing');
+  await app.presPage('palette'); await app.page.click('#findMissing');
   await app.page.waitForSelector('#photoModal:not([hidden]) h2');
   ok(/1 of \d/.test(await app.page.textContent('#photoH')), 'counts through the plants without photos');
   await app.page.click('#photoModal [data-ph=skip]');
@@ -1176,7 +1176,7 @@ test('aerial photo: find the garden on the map, frame it, draw over it; the key 
   eq(await app.page.$$eval('#map .aer', x => x.length), 0, 'hidden'); await menu(); await app.page.click('#aerToggle');
   eq(await app.page.$$eval('#map .aer', x => x.length), 1, 'shown');
   // the plan sheet carries the photo but never the key
-  await app.go('presentation'); await app.page.waitForSelector('.bpage'); await app.page.click('#sheetPdf');
+  await app.go('presentation'); await app.page.waitForSelector('.bpage'); await app.presDl('sheet'); await app.page.click('#sheetPdf');
   await app.page.waitForFunction(() => window.__mock.saved.length === 1 || /Couldn/.test(document.getElementById('presMsg').textContent), null, { timeout: 30000 });
   const raw = await app.savedBytes(0), zlib = require('zlib');
   let pdf = raw.toString('latin1');   // with every compressed stream opened up
@@ -2515,7 +2515,7 @@ test('phases: the strip above the plan adds, names and dates a phase; new plants
   eq(await p2.locator('.bsheet').count(), 2, 'one plan page for each phase');
   ok((await p2.textContent('.bpage:has(img[data-phase="2"])')).includes('Phase 2: Year 2 planting (Spring 2027)'), 'the second page is titled with its name and date');
   ok(await p2.$('tfoot tr.phs'), 'the schedule has phase subtotals');
-  ok(await p2.$('input[data-phname="2"]') && await p2.$('input[data-phdate="2"]'), 'phase names and dates in the settings');
+  await app2.presPage('plan'); ok(await p2.$('input[data-phname="2"]') && await p2.$('input[data-phdate="2"]'), 'phase names and dates in the settings');
   await p2.uncheck('[data-bk=phasePages]'); await p2.waitForTimeout(1500);
   eq(await p2.locator('.bsheet').count(), 1, 'one plan of every phase when the option is off');
   eq(app2.errors, [], 'no errors in the presentation');
@@ -2526,7 +2526,7 @@ test('presentation prices: a rough range by default, itemised, or none at all', 
   await p.waitForSelector('.bpage');
   const pricing = () => p.$$eval('.bpage', pgs => (pgs.find(x => x.querySelector('h3')?.textContent === 'Pricing') || {}).textContent || '');
   const schedHead = () => p.$$eval('.bpage table.btable thead', t => t.map(x => x.textContent).join('|'));
-  eq(await p.$eval('select[data-bk=prices]', s => s.value), 'rough', 'rough estimate is the default');
+  await app.presPage('pricing'); eq(await p.$eval('select[data-bk=prices]', s => s.value), 'rough', 'rough estimate is the default');
   ok(!/Each/.test(await schedHead()), 'the schedule has no prices');
   let txt = await pricing();
   ok(/£[\d,]+–£[\d,]+/.test(txt) && /give or take 15%/.test(txt), 'plant supply as a range, got ' + txt.slice(0, 300));
@@ -2971,9 +2971,46 @@ test('plant lists: a planting order along the hedge, with gaps, repeated; shown 
   eq(app.errors, [], 'no errors');
 });
 
+test('presentation page strip: each part shows its own settings, switches off, and moves by drag or arrow keys, with Undo', async open => {
+  const app = await open(sample(), { hash: '#presentation' }), p = app.page;
+  await p.waitForSelector('.pthumb .pthpage:not(.blank)');
+  eq(await p.locator('.bpage').count(), 6, 'the strip pictures are not counted as pages');
+  const secs = () => p.$$eval('#presPages .bpage', x => x.map(e => e.dataset.sec).join(','));
+  const strip = () => p.$$eval('.pthumb', x => x.map(e => e.dataset.pgsec).join(','));
+  eq(await secs(), 'cover,plan,palette,schedule,calendar,pricing', 'the usual order');
+  ok(await p.isVisible('[data-bk=designer]') && !(await p.$('[data-bk=prices]')), 'the cover settings to begin with');
+  await app.presPage('pricing');
+  ok(await p.isVisible('[data-bk=prices]') && !(await p.$('[data-bk=designer]')), 'only the pricing settings once Pricing is chosen');
+  await p.click('#presPages .bpage[data-sec=palette]'); await p.waitForTimeout(150);
+  ok(await p.isVisible('#findMissing'), 'clicking a page shows its settings');
+  // drag Pricing to just after the cover
+  const a = await p.locator('.pthimg[data-pgsel=pricing]').boundingBox(), b = await p.locator('.pthimg[data-pgsel=plan]').boundingBox();
+  await p.mouse.move(a.x + 60, a.y + 40); await p.mouse.down(); await p.mouse.move(a.x + 40, a.y + 40, { steps: 3 }); await p.mouse.move(b.x + 10, b.y + 40, { steps: 10 }); await p.mouse.up(); await p.waitForTimeout(1500);
+  eq(await secs(), 'cover,pricing,plan,palette,schedule,calendar', 'dragged into second place');
+  eq((await app.store('gardens/g1')).booklet.order.slice(0, 3), ['cover', 'pricing', 'plan'], 'the order is kept with the garden');
+  ok(await p.isVisible('#findMissing'), 'a drag does not change the page shown');
+  // the arrow keys move the focused page
+  await p.focus('.pthimg[data-pgsel=cover]'); await p.keyboard.press('ArrowRight'); await p.waitForTimeout(1500);
+  eq(await secs(), 'pricing,cover,plan,palette,schedule,calendar', 'moved on by the arrow key');
+  eq(await strip(), 'pricing,cover,plan,palette,guilds,schedule,calendar', 'the strip follows');
+  await p.click('.prestitle'); await p.keyboard.press('Control+z'); await p.waitForTimeout(1500);
+  eq(await secs(), 'cover,pricing,plan,palette,schedule,calendar', 'Undo puts it back');
+  eq(await strip(), 'cover,pricing,plan,palette,guilds,schedule,calendar', 'in the strip too');
+  // a switched-off page leaves the booklet but keeps its place in the strip
+  await p.uncheck('.pthumb[data-pgsec=palette] input.sw'); await p.waitForTimeout(1500);
+  eq(await secs(), 'cover,pricing,plan,schedule,calendar', 'palette left out');
+  ok(await p.$('.pthumb.off[data-pgsec=palette]'), 'shown faint in the strip');
+  ok(await p.isDisabled('.pthumb[data-pgsec=guilds] input.sw'), 'no guilds here, so that switch is greyed');
+  // the Download menu opens and closes
+  await p.click('#presDlBtn'); ok(await p.isVisible('#presDlMenu'), 'menu opens');
+  await p.keyboard.press('Escape'); ok(!(await p.isVisible('#presDlMenu')), 'Esc closes it');
+  eq(app.errors, [], 'no errors');
+  await app.close();
+});
+
 test('export for your own layout: the plan as an SVG drawing and a large PNG, with or without labels', async open => {
   const app = await open(sample(), { hash: '#presentation' }), p = app.page;
-  await p.waitForSelector('#xpSvg');
+  await p.waitForSelector('.bpage'); await app.presDl('files');
   await p.click('#xpSvg'); await p.waitForFunction(() => window.__mock.saved.length === 1, null, { timeout: 30000 });
   const svg = await p.evaluate(async () => { const f = window.__mock.saved[0]; return { name: f.filename, text: await f.blob.text() }; });
   ok(/planting plan\.svg$/.test(svg.name), 'named after the garden, got ' + svg.name);
@@ -2981,14 +3018,14 @@ test('export for your own layout: the plan as an SVG drawing and a large PNG, wi
   await p.selectOption('#xpLab', 'clean'); await p.click('#xpPng'); await p.waitForFunction(() => window.__mock.saved.length === 2, null, { timeout: 30000 });
   const png = await p.evaluate(async () => { const f = window.__mock.saved[1]; const b = await createImageBitmap(f.blob); return { name: f.filename, type: f.blob.type, w: b.width }; });
   ok(/\(no labels\)\.png$/.test(png.name) && png.type === 'image/png' && png.w === 6000, 'a 6000-pixel PNG without labels, got ' + JSON.stringify(png));
-  ok(/Saved/.test(await p.textContent('#xpMsg')), 'and says so');
+  ok(/Saved/.test(await p.textContent('#presMsg')), 'and says so');
   eq(app.errors, [], 'no errors');
 });
 
 test('export for your own layout: the plant schedule as an Excel file, numbered as in the booklet, with a total', async open => {
   const app = await open(sample(), { hash: '#presentation' }), p = app.page;
-  await p.waitForSelector('#xpXlsx'); await p.click('#xpXlsx');
-  await p.waitForFunction(() => window.__mock.saved.length === 1 || /Could not/.test(document.getElementById('xpMsg').textContent), null, { timeout: 30000 });
+  await p.waitForSelector('.bpage'); await app.presDl('xlsx');
+  await p.waitForFunction(() => window.__mock.saved.length === 1 || /Could not/.test(document.getElementById('presMsg').textContent), null, { timeout: 30000 });
   const r = await p.evaluate(async () => { const f = window.__mock.saved[0]; const wb = XLSX.read(await f.blob.arrayBuffer(), { type: 'array' }); return { name: f.filename, rows: XLSX.utils.sheet_to_json(wb.Sheets['Plant schedule'], { header: 1 }) }; });
   ok(/plant schedule\.xlsx$/.test(r.name), 'named after the garden, got ' + r.name);
   eq(r.rows[0], ['No.', 'Code', 'Common name', 'Botanical name', 'Layer', 'Supply', 'Qty', 'Unit cost', 'Line total', 'Supplier'], 'the headings');
@@ -3001,8 +3038,8 @@ test('export for your own layout: the plant schedule as an Excel file, numbered 
 test('export for your own layout: plant photos as a zip, numbered and named by botanical name, with credits', async open => {
   const seed = sample(); seed.__fixtures = ['ph0', 'ph1']; Object.assign(seed['plants/p0'], { photoId: 'ph0', photoCredit: 'A. Gardener, CC BY' }); Object.assign(seed['plants/p1'], { photoId: 'ph1' });
   const app = await open(seed, { hash: '#presentation' }), p = app.page;
-  await p.waitForSelector('#xpZip'); await p.click('#xpZip');
-  await p.waitForFunction(() => window.__mock.saved.length === 1 || /Could not/.test(document.getElementById('xpMsg').textContent), null, { timeout: 30000 });
+  await p.waitForSelector('.bpage'); await app.presDl('zip');
+  await p.waitForFunction(() => window.__mock.saved.length === 1 || /Could not/.test(document.getElementById('presMsg').textContent), null, { timeout: 30000 });
   const z = await p.evaluate(async () => { const f = window.__mock.saved[0], u = new Uint8Array(await f.blob.arrayBuffer()), dv = new DataView(u.buffer), names = []; let i = 0, crcOk = true;
     while (dv.getUint32(i, true) === 0x04034b50) { const n = dv.getUint16(i + 26, true), len = dv.getUint32(i + 18, true), name = new TextDecoder().decode(u.slice(i + 30, i + 30 + n)), data = u.slice(i + 30 + n, i + 30 + n + len);
       if (crc32(data) !== dv.getUint32(i + 14, true)) crcOk = false; names.push(name); if (/credits/.test(name)) var cred = new TextDecoder().decode(data); i += 30 + n + len; }
@@ -3190,7 +3227,7 @@ test('booklet plan page: plant names, measurements and the key can each be set l
   const key = () => p.evaluate(() => parseFloat(getComputedStyle(document.querySelector('.bsheet .kr')).fontSize));
   const wait = () => p.waitForTimeout(1500);
   const s0 = await sizes();
-  await p.selectOption('[data-bk=planNameSize]', '140'); await wait();
+  await app.presPage('plan'); await p.selectOption('[data-bk=planNameSize]', '140'); await wait();
   const s1 = await sizes();
   ok(s1.name / s1.fig > s0.name / s0.fig * 1.25, 'names larger against the figures');
   await p.selectOption('[data-bk=planFigSize]', '170'); await wait();

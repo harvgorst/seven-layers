@@ -13,6 +13,14 @@ const fitScaleText = () => {
   const l = sheetLayout(), f = l.fit, t = f ? `prints at 1:${f.scale} on ${l.o.paper}` : `too big for ${l.o.paper}`;
   FIT_MEMO = { k, plants: S.plants, t }; return t;
 };
+const PAGE_KEYS = ['cover', 'plan', 'palette', 'guilds', 'schedule', 'calendar', 'pricing'];
+const PAGE_NAMES = { cover: 'Cover', plan: 'Planting plan', palette: 'Plant palette', guilds: 'Guilds and lists', schedule: 'Plant schedule', calendar: 'Interest calendar', pricing: 'Pricing' };
+/* the booklet's parts in the designer's order: any part missing from a saved order goes back in its usual place */
+function pageOrder(b = bk()) {
+  const o = (Array.isArray(b.order) ? b.order : []).filter((k, i, a) => PAGE_KEYS.includes(k) && a.indexOf(k) === i);
+  PAGE_KEYS.forEach((k, i) => { if (!o.includes(k)) o.splice(Math.min(i, o.length), 0, k); });
+  return o;
+}
 function bk() { const d = BK_DEFAULT(), b = S.g?.booklet || {}; return { ...d, ...b, pages: { ...d.pages, ...(b.pages || {}) }, lines: Array.isArray(b.lines) ? b.lines : d.lines }; }
 const LAYER_ORDER = Object.keys(ROLES);
 /* plant numbers, the same everywhere: A–Z by name (common name, then cultivar) unless the garden asks for layer order */
@@ -231,7 +239,7 @@ function bookletInput(t) {
   S.g.booklet = b; saveGarden();
   if (t.dataset.bk === 'numberOrder') { BK.plans = null; renderMap(); }
   if (t.dataset.bk === 'phasePages') BK.plans = null;
-  if (t.dataset.bk === 'prices' || t.dataset.bk === 'planLabels') renderPresSettings();
+  if (t.dataset.bk === 'prices' || t.dataset.bk === 'planLabels' || t.dataset.bkpage !== undefined) renderPresSettings();
   clearTimeout(BK.timer); BK.timer = setTimeout(() => renderPages(), 350);
 }
 /* the presentation's plan pictures: 'clean' for the cover, with no lettering, and 'named' for the plan sheet, every label
@@ -302,15 +310,15 @@ async function planImages() {
 const chunk = (a, n) => { const out = []; for (let i = 0; i < a.length; i += n) out.push(a.slice(i, i + n)); return out; };
 function bookletPages(planImg, forExport) {
   const b = bk(), g = S.g, title = g.name || 'Planting plan', pal = paletteRows(), exRows = existingRows().filter(r => r.retain + r.prune > 0), woods = woodRows();
-  const pages = [];
+  const pages = [], SEC = {};
   const head = sec => `<div class="bh"><span>${esc(b.subtitle || 'Planting proposal')} · ${esc(title)}</span><span>${esc(sec)}</span></div>`;
   const lc = p => `var(--r-${layerOf(p.role)})`, bands = LAYER_ORDER.map(k => `<div style="background:var(--r-${k})"></div>`).join('');
-  if (b.pages.cover) pages.push({ cls: 'bcover', html: `<div class="strata">${bands}</div><div class="cl"><div>${logoUrl() ? `<img class="blogo" src="${esc(logoUrl())}" alt="">` : ''}<div class="eb" data-bkset="subtitle">${esc(b.subtitle || 'Planting proposal')}</div><h1>${esc(title)}</h1></div>
+  SEC.cover = () => pages.push({ cls: 'bcover', html: `<div class="strata">${bands}</div><div class="cl"><div>${logoUrl() ? `<img class="blogo" src="${esc(logoUrl())}" alt="">` : ''}<div class="eb" data-bkset="subtitle">${esc(b.subtitle || 'Planting proposal')}</div><h1>${esc(title)}</h1></div>
       <div style="display:flex;flex-direction:column;gap:22px">${b.intro ? `<div class="intro" data-bkset="intro">${esc(b.intro)}</div>` : ''}
       <div class="meta">${g.client ? `<span>Client</span><span>${esc(g.client)}</span>` : ''}${b.site ? `<span>Site</span><span>${esc(b.site)}</span>` : ''}${b.designer ? `<span>Designer</span><span>${esc(b.designer)}</span>` : ''}${b.date ? `<span>Date</span><span>${esc(b.date)}</span>` : ''}${pal.length ? `<span>Planting</span><span>${pal.reduce((t, r) => t + r.qty, 0)} new plants, ${pal.length} species</span>` : ''}<span>Plot</span><span>${+num(g.width).toFixed(1)} × ${+num(g.depth).toFixed(1)} m{{scale}}</span></div></div></div>
       <div class="cr">${planImg.clean ? `<img data-plan="clean" src="${planImg.clean}" alt="">` : ''}</div>`, foot: false });
   const PHT = phaseTotals(); let planScale = 0;
-  if (b.pages.plan) for (const ph of planPhases()) {
+  SEC.plan = () => { for (const ph of planPhases()) {
     const pimg = ph ? planImg.phases?.[ph] : planImg.named, palP = ph ? pal.filter(r => PHT.get(ph)?.sp.has(r.id)) : pal;
     const P = pimg && BK.plans?.[ph ? 'named' + ph : 'named'];
     /* the plan names every plant itself, so the key lists only those without their name on it (a label hidden by hand, or a plant
@@ -346,10 +354,10 @@ function bookletPages(planImg, forExport) {
     /* a numbered list too long for the sheet carries on over a page of its own, in three columns */
     if (numd && unl.length > unlShown.length) chunk(unl.slice(unlShown.length), 69).forEach((part, i, all) => pages.push({ html: `${head('Planting plan')}<h3>Plant key, continued${all.length > 1 ? ` <span class="pg">${i + 1} / ${all.length}</span>` : ''}</h3><p class="bsub">Numbered as on the plan</p>
       <div class="bkey">${part.map(r => `<div class="kr">${plantSwatch(r.p, 11)}<span class="kn">${r.n}</span><span class="kt">${presName(r.p)}</span></div>`).join('')}</div>` }));
-  }
-  if (b.pages.palette && pal.length) chunk(pal, 12).forEach((part, i, all) => pages.push({ html: `${head('Plant palette')}<h3>Plant palette${all.length > 1 ? ` <span class="pg">${i + 1} / ${all.length}</span>` : ''}</h3><p class="bsub">${b.numberOrder === 'layer' ? 'Numbered by layer' : 'Numbered A–Z by name'}, to match the plan and schedule</p>
+  } };
+  SEC.palette = () => pal.length && chunk(pal, 12).forEach((part, i, all) => pages.push({ html: `${head('Plant palette')}<h3>Plant palette${all.length > 1 ? ` <span class="pg">${i + 1} / ${all.length}</span>` : ''}</h3><p class="bsub">${b.numberOrder === 'layer' ? 'Numbered by layer' : 'Numbered A–Z by name'}, to match the plan and schedule</p>
       <div class="bgrid">${part.map(r => { const u = photoUrl(r.p), ini = (r.p.botanical || r.p.common || '?').replace(/['"‘’“”()×]/g, '').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join(''); return `<div class="bcard"><div class="ph">${u ? `<img src="${esc(u)}" alt="">` : `<div class="ini">${esc(ini)}</div>${forExport ? '' : `<span class="add"><label style="cursor:pointer"><u>Add photo</u><input type="file" accept="image/*" data-photo-for="${r.id}" hidden></label> · <u data-findphoto="${r.id}">Find photo</u></span>`}`}${u && r.p.photoCredit ? `<div class="cr">${esc(photoCreditText(r.p.photoCredit))}</div>` : ''}<div class="num">${r.n}</div></div><div class="bn" style="--lc:${lc(r.p)}">${r.p.common ? esc(withCultivar(r.p.common, r.p)) : `<i>${esc(withCultivar(latinOf(r.p) || r.p.botanical || '', r.p))}</i>`}</div><div class="cn">${r.p.common && latinOf(r.p) ? `<i class="lat">${esc(latinOf(r.p))}</i> · ` : ''}${esc(ROLES[layerOf(r.p.role)] || '')}</div></div>`; }).join('')}</div>` }));
-  if (b.pages.guilds) {
+  SEC.guilds = () => {
     /* an area with a planting order gets a page of its own: a short list with how many of each beside the order it goes in;
        guilds and lists without an order share the table */
     const all = guildRows().filter(gd => gd.items.length), gr = all.filter(gd => !seqSteps(gd.b).length), sq = all.filter(gd => seqSteps(gd.b).length);
@@ -368,7 +376,8 @@ function bookletPages(planImg, forExport) {
     }
   }
   const itemised = b.prices === 'itemised';
-  if (b.pages.schedule && (pal.length || exRows.length)) {
+  SEC.schedule = () => {
+    if (!pal.length && !exRows.length) return;
     const rows = pal.map(r => `<tr><td class="no">${r.n}</td><td class="cd">${esc(code(r.p))}</td><td>${plantSwatch(r.p, 11)}${presName(r.p)}</td><td><span class="lr" style="background:${lc(r.p)}"></span>${esc(ROLES[layerOf(r.p.role)] || '')}</td><td>${esc(r.p.supply || '')}</td><td class="n">${r.qty}</td>${itemised ? `<td class="n">${priceOr(r.p, num(r.p.cost))}</td><td class="n">${priceOr(r.p, num(r.p.cost) * r.qty)}</td>` : ''}</tr>`);
     const total = pal.reduce((t, r) => t + num(r.p.cost) * r.qty, 0), count = pal.reduce((t, r) => t + r.qty, 0);
     const parts = chunk(rows, 15); if (!parts.length) parts.push([]);
@@ -381,7 +390,7 @@ function bookletPages(planImg, forExport) {
     // the existing plants go under the last part of the schedule when they fit there, or on a page of their own
     if (exTable && !exFits) pages.push({ html: `${head('Plant schedule')}<h3>Plant schedule</h3>${exTable.replace('margin:22px 0 8px', 'margin:0 0 22px')}` });
   }
-  if (b.pages.calendar) {
+  SEC.calendar = () => {
     const firstM = p => showMonths(p)[0] || 99;
     const list = [...pal.map(r => r.p), ...exRows.map(r => r.p)].filter(p => p && flowerMonths(p).length).sort((a, c) => firstM(a) - firstM(c));
     /* rows that wrap a long name onto a second line are taller, so fill each page by height, not a fixed count */
@@ -394,7 +403,8 @@ function bookletPages(planImg, forExport) {
       <div class="bcal"><div></div>${MONTHS.map(m => `<div class="mh">${m}</div>`).join('')}
       ${part.map((p, ri) => { const row = ri + 2, n = paletteNumber(p.id); return `<div class="nm" style="grid-row:${row}">${n ? `<span class="lnum">${n}</span>` : ''}<span>${presName(p)}</span>${p.crop ? ' <span class="crop">crop</span>' : interestOf(p) !== 'flowers' ? ` <span class="crop">${esc(interestName(p).toLowerCase())}</span>` : ''}</div><div class="tr" style="grid-row:${row}"></div>${runs(showMonths(p)).map(([a, c]) => `<div class="bar${isPale(showCol(p)) ? ' pale' : ''}" style="grid-row:${row};grid-column:${a + 1} / ${c + 2};background:${esc(showCol(p) || '#C9D3B8')}"></div>`).join('')}`; }).join('')}</div>` }));
   }
-  if (b.pages.pricing && b.prices !== 'none') {
+  SEC.pricing = () => {
+    if (b.prices === 'none') return;
     const supply = pal.reduce((t, r) => t + num(r.p.cost) * r.qty, 0), count = pal.reduce((t, r) => t + r.qty, 0), rough = !itemised;
     /* rough: plant supply is a rounded range, the designer's own lines stay exact, and the totals become ranges */
     const sR = rough ? roughRange(supply, b.band) : [supply, supply];
@@ -407,81 +417,196 @@ function bookletPages(planImg, forExport) {
       <tfoot>${rate ? `<tr><td>Subtotal</td><td class="n">${amt(sub)}</td></tr><tr><td style="font-weight:400">VAT at ${num(b.vat)}%</td><td class="n" style="font-weight:400">${amt(vat)}</td></tr>` : ''}<tr class="total"><td>Total</td><td class="n">${amt(add(sub, vat))}</td></tr></tfoot></table></div>
       ${b.notes ? `<div class="bnotes" data-bkset="notes" style="flex:1">${esc(b.notes)}</div>` : ''}</div>` });
   }
-  if (pages[0]?.cls === 'bcover') pages[0].html = pages[0].html.replace('{{scale}}', b.pages.plan && planScale ? `, plan about 1:${planScale} at A4` : '');
-  return pages.map((pg, i) => `<div class="bpage ${pg.cls || ''}">${pg.html.replace('{{sheet}}', `${i + 1} of ${pages.length}`)}${pg.foot === false ? '' : `<div class="bf"><span>${esc([b.designer, b.date].filter(Boolean).join(' · '))}</span><span>${i + 1} / ${pages.length}</span></div>`}</div>`);
+  /* the pages in the order the designer has put them in; each remembers which part of the booklet it belongs to */
+  for (const k of pageOrder(b)) if (b.pages[k]) { const n0 = pages.length; SEC[k](); pages.slice(n0).forEach(pg => { pg.sec = k; }); }
+  const cov = pages.find(pg => pg.cls === 'bcover'); if (cov) cov.html = cov.html.replace('{{scale}}', b.pages.plan && planScale ? `, plan about 1:${planScale} at A4` : '');
+  return pages.map((pg, i) => `<div class="bpage ${pg.cls || ''}" data-sec="${pg.sec}">${pg.html.replace('{{sheet}}', `${i + 1} of ${pages.length}`)}${pg.foot === false ? '' : `<div class="bf"><span>${esc([b.designer, b.date].filter(Boolean).join(' · '))}</span><span>${i + 1} / ${pages.length}</span></div>`}</div>`);
 }
 function renderPresentation(full) {
   if (getPage() !== 'presentation') return;
   const el = $('presSet');
-  if (!S.g) { el.innerHTML = '<p class="empty">Create a garden first.</p>'; $('presPages').innerHTML = ''; return; }
+  if (!S.g) { el.innerHTML = '<p class="empty">Create a garden first.</p>'; $('presPages').innerHTML = ''; $('presStrip').innerHTML = ''; return; }
   if (full || !el.dataset.for || el.dataset.for !== S.g.id) renderPresSettings();
   renderPages();
 }
-let PRES_SHUT = {}; try { PRES_SHUT = JSON.parse(localStorage.getItem('sl-presShut') || '{}') || {}; } catch (e) { /* a private window: everything starts open */ }
-function renderPresSettings() {
-  const b = bk(), el = $('presSet'); el.dataset.for = S.g.id;
-  const pg = (k, l, off) => `<label class="checks"${off ? ' title="There are no guilds or planting lists in this garden yet" style="opacity:.55"' : ''}><input type="checkbox" data-bkpage="${k}"${b.pages[k] && !off ? ' checked' : ''}${off ? ' disabled' : ''}> ${l}</label>`;
-  /* each part of the booklet folds away, and stays folded; the download sits at the top */
-  const sec = (k, title, body) => `<fieldset class="psec${PRES_SHUT[k] ? ' shut' : ''}" data-sec="${k}"><legend><button type="button" class="secbtn" data-sectog="${k}" aria-expanded="${!PRES_SHUT[k]}">${title}</button></legend>
-      ${body}</fieldset>`;
-  el.innerHTML = `<div class="presbar"><div><span class="lbl">Presentation</span><h2 id="presH">Client booklet</h2></div>
-    <button class="btn primary" type="button" id="presPdf">Download booklet PDF</button></div>
-    ${sec('cover', 'Cover', `<p class="note" style="margin:0">The garden name and client come from Garden settings, at the top of the page.</p>
-      <label class="field"><span>Heading</span><input type="text" data-bk="subtitle" value="${esc(b.subtitle)}"></label>
-      <label class="field"><span>Site</span><input type="text" data-bk="site" value="${esc(b.site)}" placeholder="Address or site name"></label>
-      <label class="field"><span>Designer</span><input type="text" data-bk="designer" value="${esc(b.designer)}" placeholder="Your name or studio"></label>
-      <label class="field"><span>Date</span><input type="text" data-bk="date" value="${esc(b.date)}"></label>
-      <div class="field"><span>Logo</span><div class="row" style="flex-wrap:nowrap;align-items:center">${logoUrl() ? `<img src="${esc(logoUrl())}" alt="Your logo" style="max-width:96px;max-height:40px;object-fit:contain">` : ''}<label class="btn sm" style="cursor:pointer">${logoUrl() ? 'Replace' : 'Add your logo'}<input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml,.svg" data-logo hidden></label>${logoUrl() ? '<button class="btn sm" type="button" data-logodel>Remove</button>' : ''}</div></div>
-      <label style="display:flex;flex-direction:column;gap:4px"><span class="lbl">Introduction (cover)</span><textarea rows="3" data-bk="intro" placeholder="A short note about the planting concept">${esc(b.intro)}</textarea></label>`)}
-    ${sec('pages', 'Pages', `<p class="note" style="margin:0">Click any heading or line of text on the pages to change its wording.</p>${Object.keys(b.edits || {}).length ? `<button type="button" class="btn sm" data-bkreword style="align-self:flex-start">Put back the original wording (${Object.keys(b.edits).length})</button>` : ''}<div class="pageopts">${pg('cover', 'Cover')}${pg('plan', 'Planting plan')}${pg('palette', 'Plant palette')}${pg('guilds', 'Guilds and planting lists', !guildRows().some(gd => gd.items.length))}${pg('schedule', 'Plant schedule')}${pg('calendar', 'Interest calendar')}${pg('pricing', 'Pricing')}</div>
-      <label class="field"><span>Plan page</span><select data-bk="planOrient" aria-label="Which way up the planting plan page is">${[['landscape', 'Landscape'], ['portrait', 'Portrait, for a tall plan'], ['auto', 'Whichever draws the plan larger']].map(([v, l]) => `<option value="${v}"${b.planOrient === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
-      <label class="field"><span>Number plants</span><select data-bk="numberOrder" aria-label="How the plants are numbered"><option value="az">A–Z by name</option><option value="layer"${b.numberOrder === 'layer' ? ' selected' : ''}>By layer, canopy first</option></select></label>
-      <label class="field"><span>Plan labels</span><select data-bk="planLabels" aria-label="How plants are labelled on the presentation plan"><option value="names">Plant names</option><option value="numbers"${b.planLabels === 'numbers' ? ' selected' : ''}>Numbers, with the list beside the plan</option></select></label>
-      <div class="field"><span>Plan page lettering</span><span style="display:flex;flex-direction:column;gap:4px;flex:1">${[['planNameSize', 'Plant names'], ['planFigSize', 'Measurements and area names'], ['planKeySize', 'Key beside the plan']].map(([k, l]) => `<label style="display:flex;gap:6px;align-items:center;justify-content:space-between"><span class="note" style="margin:0">${l}</span><select data-bk="${k}" aria-label="${l} size">${[70, 85, 100, 120, 140, 170, 200].map(v => `<option value="${v}"${num(b[k], 100) === v ? ' selected' : ''}>${v}%</option>`).join('')}</select></label>`).join('')}</span></div>
-      ${b.planLabels === 'numbers' ? `<label class="checks" title="Each number on the plan is followed by how many plants it labels, for example 12 (7)"><input type="checkbox" data-bk="planCounts"${b.planCounts ? ' checked' : ''}> Show how many beside each number</label>` : ''}`)}
-    ${sec('pricing', 'Pricing', `<label class="field"><span>Prices</span><select data-bk="prices" aria-label="How prices show in the booklet">${[['none', 'None'], ['rough', 'Rough estimate'], ['itemised', 'Itemised']].map(([v, l]) => `<option value="${v}"${b.prices === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
-      ${b.prices === 'rough' ? `<label class="field"><span>Give or take %</span><input type="number" min="0" max="50" step="5" data-bk="band" value="${num(b.band, 15)}"></label>` : ''}
-      <p class="note" style="margin:0">${b.prices === 'itemised' ? 'The schedule shows each plant’s price and the pricing page the exact total.' : b.prices === 'rough' ? 'The schedule shows no prices; the pricing page gives plant supply as a rounded range.' : 'No prices anywhere in the booklet. The Plant schedule tab still shows them to you.'}</p>
-      ${b.lines.map((l, i) => `<div class="bkline"><input type="text" data-bkline="${i}" data-bkfield="label" value="${esc(l.label)}" placeholder="e.g. Site survey" aria-label="Item"><input type="number" step="0.01" data-bkline="${i}" data-bkfield="amount" value="${num(l.amount) || ''}" placeholder="0.00" aria-label="Amount"><button class="btn sm" type="button" data-bkdel="${i}" aria-label="Remove line">×</button></div>`).join('')}
-      <button class="btn sm" type="button" data-bkadd style="align-self:flex-start">Add line</button>
-      <details class="more"${b.vat || !b.includeSupply ? ' open' : ''}><summary>More pricing options</summary>
-      <label class="checks"><input type="checkbox" data-bk="includeSupply"${b.includeSupply ? ' checked' : ''}> Include plant supply from the schedule</label>
-      <label class="field"><span>VAT %</span><input type="number" min="0" max="50" step="0.5" data-bk="vat" value="${num(b.vat) || ''}" placeholder="None"></label>
-      <label style="display:flex;flex-direction:column;gap:4px"><span class="lbl">Notes</span><textarea rows="3" data-bk="notes">${esc(b.notes)}</textarea></label></details>`)}
-    ${phased() ? sec('phases', 'Phases', `<p class="note" style="margin:0">Phases are set up in the strip above the plan. The schedule and pricing show a subtotal for each.</p>
-      <label class="checks" title="Each phase in full colour on its own plan page, with the other phases faint and grey"><input type="checkbox" data-bk="phasePages"${b.phasePages !== false ? ' checked' : ''}> A plan page for each phase</label>
-      ${Array.from({ length: phaseCount() }, (_, i) => i + 1).map(k => `<div class="field"><span>Phase ${k}</span><span style="display:flex;gap:6px;flex:1;min-width:0"><input type="text" data-phname="${k}" value="${esc(phaseName(k))}" aria-label="Phase ${k} name" placeholder="Name, e.g. ${['Trees and hedging', 'Perennials', 'Bulbs'][k - 1] || 'Underplanting'}" style="flex:2;min-width:0"><input type="text" data-phdate="${k}" value="${esc(phaseDate(k))}" aria-label="Phase ${k} date" placeholder="When, e.g. ${['Winter 2026', 'Spring 2027', 'Autumn 2027'][k - 1] || 'Year 3'}" style="flex:1;min-width:0"></span></div>`).join('')}`) : ''}
-    ${sec('sheet', 'Scaled plan sheet', `<p class="note" style="margin:0">The plan on its own at a true scale, with a title block and plant key, for setting out on site.</p>
-      <label class="field"><span>Paper</span><select data-sheet="paper">${Object.keys(PAPER).map(k => `<option${sheetOpts().paper === k ? ' selected' : ''}>${k}</option>`).join('')}</select></label>
-      <label class="field"><span>Orientation</span><select data-sheet="orient">${[['auto', 'Whichever fits best'], ['landscape', 'Landscape'], ['portrait', 'Portrait']].map(([v, l]) => `<option value="${v}"${sheetOpts().orient === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
-      <label class="field"><span>Scale</span><select data-sheet="scale"><option value="0">Largest that fits</option>${[20, 25, 50, 100, 200, 250, 500].map(n => `<option value="${n}"${sheetOpts().scale === n ? ' selected' : ''}>1:${n}</option>`).join('')}</select></label>
-      ${phased() || sheetOpts().phase ? `<label class="field"><span>Phase</span><select data-sheet="phase"><option value="0">All phases</option>${Array.from({ length: phaseCount() }, (_, i) => i + 1).map(k => `<option value="${k}"${sheetOpts().phase === k ? ' selected' : ''}>${esc(phaseTitle(k))}</option>`).join('')}</select></label>` : ''}
-      <label class="checks"><input type="checkbox" data-sheet="numbered"${sheetOpts().numbered ? ' checked' : ''}> Number plants to match the schedule</label>
-      <p class="note" id="sheetNote" style="margin:0">${esc(sheetNote())}</p>
-      <button class="btn" type="button" id="sheetPdf" style="align-self:flex-start">Download plan sheet</button>`)}
-    ${sec('export', 'Export for your own layout', `<p class="note" style="margin:0">The parts of the booklet as files, to lay out in InDesign, Affinity, Canva, Word or PowerPoint.</p>
-      <label class="field"><span>Plan labels</span><select id="xpLab"><option value="named">As on the booklet plan</option><option value="clean">No labels</option></select></label>
-      ${phased() ? `<label class="field"><span>Phase</span><select id="xpPhase"><option value="0">All phases</option>${planPhases().filter(Boolean).map(k => `<option value="${k}">${esc(phaseTitle(k))}</option>`).join('')}</select></label>` : ''}
-      <div class="row" style="gap:6px;flex-wrap:wrap"><button class="btn" type="button" id="xpSvg" title="A drawing that stays sharp at any size: opens in Illustrator, Affinity, Inkscape or InDesign">Plan as SVG</button><button class="btn" type="button" id="xpPng" title="A large picture, about 6000 pixels across, for Canva, Word or PowerPoint">Plan as PNG</button><button class="btn" type="button" id="xpXlsx" title="The plant schedule as an Excel spreadsheet, numbered as in the booklet">Schedule as Excel</button><button class="btn" type="button" id="xpZip" title="Each plant’s photo, numbered and named by its botanical name, with a list of photo credits">Photos as zip</button></div>
-      <p class="note" id="xpMsg" style="margin:0" aria-live="polite"></p>`)}
-    ${sec('photos', 'Photos', `<p class="note" id="presMsg" style="margin:0" aria-live="polite">Click “Add photo” on a plant in the palette to use your own close-up, or “Find photo” to choose one from Wikimedia Commons.</p>
-      <button class="btn" type="button" id="findMissing" style="align-self:flex-start"${paletteRows().some(r => !photoUrl(r.p)) ? '' : ' disabled'}>Find missing photos online</button>`)}`;
+/* The presentation view: a header with the one Download menu, a strip of the booklet's parts (click to go to one,
+   switch to leave it out, drag or arrow keys to move it), the pages, and beside them the settings of the part chosen.
+   The Download menu's plan sheet and plan files open their own settings in the same place. */
+const PRES = { sel: null, view: null };
+const presSel = () => { const o = pageOrder(); return o.includes(PRES.sel) ? PRES.sel : o.find(k => bk().pages[k]) || o[0]; };
+function renderPresHead() {
+  const h = $('presHead'); if (h.dataset.built) return; h.dataset.built = '1';
+  h.innerHTML = `<div class="prestitle"><h2 id="presH">Client booklet</h2><span class="note" id="presCount"></span></div>
+    <p class="note" id="presMsg" aria-live="polite"></p>
+    <div class="menuwrap dlsplit"><button class="btn primary" type="button" id="presPdf">Download booklet PDF</button><button class="btn primary" type="button" id="presDlBtn" aria-expanded="false" aria-controls="presDlMenu" aria-label="Other downloads" title="Other downloads">▾</button>
+      <div class="menu dlmenu" id="presDlMenu" hidden role="group" aria-label="Downloads" style="left:auto;right:0">
+        <button class="mi" type="button" data-dl="pdf"><span><b>Booklet PDF</b><small>Every page that is switched on</small></span></button>
+        <button class="mi" type="button" data-dl="sheet"><span>Scaled plan sheet…<small>At a true scale, with a title block, for setting out on site</small></span></button>
+        <button class="mi" type="button" data-dl="files"><span>Plan as SVG or PNG…<small>For Illustrator, InDesign, Affinity, Canva or Word</small></span></button>
+        <button class="mi" type="button" id="xpXlsx"><span>Schedule as Excel<small>Numbered and coded as in the booklet</small></span></button>
+        <button class="mi" type="button" id="xpZip"><span>Photos as zip<small>Named by botanical name, with the photo credits</small></span></button>
+      </div></div>`;
 }
-$('presSet').addEventListener('click', e => {
+const closeDlMenu = () => { const m = $('presDlMenu'); if (m && !m.hidden) { m.hidden = true; $('presDlBtn').setAttribute('aria-expanded', 'false'); } };
+function renderPresStrip() {
+  const b = bk(), cur = PRES.view ? null : presSel(), noGuilds = !guildRows().some(gd => gd.items.length);
+  $('presStrip').innerHTML = pageOrder(b).map(k => { const off = k === 'guilds' && noGuilds, on = b.pages[k] && !off;
+    return `<div class="pthumb${k === cur ? ' on' : ''}${on ? '' : ' off'}" role="listitem" data-pgsec="${k}">
+      <button type="button" class="pthimg" data-pgsel="${k}" aria-label="${PAGE_NAMES[k]}: show it and its settings. Arrow keys move it" title="Click to show; drag to move"${k === cur ? ' aria-current="true"' : ''}><span class="pthpage blank" aria-hidden="true"></span></button>
+      <label class="pthlab"${off ? ' title="There are no guilds or planting lists in this garden yet"' : ''}><input type="checkbox" class="sw" data-bkpage="${k}"${on ? ' checked' : ''}${off ? ' disabled' : ''} aria-label="Include ${PAGE_NAMES[k]} in the booklet"><span>${PAGE_NAMES[k]}</span></label></div>`; }).join('');
+  fillThumbs();
+}
+/* each part's first page, drawn small in its strip picture. The copy sits in a closed shadow root, with the app's styles
+   adopted, so it looks the same but is never mistaken for a page of the booklet (by the page's own code, tests or a screen reader) */
+let THUMB_CSS = null;
+function thumbSheets() {
+  if (!THUMB_CSS) {
+    const css = [...document.styleSheets].map(ss => { try { return [...ss.cssRules].filter(r => !(r instanceof CSSImportRule)).map(r => r.cssText).join('\n'); } catch (err) { return ''; } }).join('\n');
+    const a = new CSSStyleSheet(), b = new CSSStyleSheet(); a.replaceSync(css);
+    b.replaceSync('.bpage { position: absolute; left: 0; top: 0; transform-origin: 0 0; } .bntools, .bnanchor, .bnsize, .add, .nadd { display: none !important; }');
+    THUMB_CSS = [a, b];
+  }
+  return THUMB_CSS;
+}
+function fillThumbs() {
+  for (const t of $('presStrip').querySelectorAll('.pthumb')) {
+    const box = t.querySelector('.pthpage'), pg = $('presPages').querySelector(`.bpage[data-sec="${t.dataset.pgsec}"]`);
+    box.classList.toggle('blank', !pg); box.style.width = box.style.height = '';
+    const sr = box.shadowRoot || (BK.thumbRoots ||= new WeakMap()).get(box) || box.attachShadow({ mode: 'closed' }); BK.thumbRoots.set(box, sr);
+    if (!pg) { sr.replaceChildren(); continue; }
+    const c = pg.cloneNode(true), port = c.classList.contains('bport'), k = (port ? 62 : 120) / (port ? 794 : 1123);
+    c.querySelectorAll('[contenteditable]').forEach(e => e.removeAttribute('contenteditable'));
+    c.style.transform = `scale(${k})`; box.style.width = (port ? 62 : 120) + 'px'; box.style.height = (port ? 88 : 85) + 'px';
+    sr.adoptedStyleSheets = thumbSheets(); sr.replaceChildren(c);
+  }
+}
+const presField = (label, ctl) => `<label class="field"><span>${label}</span>${ctl}</label>`;
+const presChoice = (attr, label, opts, v) => `<select ${attr} aria-label="${label}">${opts.map(([o, l]) => `<option value="${o}"${String(v) === String(o) ? ' selected' : ''}>${l}</option>`).join('')}</select>`;
+function presPanel(k, b) {
+  const grp = t => `<div class="pgrp">${t}</div>`;
+  if (k === 'cover') return `<p class="note">The garden name and client come from Garden settings.</p>
+      ${presField('Heading', `<input type="text" data-bk="subtitle" value="${esc(b.subtitle)}">`)}
+      ${presField('Site', `<input type="text" data-bk="site" value="${esc(b.site)}" placeholder="Address or site name">`)}
+      ${presField('Designer', `<input type="text" data-bk="designer" value="${esc(b.designer)}" placeholder="Your name or studio">`)}
+      ${presField('Date', `<input type="text" data-bk="date" value="${esc(b.date)}">`)}
+      <div class="field"><span>Logo</span><div class="row" style="flex-wrap:nowrap;align-items:center">${logoUrl() ? `<img src="${esc(logoUrl())}" alt="Your logo" style="max-width:96px;max-height:40px;object-fit:contain">` : ''}<label class="btn sm" style="cursor:pointer">${logoUrl() ? 'Replace' : 'Add your logo'}<input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml,.svg" data-logo hidden></label>${logoUrl() ? '<button class="btn sm" type="button" data-logodel>Remove</button>' : ''}</div></div>
+      ${grp('Introduction')}<textarea rows="4" data-bk="intro" aria-label="Introduction on the cover" placeholder="A short note about the planting concept">${esc(b.intro)}</textarea>`;
+  if (k === 'plan') return `${presField('Page', presChoice('data-bk="planOrient"', 'Which way up the planting plan page is', [['landscape', 'Landscape'], ['portrait', 'Portrait, for a tall plan'], ['auto', 'Whichever draws the plan larger']], b.planOrient))}
+      ${presField('Label plants', presChoice('data-bk="planLabels"', 'How plants are labelled on the presentation plan', [['names', 'With their names'], ['numbers', 'With numbers, listed beside the plan']], b.planLabels))}
+      ${b.planLabels === 'numbers' ? `<label class="checks" title="Each number on the plan is followed by how many plants it labels, for example 12 (7)"><input type="checkbox" data-bk="planCounts"${b.planCounts ? ' checked' : ''}> Show how many beside each number</label>` : ''}
+      ${presField('Number plants', presChoice('data-bk="numberOrder"', 'How the plants are numbered', [['az', 'A–Z by name'], ['layer', 'By layer, canopy first']], b.numberOrder))}
+      ${grp('Lettering')}${[['planNameSize', 'Plant names'], ['planFigSize', 'Measurements'], ['planKeySize', 'Key']].map(([f, l]) => presField(l, presChoice(`data-bk="${f}"`, `${l} size`, [70, 85, 100, 120, 140, 170, 200].map(v => [v, v + '%']), num(b[f], 100)))).join('')}
+      ${phased() ? `${grp('Phases')}<label class="checks" title="Each phase in full colour on its own plan page, with the other phases faint and grey"><input type="checkbox" data-bk="phasePages"${b.phasePages !== false ? ' checked' : ''}> A plan page for each phase</label>
+      ${Array.from({ length: phaseCount() }, (_, i) => i + 1).map(n => `<div class="field"><span>Phase ${n}</span><span style="display:flex;gap:6px;flex:1;min-width:0"><input type="text" data-phname="${n}" value="${esc(phaseName(n))}" aria-label="Phase ${n} name" placeholder="Name" style="flex:2;min-width:0"><input type="text" data-phdate="${n}" value="${esc(phaseDate(n))}" aria-label="Phase ${n} date" placeholder="When" style="flex:1;min-width:0"></span></div>`).join('')}` : ''}`;
+  if (k === 'palette') return `<p class="note">Click “Add photo” on a plant to use your own close-up, or “Find photo” to choose one from Wikimedia Commons.</p>
+      <button class="btn" type="button" id="findMissing" style="align-self:flex-start"${paletteRows().some(r => !photoUrl(r.p)) ? '' : ' disabled'}>Find missing photos online</button>`;
+  if (k === 'guilds') return `<p class="note">${guildRows().some(gd => gd.items.length) ? 'Each guild and planting list, and a page for each planting order. Set them up on the plan.' : 'This garden has no guilds or planting lists yet. Make them on the plan, and they appear here.'}</p>`;
+  if (k === 'schedule') return `<p class="note">${b.prices === 'itemised' ? 'Shows each plant’s price, as set' : 'Shows no prices, as set'} on the <button type="button" class="linkbtn" data-pgsel="pricing">Pricing</button> page.</p>
+      <button class="btn" type="button" data-dl="xlsx" style="align-self:flex-start">Download as Excel</button>`;
+  if (k === 'calendar') return `<p class="note">Each plant’s months and colour come from its species. Drag the bars on the Interest calendar tab to change them.</p>`;
+  if (k === 'pricing') return `${presField('Prices', presChoice('data-bk="prices"', 'How prices show in the booklet', [['none', 'None'], ['rough', 'Rough estimate'], ['itemised', 'Itemised']], b.prices))}
+      ${b.prices === 'rough' ? presField('Give or take %', `<input type="number" min="0" max="50" step="5" data-bk="band" value="${num(b.band, 15)}">`) : ''}
+      <p class="note">${b.prices === 'itemised' ? 'The schedule shows each plant’s price and this page the exact total.' : b.prices === 'rough' ? 'The schedule shows no prices; this page gives plant supply as a rounded range.' : 'No prices anywhere, and no pricing page. The Plant schedule tab still shows them to you.'}</p>
+      ${b.prices === 'none' ? '' : `${grp('Your items')}${b.lines.map((l, i) => `<div class="bkline"><input type="text" data-bkline="${i}" data-bkfield="label" value="${esc(l.label)}" placeholder="e.g. Site survey" aria-label="Item"><input type="number" step="0.01" data-bkline="${i}" data-bkfield="amount" value="${num(l.amount) || ''}" placeholder="0.00" aria-label="Amount"><button class="btn sm" type="button" data-bkdel="${i}" aria-label="Remove line">×</button></div>`).join('')}
+      <button class="btn sm" type="button" data-bkadd style="align-self:flex-start">Add line</button>
+      <label class="checks"><input type="checkbox" data-bk="includeSupply"${b.includeSupply ? ' checked' : ''}> Include plant supply from the schedule</label>
+      ${presField('VAT %', `<input type="number" min="0" max="50" step="0.5" data-bk="vat" value="${num(b.vat) || ''}" placeholder="None">`)}
+      ${grp('Notes')}<textarea rows="3" data-bk="notes" aria-label="Pricing notes">${esc(b.notes)}</textarea>`}`;
+  return '';
+}
+function presViewPanel(v) {
+  if (v === 'sheet') { const o = sheetOpts(); return `<p class="note">The plan on its own at a true scale, with a title block and plant key, for setting out on site.</p>
+      ${presField('Paper', `<select data-sheet="paper">${Object.keys(PAPER).map(p => `<option${o.paper === p ? ' selected' : ''}>${p}</option>`).join('')}</select>`)}
+      ${presField('Orientation', presChoice('data-sheet="orient"', 'Orientation', [['auto', 'Whichever fits best'], ['landscape', 'Landscape'], ['portrait', 'Portrait']], o.orient))}
+      ${presField('Scale', `<select data-sheet="scale"><option value="0">Largest that fits</option>${[20, 25, 50, 100, 200, 250, 500].map(n => `<option value="${n}"${o.scale === n ? ' selected' : ''}>1:${n}</option>`).join('')}</select>`)}
+      ${phased() || o.phase ? presField('Phase', `<select data-sheet="phase"><option value="0">All phases</option>${Array.from({ length: phaseCount() }, (_, i) => i + 1).map(n => `<option value="${n}"${o.phase === n ? ' selected' : ''}>${esc(phaseTitle(n))}</option>`).join('')}</select>`) : ''}
+      <label class="checks"><input type="checkbox" data-sheet="numbered"${o.numbered ? ' checked' : ''}> Number plants to match the schedule</label>
+      <p class="note" id="sheetNote">${esc(sheetNote())}</p>
+      <button class="btn primary" type="button" id="sheetPdf" style="align-self:flex-start">Download plan sheet</button>`; }
+  if (v === 'files') return `<p class="note">The plan as a file, to lay out in InDesign, Affinity, Canva, Word or PowerPoint.</p>
+      ${presField('Labels', `<select id="xpLab"><option value="named">As on the booklet plan</option><option value="clean">No labels</option></select>`)}
+      ${phased() ? presField('Phase', `<select id="xpPhase"><option value="0">All phases</option>${planPhases().filter(Boolean).map(n => `<option value="${n}">${esc(phaseTitle(n))}</option>`).join('')}</select>`) : ''}
+      <div class="row" style="gap:6px;flex-wrap:wrap"><button class="btn" type="button" id="xpSvg" title="A drawing that stays sharp at any size: opens in Illustrator, Affinity, Inkscape or InDesign">Plan as SVG</button><button class="btn" type="button" id="xpPng" title="A large picture, about 6000 pixels across, for Canva, Word or PowerPoint">Plan as PNG</button></div>`;
+  return '';
+}
+function renderPresSettings() {
   if (!S.g) return;
-  if (e.target.id === 'findMissing') { openPhotoPicker(paletteRows().filter(r => !photoUrl(r.p)).map(r => r.id)); return; }
+  renderPresHead();
+  const b = bk(), el = $('presSet'), k = presSel(), v = PRES.view, nEd = Object.keys(b.edits || {}).length; el.dataset.for = S.g.id;
+  const title = v === 'sheet' ? 'Scaled plan sheet' : v === 'files' ? 'Plan as SVG or PNG' : PAGE_NAMES[k];
+  el.innerHTML = `<div class="psethead"><button type="button" class="psetgrip" data-psetopen aria-label="Show or hide the settings"></button>
+      ${v ? `<button type="button" class="linkbtn" data-pgsel="${k}">‹ Back to ${esc(PAGE_NAMES[k])}</button>` : `<span class="lbl">Page settings</span>`}<h3>${esc(title)}</h3>
+      ${!v && !b.pages[k] && !(k === 'guilds') ? '<p class="note">Switched off: this page is left out of the booklet.</p>' : ''}${!v && k === 'pricing' && b.pages.pricing && b.prices === 'none' ? '<p class="note">With no prices, there is no pricing page.</p>' : ''}</div>
+    <div class="psetbody">${v ? presViewPanel(v) : presPanel(k, b)}
+    ${!v && nEd ? `<button type="button" class="btn sm" data-bkreword style="align-self:flex-start">Put back the original wording (${nEd})</button>` : ''}</div>`;
+  renderPresStrip();
+}
+function choosePage(k, scroll) {
+  PRES.sel = k; PRES.view = null; renderPresSettings();
+  if (scroll) $('presPages').querySelector(`.bpage[data-sec="${k}"]`)?.closest('.pwrap')?.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+}
+/* a new place in the booklet for one part; Undo puts it back */
+function movePage(k, to) {
+  const o = pageOrder(), i = o.indexOf(k); to = clamp(to, 0, o.length - 1); if (i < 0 || i === to) return;
+  const before = JSON.stringify(S.g); o.splice(i, 1); o.splice(to, 0, k);
+  S.g.booklet = { ...bk(), order: o }; pushHistory(before); saveGarden(); renderPresStrip(); renderPages();
+}
+$('presView').addEventListener('click', e => {
+  if (!S.g) return;
+  const t = e.target;
+  if (t.closest('#presDlBtn')) { const m = $('presDlMenu'); m.hidden = !m.hidden; $('presDlBtn').setAttribute('aria-expanded', String(!m.hidden)); return; }
+  const dl = t.closest('[data-dl]'); if (dl || t.closest('#xpXlsx, #xpZip')) closeDlMenu();
+  if (dl) { const d = dl.dataset.dl;
+    if (d === 'pdf') exportPdf(); else if (d === 'xlsx') exportScheduleXlsx();
+    else { PRES.view = d; renderPresSettings(); $('presSet').classList.add('open'); }
+    return; }
+  if (BK.dragged) { BK.dragged = false; return; }
+  const sel = t.closest('[data-pgsel]'); if (sel) { choosePage(sel.dataset.pgsel, true); return; }
+  if (t.closest('[data-psetopen]') || (t.closest('.psethead') && !t.closest('button') && matchMedia('(max-width: 760px)').matches)) { $('presSet').classList.toggle('open'); return; }
+  const pg = t.closest('#presPages .bpage'); if (pg?.dataset.sec && (pg.dataset.sec !== presSel() || PRES.view)) { choosePage(pg.dataset.sec, false); return; }
+  if (t.id === 'findMissing') { openPhotoPicker(paletteRows().filter(r => !photoUrl(r.p)).map(r => r.id)); return; }
   const b = bk();
-  if (e.target.closest('[data-bkadd]')) { b.lines = [...b.lines, { label: '', amount: 0 }]; S.g.booklet = b; saveGarden(); renderPresSettings(); renderPages(); return; }
-  const del = e.target.closest('[data-bkdel]'); if (del) { b.lines = b.lines.filter((_, i) => i !== +del.dataset.bkdel); S.g.booklet = b; saveGarden(); renderPresSettings(); renderPages(); return; }
-  if (e.target.closest('[data-logodel]')) { const old = S.prefs.logoId; delete S.prefs.logoId; savePrefs(); if (BK.localLogo) { URL.revokeObjectURL(BK.localLogo); BK.localLogo = null; } if (old && S.assets) S.assets.delete(old).catch(() => {}); renderPresSettings(); renderPages(); return; }
-  const tog = e.target.closest('[data-sectog]'); if (tog) { const k = tog.dataset.sectog; PRES_SHUT[k] = !PRES_SHUT[k]; try { localStorage.setItem('sl-presShut', JSON.stringify(PRES_SHUT)); } catch (err) { /* not kept */ } tog.closest('.psec').classList.toggle('shut', PRES_SHUT[k]); tog.setAttribute('aria-expanded', String(!PRES_SHUT[k])); return; }
-  if (e.target.closest('[data-bkreword]')) { const before = JSON.stringify(S.g); S.g.booklet = { ...(S.g.booklet || {}) }; delete S.g.booklet.edits; pushHistory(before); saveGarden(); renderPresSettings(); renderPages(); return; }
-  if (e.target.id === 'presPdf') exportPdf();
-  if (e.target.id === 'sheetPdf') exportSheet();
-  if (e.target.id === 'xpXlsx') exportScheduleXlsx();
-  if (e.target.id === 'xpZip') exportPhotosZip();
-  if (e.target.id === 'xpSvg' || e.target.id === 'xpPng') exportPlanFile(e.target.id === 'xpSvg' ? 'svg' : 'png');
+  if (t.closest('[data-bkadd]')) { b.lines = [...b.lines, { label: '', amount: 0 }]; S.g.booklet = b; saveGarden(); renderPresSettings(); renderPages(); return; }
+  const del = t.closest('[data-bkdel]'); if (del) { b.lines = b.lines.filter((_, i) => i !== +del.dataset.bkdel); S.g.booklet = b; saveGarden(); renderPresSettings(); renderPages(); return; }
+  if (t.closest('[data-logodel]')) { const old = S.prefs.logoId; delete S.prefs.logoId; savePrefs(); if (BK.localLogo) { URL.revokeObjectURL(BK.localLogo); BK.localLogo = null; } if (old && S.assets) S.assets.delete(old).catch(() => {}); renderPresSettings(); renderPages(); return; }
+  if (t.closest('[data-bkreword]')) { const before = JSON.stringify(S.g); S.g.booklet = { ...(S.g.booklet || {}) }; delete S.g.booklet.edits; pushHistory(before); saveGarden(); renderPresSettings(); renderPages(); return; }
+  if (t.id === 'presPdf') exportPdf();
+  if (t.id === 'sheetPdf') exportSheet();
+  if (t.closest('#xpXlsx')) exportScheduleXlsx();
+  if (t.closest('#xpZip')) exportPhotosZip();
+  if (t.id === 'xpSvg' || t.id === 'xpPng') exportPlanFile(t.id === 'xpSvg' ? 'svg' : 'png');
 });
+document.addEventListener('pointerdown', e => { if (!e.target.closest('.dlsplit')) closeDlMenu(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('presDlMenu') && !$('presDlMenu').hidden) { closeDlMenu(); $('presDlBtn').focus(); } });
+/* moving a part: drag its picture along the strip (with a finger, hold it first), or focus it and use the arrow keys */
+$('presStrip').addEventListener('keydown', e => {
+  const btn = e.target.closest('.pthimg'); if (!btn || !['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) return;
+  e.preventDefault(); const k = btn.dataset.pgsel, o = pageOrder(); movePage(k, o.indexOf(k) + (e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 1));
+  $('presStrip').querySelector(`[data-pgsel="${k}"]`)?.focus();
+});
+$('presStrip').addEventListener('pointerdown', e => {
+  const btn = e.target.closest('.pthimg'); if (!btn || e.button !== 0) return;
+  const th = btn.closest('.pthumb'), D = BK.drag = { k: btn.dataset.pgsel, th, x0: e.clientX, y0: e.clientY, on: false, id: e.pointerId, touch: e.pointerType === 'touch' };
+  if (D.touch) D.timer = setTimeout(() => { if (BK.drag === D) startPageDrag(D); }, 350);
+});
+function startPageDrag(D) { D.on = true; D.th.classList.add('dragging'); $('presStrip').classList.add('dragging'); try { D.th.setPointerCapture(D.id); } catch (err) { /* not captured: moves still arrive on the strip */ } }
+addEventListener('pointermove', e => {
+  const D = BK.drag; if (!D || e.pointerId !== D.id) return;
+  if (!D.on) { if (D.touch) { if (Math.hypot(e.clientX - D.x0, e.clientY - D.y0) > 8) { clearTimeout(D.timer); BK.drag = null; } return; } if (Math.hypot(e.clientX - D.x0, e.clientY - D.y0) < 6) return; startPageDrag(D); }
+  /* the picture slides between its neighbours as it passes their middles */
+  const strip = $('presStrip'), others = [...strip.querySelectorAll('.pthumb')].filter(x => x !== D.th);
+  const next = others.find(x => { const r = x.getBoundingClientRect(); return e.clientX < r.left + r.width / 2; });
+  if (next ? D.th.nextElementSibling !== next : strip.lastElementChild !== D.th) strip.insertBefore(D.th, next || null);
+});
+document.addEventListener('touchmove', e => { if (BK.drag?.on) e.preventDefault(); }, { passive: false });
+const endPageDrag = e => {
+  const D = BK.drag; if (!D || (e.pointerId != null && e.pointerId !== D.id)) return; clearTimeout(D.timer); BK.drag = null;
+  if (!D.on) return;
+  BK.dragged = true; setTimeout(() => { BK.dragged = false; }, 0);
+  D.th.classList.remove('dragging'); $('presStrip').classList.remove('dragging');
+  const to = [...$('presStrip').querySelectorAll('.pthumb')].indexOf(D.th); movePage(D.k, to);
+};
+addEventListener('pointerup', endPageDrag); addEventListener('pointercancel', endPageDrag);
 let pagesGen = 0;
 async function renderPages() {
   if (getPage() !== 'presentation' || !S.g) return;
@@ -494,6 +619,9 @@ async function renderPages() {
   const w = Math.min(wrap.clientWidth - 12, 1123), k = Math.max(0.3, w / 1123);
   wrap.innerHTML = pages.length ? pages.map(h => `<div class="pwrap" style="width:${(/^<div class="bpage [^"]*\bbport\b/.test(h) ? 794 : 1123) * k}px;height:${(/^<div class="bpage [^"]*\bbport\b/.test(h) ? 1123 : 794) * k}px">${h.replace('<div class="bpage', `<div style="transform:scale(${k})" class="bpage`)}</div>`).join('') : '<p class="empty">Turn on at least one page.</p>';
   bookText(wrap, true); applyFmt(wrap); layoutLeaders(wrap);
+  const pc = $('presCount'); if (pc) pc.textContent = plural(pages.length, 'page') + ' · A4';
+  if (BK.drag?.on) fillThumbs(); else renderPresStrip();   // the strip follows Undo; never redrawn under a drag
+ 
   if (BK.focusNote) { const f = wrap.querySelector(`[data-note="${BK.focusNote}"] [data-nf]`); BK.focusNote = null; f?.focus(); }
 }
 /* ----- your own wording: click a heading or note on a page and type. Cover, notes and the heading come from the settings
@@ -1008,7 +1136,7 @@ async function exportPdf() {
 /* ----- export for your own layout: the plan as a drawing or a large picture ----- */
 const fileSafe = n => String(n || 'Garden').replace(/[\\/:*?"<>|]+/g, '-').trim();
 async function exportPlanFile(kind) {
-  const msg = $('xpMsg'), mode = $('xpLab')?.value === 'clean' ? 'clean' : 'named', ph = +($('xpPhase')?.value || 0);
+  const msg = $('presMsg'), mode = $('xpLab')?.value === 'clean' ? 'clean' : 'named', ph = +($('xpPhase')?.value || 0);
   const say = t => { if (msg) msg.textContent = t; };
   say('Drawing the plan…');
   try {
@@ -1028,7 +1156,7 @@ async function exportPlanFile(kind) {
 }
 /* the plant schedule as an Excel file: numbered and coded as in the booklet, with the costs as numbers, and a total */
 async function exportScheduleXlsx() {
-  const msg = $('xpMsg'), say = t => { if (msg) msg.textContent = t; };
+  const msg = $('presMsg'), say = t => { if (msg) msg.textContent = t; };
   try {
     if (!window.XLSX) await loadScript('https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js');
     const pick = z => scheduleRows(z).filter(r => r.p).sort((a, b) => (paletteNumber(a.id) || 1e9) - (paletteNumber(b.id) || 1e9)), rows = pick();
@@ -1066,7 +1194,7 @@ function makeZip(files) {
   return new Blob([...parts, ...dir, new Uint8Array(e.buffer)], { type: 'application/zip' });
 }
 async function exportPhotosZip() {
-  const msg = $('xpMsg'), say = t => { if (msg) msg.textContent = t; };
+  const msg = $('presMsg'), say = t => { if (msg) msg.textContent = t; };
   try {
     const rows = paletteRows().filter(r => photoUrl(plantById(r.id))), files = [], credits = [], pad = String(Math.max(1, ...paletteRows().map(r => r.n))).length;
     if (!rows.length) { say('None of the plants has a photo yet. Add them from the plant palette below.'); return; }
