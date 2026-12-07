@@ -235,6 +235,8 @@ table.sched { width: 100%; border-collapse: collapse; font-size: 13px; }
 .sched td.n, .sched th.n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .sched tfoot td { border-bottom: 0; font-weight: 600; padding-top: 7px; }
 .sched i { color: var(--muted); }
+.sched tr.zh th { padding-top: 14px; font-size: 12px; font-weight: 600; color: var(--ink); letter-spacing: 0.06em; }
+.sched tr.zsum td { color: var(--muted); border-bottom: 1px solid var(--line); }
 table.sched.wide { font-size: 14px; min-width: 640px; }
 .sched.wide td, .sched.wide th { padding: 7px 8px; }
 .sched.wide tfoot td { font-size: 15px; }

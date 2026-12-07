@@ -3250,4 +3250,24 @@ test('plant lists: double-clicking a hedge opens its plant list', async open => 
   eq(app.errors, [], 'no errors');
 });
 
+test('zones: a dashed outline named on the plan; plants in it show their zone and the schedule is split by zone', async open => {
+  const seed = sample();
+  seed['gardens/g1'].beds = [{ id: 'bZ', kind: 'zone', pts: [[0.3, 4], [11.5, 4], [11.5, 6], [0.3, 6]] }, { id: 'bW', pts: [[3, 0.6], [9, 0.6], [9, 2.2], [3, 2.2]], ox: 6, oy: 1.4 }];
+  const app = await open(seed);
+  await app.page.click('[data-tool=bed]'); await app.clickPlan(6, 2);
+  await app.page.selectOption('#bed-type', 'zone'); await app.page.waitForTimeout(200);
+  await app.page.fill('#bed-name', 'Front garden'); await app.page.waitForTimeout(900);
+  eq((await app.store('gardens/g1')).beds[1].kind, 'zone', 'saved as a zone');
+  const map = await app.page.textContent('#map');
+  ok(/ZONE A/.test(map) && /FRONT GARDEN/.test(map), 'both zones named on the plan: ' + map.slice(0, 200));
+  ok(await app.page.$$eval('#map [data-kind=bed] path[stroke-dasharray]', ps => ps.length) === 2, 'dashed outlines');
+  const heads = await app.page.$$eval('#sched tr.zh', r => r.map(x => x.textContent));
+  eq(heads, ['Zone A', 'Front garden', 'Outside any zone'], 'schedule split by zone');
+  const txt = await app.page.$eval('#sched', t => [...t.querySelectorAll('tbody tr')].map(r => r.textContent).join('|'));
+  ok(/Front garden\|Lavender.*\|Rose.*\|Salvia.*\|/.test(txt) && /Outside any zone\|Tulip/.test(txt), 'plants under their zone: ' + txt);
+  ok(/^6 species · 57 plants/.test(await app.page.textContent('#schedSum')), 'totals for the whole garden: ' + await app.page.textContent('#schedSum'));
+  await app.page.click('[data-tool=select]'); await app.clickPlan(4, 1.4); await app.page.waitForTimeout(200);
+  ok(/Front garden/.test(await app.page.textContent('#inspector')), 'the selected plant shows its zone');
+});
+
 run();

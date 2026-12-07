@@ -653,7 +653,7 @@ function renderMap() {
     return tag(x, y, s1, '', {}, { pri: 1000, raw, w, h, ax: mv ? x : at[0], ay: mv ? y : at[1], noLeader: true, fixed: mv });
   };
   const bedNames = showL ? beds().filter(b => (areaKind(b) !== 'bed' || (b.name || '').trim()) && areaKind(b) !== 'line' && !b.lhide).map(b => { const P = bedPoly(b);
-    if (areaKind(b) !== 'bed' && areaKind(b) !== 'guild') {   // woodland, buildings, paths and water are named in their middle, with what they are beneath
+    if (!['bed', 'guild', 'zone'].includes(areaKind(b))) {   // woodland, buildings, paths and water are named in their middle, with what they are beneath
       const [cx, cy] = innerPoint(P).map(v => +v.toFixed(3)), nm = ((b.name || '').trim() || areaDefault(b)).toUpperCase(), sub = S.g?.areaInfo ? areaSub(b) : listTotal(b) ? plural(listTotal(b), 'plant') : '',   /* heights and surfaces only when asked for (Layers menu); a plant list's count always */ s1 = ls * 0.85, s2 = ls * 0.62;
       if (areaKind(b) === 'hedge' && b.lx != null && b.ly != null && sideOut(cx + b.lx, cy + s2 * 0.35 + b.ly) && listItems(b).length) return areaTag(cx, +(cy + s2 * 0.35).toFixed(3), nm, s1, '', s2, [cx, cy], b);
       if (areaKind(b) === 'hedge') { const y0 = +(cy + s2 * 0.35).toFixed(3), mv = b.lx != null && b.ly != null, x = mv ? +(cx + b.lx).toFixed(3) : cx, y = mv ? +(y0 + b.ly).toFixed(3) : y0;
@@ -664,12 +664,12 @@ function renderMap() {
     const top = P.reduce((m, q) => q[1] < m[1] ? q : m, P[0]), xs = P.map(q => q[0]);
     const s1 = ls * 0.85, x = +(((Math.min(...xs) + Math.max(...xs)) / 2 + top[0]) / 2).toFixed(3);
     // above the bed, unless that would run into the rulers over the drawing: then just inside its top edge
-    const y = +(top[1] - ls * 0.35 - s1 * 0.8 < 0 ? top[1] + s1 * 1.15 : top[1] - ls * 0.35).toFixed(3), nm = (areaKind(b) === 'guild' ? guildName(b) : b.name.trim()).toUpperCase();
+    const y = +(top[1] - ls * 0.35 - s1 * 0.8 < 0 ? top[1] + s1 * 1.15 : top[1] - ls * 0.35).toFixed(3), nm = (areaKind(b) === 'guild' ? guildName(b) : areaKind(b) === 'zone' ? zoneName(b) : b.name.trim()).toUpperCase();
     return areaTag(x, y, nm, s1, '', 0, [x, top[1]], b); }).join('') : '';
   const psc = +Math.max(1, M / 30).toFixed(3), apats = new Set();
   const hardAreas = beds().filter(b => !plantable(b)).map(b => {
     const k = areaKind(b), d = bedPath(b), sel = S.tool === 'bed' && !pr && S.bedSel === b.id;
-    if (k === 'line') return `<g data-kind="bed" data-id="${b.id}"${S.tool === 'bed' && !pr ? ' style="cursor:move"' : ' pointer-events="none"'}><path d="${d}" fill="none" stroke="transparent" stroke-width="14" vector-effect="non-scaling-stroke"/><path d="${d}" fill="none" style="stroke:${sel ? 'var(--accent)' : /^#[0-9a-f]{6}$/i.test(b.color || '') ? b.color : 'var(--ink)'}" stroke-width="${sel ? 2.5 : 1.6}" stroke-linejoin="round" vector-effect="non-scaling-stroke" pointer-events="none"/></g>`;
+    if (k === 'line' || k === 'zone') return `<g data-kind="bed" data-id="${b.id}"${S.tool === 'bed' && !pr ? ' style="cursor:move"' : ' pointer-events="none"'}><path d="${d}" fill="none" stroke="transparent" stroke-width="14" vector-effect="non-scaling-stroke"/><path d="${d}" fill="none" style="stroke:${sel ? 'var(--accent)' : /^#[0-9a-f]{6}$/i.test(b.color || '') ? b.color : 'var(--ink)'}" stroke-width="${sel ? 2.5 : 1.6}"${k === 'zone' ? ' stroke-dasharray="9 5"' : ''} stroke-linejoin="round" vector-effect="non-scaling-stroke" pointer-events="none"/></g>`;   // a zone's outline is dashed
     const pid = 'apat-' + (k === 'path' ? surfOf(b) : k);
     if (!apats.has(pid)) { apats.add(pid); parts.push(areaPattern(pid, psc)); }
     const tex = areaPattern(pid, psc) ? `<path d="${d}" fill="url(#${pid})" pointer-events="none"/>` : '';   // water, hedges and lawn stay flat

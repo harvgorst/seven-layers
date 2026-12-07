@@ -290,10 +290,10 @@ const BED_K = 'cr';   // area edges: round curves through the clicked points tha
 const bedPath = b => pathD(b.pts, !b.straight, true, BED_K);
 /* an area drawn with the Area tool is a border bed, a guild, existing woodland, a hedge, a building, a path or water. Plants can go anywhere;
    beds (border beds, guilds and woodland) are where the planting grid, tight circles and Oudolf drawing work */
-const AREA_KINDS = { bed: 'Border bed', guild: 'Guild', wood: 'Existing woodland', hedge: 'Hedge', building: 'Building', path: 'Path or paving', water: 'Water', line: 'Boundary line' };
+const AREA_KINDS = { bed: 'Border bed', guild: 'Guild', wood: 'Existing woodland', hedge: 'Hedge', building: 'Building', path: 'Path or paving', water: 'Water', line: 'Boundary line', zone: 'Zone' };
 const SURFACES = { paving: ['Paving', '#D8D0C2'], gravel: ['Gravel', '#E2DAC6'], bark: ['Bark', '#B99A78'], grass: ['Grass', '#B7CC92'], decking: ['Decking', '#C7A982'] };
 const WATERS = { pond: 'Pond', lake: 'Lake', river: 'River', stream: 'Stream', rill: 'Rill' };
-const areaKind = b => b?.wood ? 'wood' : ['guild', 'hedge', 'building', 'path', 'water', 'line'].includes(b?.kind) ? b.kind : 'bed';
+const areaKind = b => b?.wood ? 'wood' : ['guild', 'hedge', 'building', 'path', 'water', 'line', 'zone'].includes(b?.kind) ? b.kind : 'bed';
 const plantable = b => { const k = areaKind(b); return k === 'bed' || k === 'guild' || k === 'wood'; };
 const pbeds = () => beds().filter(plantable);
 const surfOf = b => SURFACES[b.surf] ? b.surf : 'paving', waterOf = b => WATERS[b.water] ? b.water : 'pond', bhOf = b => clamp(num(b.bh, b.kind === 'hedge' ? 1.8 : 6), 0.3, 100), leafOf = b => b.leaf === 'deciduous' ? 'deciduous' : 'evergreen';
@@ -303,7 +303,7 @@ function areaSub(b) {
   const n = listTotal(b), more = n ? ` · ${n} plants` : '';
   return (k === 'wood' ? woodText(b) + ' · retain' : k === 'hedge' ? `${bhOf(b)} m high, ${leafOf(b)}` : k === 'building' ? (named ? 'building, ' : '') + `${bhOf(b)} m high` : k === 'path' ? SURFACES[surfOf(b)][0].toLowerCase() : k === 'water' && named ? WATERS[waterOf(b)].toLowerCase() : '') + more;
 }
-const areaDefault = b => areaKind(b) === 'guild' ? guildAuto(b) : ({ wood: 'Existing woodland', hedge: 'Hedge', building: 'Building', path: 'Path', water: WATERS[waterOf(b)], line: 'Boundary line' })[areaKind(b)] || 'Border bed';
+const areaDefault = b => areaKind(b) === 'guild' ? guildAuto(b) : areaKind(b) === 'zone' ? zoneName(b) : ({ wood: 'Existing woodland', hedge: 'Hedge', building: 'Building', path: 'Path', water: WATERS[waterOf(b)], line: 'Boundary line' })[areaKind(b)] || 'Border bed';
 const bedFill = b => /^#[0-9a-f]{6}$/i.test(b.color || '') ? b.color : b.wood ? WOOD_COL : ({ hedge: '#8BA676', building: '#BDB5AA', path: SURFACES[surfOf(b)][1], water: '#9EC3D8' })[areaKind(b)] || 'var(--ground)';
 /* a guild is named after its centre plant (the tallest in it), unless you name it */
 function guildAuto(b) {
@@ -387,7 +387,12 @@ const inLeaf = doy => doy >= 110 && doy <= 300;   // deciduous canopy, roughly l
 const woodText = b => { const w = woodOf(b); return `canopy c. ${w.h} m, ${WOOD_DENS[w.dens][0].toLowerCase()}, ${w.leaf}`; };
 const woodRows = () => beds().filter(b => b.wood).map(b => ({ name: (b.name || '').trim() || 'Existing woodland', area: bedAreaOf(b), desc: woodText(b) }));
 /* a bed's own colour, or the plain ground */
-function bedAt(x, y, any) { for (const b of any ? [...beds()].reverse() : beds()) if ((any || plantable(b)) && (areaKind(b) === 'line' ? nearOutline(x, y, bedPoly(b), 8 / pxPerM()) : pointInPoly(x, y, bedPoly(b)))) return b; return null; }
+function bedAt(x, y, any) { for (const b of any ? [...beds()].reverse() : beds()) if ((any || plantable(b)) && (['line', 'zone'].includes(areaKind(b)) ? nearOutline(x, y, bedPoly(b), 8 / pxPerM()) : pointInPoly(x, y, bedPoly(b)))) return b; return null; }
+/* zones split a site into parts (front garden, orchard...): an outline like a boundary line, named on the plan, Zone A, B, C... unless named.
+   A plant belongs to the smallest zone it sits in, and the schedule is split by zone */
+const zones = () => beds().filter(b => areaKind(b) === 'zone');
+const zoneName = b => (b.name || '').trim() || 'Zone ' + (n => { let s = ''; for (n++; n > 0; n = Math.floor((n - 1) / 26)) s = String.fromCharCode(65 + (n - 1) % 26) + s; return s; })(zones().indexOf(b));
+function zoneAt(x, y) { let best = null, ba = Infinity; for (const z of zones()) if (pointInPoly(x, y, bedPoly(z))) { const a = bedAreaOf(z); if (a < ba) { ba = a; best = z; } } return best; }
 /* a boundary line is just its line: it is picked on the line, never from inside, so areas can be drawn within it */
 function nearOutline(x, y, P, tol) { for (let i = 0; i < P.length; i++) { const [ax, ay] = P[i], [bx, by] = P[(i + 1) % P.length], dx = bx - ax, dy = by - ay, L = dx * dx + dy * dy, t = L ? clamp(((x - ax) * dx + (y - ay) * dy) / L, 0, 1) : 0; if (Math.hypot(x - ax - t * dx, y - ay - t * dy) <= tol) return true; } return false; }   // any: every kind of area, topmost first
 const NOFRAME = { id: '', ox: 0, oy: 0 };

@@ -1029,10 +1029,13 @@ async function exportScheduleXlsx() {
   const msg = $('xpMsg'), say = t => { if (msg) msg.textContent = t; };
   try {
     if (!window.XLSX) await loadScript('https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js');
-    const rows = scheduleRows().filter(r => r.p).sort((a, b) => (paletteNumber(a.id) || 1e9) - (paletteNumber(b.id) || 1e9));
+    const pick = z => scheduleRows(z).filter(r => r.p).sort((a, b) => (paletteNumber(a.id) || 1e9) - (paletteNumber(b.id) || 1e9)), rows = pick();
     const head = ['No.', 'Code', 'Common name', 'Botanical name', 'Layer', 'Supply', 'Qty', 'Unit cost', 'Line total', 'Supplier'];
-    const body = rows.map(r => [paletteNumber(r.id) || '', code(r.p), r.p.common || '', r.p.botanical || '', ROLES[r.p.role] || '', r.p.supply || '', r.qty,
-      r.p.cost == null || r.p.cost === '' ? '' : num(r.p.cost), r.p.cost == null || r.p.cost === '' ? '' : Math.round(num(r.p.cost) * r.qty * 100) / 100, r.p.supplier || '']);
+    const line = r => [paletteNumber(r.id) || '', code(r.p), r.p.common || '', r.p.botanical || '', ROLES[r.p.role] || '', r.p.supply || '', r.qty,
+      r.p.cost == null || r.p.cost === '' ? '' : num(r.p.cost), r.p.cost == null || r.p.cost === '' ? '' : Math.round(num(r.p.cost) * r.qty * 100) / 100, r.p.supplier || ''];
+    const sum = (rs, lbl) => ['', '', lbl, '', '', '', rs.reduce((t, r) => t + r.qty, 0), '', Math.round(rs.reduce((t, r) => t + num(r.p.cost) * r.qty, 0) * 100) / 100, ''];
+    const zs = zones(), body = !zs.length ? rows.map(line) : [...zs.map(z => [zoneName(z), pick(z)]), ['Outside any zone', pick(null)]].filter(([, rs]) => rs.length)   // split by zone, each with a subtotal
+      .flatMap(([nm, rs], i) => [...(i ? [[]] : []), ['', '', nm], ...rs.map(line), sum(rs, nm + ' total')]);
     const total = ['', '', 'Total', '', '', '', rows.reduce((t, r) => t + r.qty, 0), '', Math.round(rows.reduce((t, r) => t + num(r.p.cost) * r.qty, 0) * 100) / 100, ''];
     const ws = XLSX.utils.aoa_to_sheet([head, ...body, [], total]);
     ws['!cols'] = [5, 12, 26, 34, 14, 14, 6, 10, 11, 20].map(w => ({ wch: w }));
