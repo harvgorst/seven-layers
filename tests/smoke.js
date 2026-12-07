@@ -2940,7 +2940,10 @@ test('plant lists: a planting order along the hedge, with gaps, repeated; shown 
   await p.click('[data-tool=bed]'); await app.clickPlan(5, 7.7); await p.click('[data-act=bedList]'); await p.waitForTimeout(150);
   for (const v of ['p2', 'p2', 'p4']) { await p.selectOption('#seq-add', v); await p.waitForTimeout(80); }
   await p.click('[data-sgapadd]'); await p.fill('#seq-gap3', '2'); await p.press('#seq-gap3', 'Enter'); await p.waitForTimeout(80);
-  await p.click('[data-sup="2"]'); await p.check('#seq-rep'); await p.waitForTimeout(80);
+  const grip = async (sel, to) => { const g = await (await p.$(sel)).boundingBox(), t = await (await p.$(to)).boundingBox();
+    await p.mouse.move(g.x + g.width / 2, g.y + g.height / 2); await p.mouse.down(); await p.mouse.move(t.x + 20, t.y + 3, { steps: 6 }); await p.mouse.up(); await p.waitForTimeout(100); };
+  await grip('#seqList li[data-si="2"] .sgrip', '#seqList li[data-si="1"]');   // dragged up one place
+  await p.check('#seq-rep'); await p.waitForTimeout(80);
   await p.keyboard.press('Escape'); await p.waitForTimeout(900); const b = (await app.store('gardens/g1')).beds[0];
   eq(JSON.stringify(b.seq), JSON.stringify([{ pid: 'p2' }, { pid: 'p4' }, { pid: 'p2' }, { gap: 2 }]), 'the order, with a 2 m gap, and moved up');
   ok(b.seqRepeat, 'repeated along its length');
@@ -3217,6 +3220,23 @@ test('species colour and size set on the plan belong to that garden: the databas
   ok(!(await app.store('gardens/g1')).spOver, 'Use plant database settings clears them');
   await p.click('#undoBtn'); await p.waitForTimeout(900);
   eq((await app.store('gardens/g1')).spOver?.p0?.spread, 2.2, 'undo brings them back');
+  eq(app.errors, [], 'no errors');
+});
+
+test('plant lists: plants are dragged from the list into the planting order, and the order rearranged by dragging or arrow keys', async open => {
+  const seed = sample(); seed['gardens/g1'].beds = [{ id: 'h1', name: 'Hedge', kind: 'hedge', straight: true, pts: [[0.5, 7.4], [10.5, 7.4], [10.5, 8], [0.5, 8]], list: [{ pid: 'p2', qty: 20, typed: true }, { pid: 'p4', qty: 10, typed: true }] }];
+  const app = await open(seed), p = app.page;
+  await p.click('[data-tool=bed]'); await app.clickPlan(5, 7.7); await p.click('[data-act=bedList]'); await p.waitForTimeout(150);
+  ok(await p.isVisible('#seqList .sempty'), 'an empty order says to drag plants into it');
+  const drag = async (sel, to, dy = 3) => { const g = await (await p.$(sel)).boundingBox(), t = await (await p.$(to)).boundingBox();
+    await p.mouse.move(g.x + g.width / 2, g.y + g.height / 2); await p.mouse.down(); await p.mouse.move(t.x + 20, t.y + dy, { steps: 8 }); await p.mouse.up(); await p.waitForTimeout(120); };
+  await drag('#listBody [data-spid=p2]', '#seqList');
+  await drag('#listBody [data-spid=p4]', '#seqList li[data-si="0"]', 40);
+  await drag('#listBody [data-spid=p4]', '#seqList li[data-si="0"]', 2);
+  const seq = () => p.evaluate(() => beds()[0].seq.map(x => x.pid));
+  eq(await seq(), ['p4', 'p2', 'p4'], 'dropped where they were let go');
+  await p.focus('#seqList li[data-si="0"] .sgrip'); await p.keyboard.press('ArrowDown'); await p.waitForTimeout(80);
+  eq(await seq(), ['p2', 'p4', 'p4'], 'the arrow keys move a step too');
   eq(app.errors, [], 'no errors');
 });
 

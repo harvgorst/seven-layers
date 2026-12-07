@@ -645,7 +645,7 @@ function renderList() {
     <div class="row" style="gap:16px"><label class="pf"><span>Plants per metre</span><input id="lst-per" data-lf="per" class="n" type="number" min="0" max="50" step="0.5" value="${num(b.listPer, 0) || ''}" placeholder="–"></label>
       <label class="pf"><span>Rows</span><input id="lst-rows" data-lf="rows" class="n" type="number" min="1" max="6" step="1" value="${listRowsOf(b)}"></label>
       <span class="pv">${seqCounts(b, new Set(items.map(r => r.pid))).size ? 'Counted from the planting order below' : mix ? `${mix} plants in the mix` : 'No spacing: type the numbers, or set a planting order'}</span></div>
-    ${items.length ? `<table class="sched"><thead><tr><th>Plant</th><th class="n">Mix %</th><th class="n">Qty</th><th></th></tr></thead><tbody>${items.map((r, i) => `<tr><td>${plantSwatch(r.p, 12)} ${esc(withCultivar(r.p.common || r.p.botanical || 'Plant', r.p))} <i class="note">${esc(r.p.botanical || '')}</i></td>
+    ${items.length ? `<table class="sched"><thead><tr><th>Plant</th><th class="n">Mix %</th><th class="n">Qty</th><th></th></tr></thead><tbody>${items.map((r, i) => `<tr><td><span class="sgrip" data-spid="${esc(r.pid)}" title="Drag into the planting order below">⋮⋮</span>${plantSwatch(r.p, 12)} ${esc(withCultivar(r.p.common || r.p.botanical || 'Plant', r.p))} <i class="note">${esc(r.p.botanical || '')}</i></td>
       <td class="n"><input data-lpct="${i}" data-lf="pct${i}" id="lst-pct${i}" class="n" type="number" min="0" max="100" step="1" value="${r.pct || ''}" placeholder="–" aria-label="Share of the mix, per cent" style="width:4.5em"></td>
       <td class="n"><input data-lqty="${i}" data-lf="qty${i}" id="lst-qty${i}" class="n" type="number" min="0" max="100000" step="1" value="${r.set ? r.qty : ''}" placeholder="${r.auto || 0}" aria-label="How many" style="width:5.5em"></td>
       <td><button class="btn sm quiet" type="button" data-ldel="${i}" aria-label="Take ${esc(r.p.common || 'it')} off the list">Remove</button></td></tr>`).join('')}</tbody>
@@ -654,8 +654,8 @@ function renderList() {
     <p class="note" style="margin:0">A typed quantity overrides the worked-out one. Clear it to go back. With a planting order, each plant is counted from it: each time it appears in the order is one plant.</p>
     ${items.length ? `<h3 style="margin:6px 0 0">Planting order</h3>
     <p class="note" style="margin:0">The order the plants go in along the line, with any gaps, such as a gateway or room for a tree later. It’s shown with the list in the schedule and presentation.</p>
-    ${steps.length ? `<ol class="seqlist">${steps.map((x, i) => `<li><span>${x.gap > 0 ? `<span class="pv">Gap</span><input data-sgap="${i}" data-lf="sgap${i}" id="seq-gap${i}" class="n" type="number" min="0.1" max="100" step="0.1" value="${+(+x.gap).toFixed(2)}" aria-label="Gap in metres" style="width:5em"><span class="pv">m</span>` : (p => `${plantSwatch(p, 12)} ${esc(withCultivar(p.common || p.botanical || 'Plant', p))}`)(plantById(x.pid))}
-      <button class="btn sm quiet" type="button" data-sup="${i}" aria-label="Move up"${i ? '' : ' disabled'}>↑</button><button class="btn sm quiet" type="button" data-sdn="${i}" aria-label="Move down"${i < steps.length - 1 ? '' : ' disabled'}>↓</button><button class="btn sm quiet" type="button" data-sdel="${i}">Remove</button></span></li>`).join('')}</ol>` : ''}
+    <ol class="seqlist" id="seqList">${steps.length ? '' : '<li class="sempty">Drag plants here from the list above</li>'}${steps.map((x, i) => `<li data-si="${i}"><span><span class="sgrip" data-sgrip tabindex="0" role="button" aria-label="Drag to move, or use the arrow keys" title="Drag to move">⋮⋮</span>${x.gap > 0 ? `<span class="pv">Gap</span><input data-sgap="${i}" data-lf="sgap${i}" id="seq-gap${i}" class="n" type="number" min="0.1" max="100" step="0.1" value="${+(+x.gap).toFixed(2)}" aria-label="Gap in metres" style="width:5em"><span class="pv">m</span>` : (p => `${plantSwatch(p, 12)} ${esc(withCultivar(p.common || p.botanical || 'Plant', p))}`)(plantById(x.pid))}
+      <button class="btn sm quiet" type="button" data-sdel="${i}">Remove</button></span></li>`).join('')}</ol>
     <div class="row"><select id="seq-add" data-lf="seqadd" aria-label="Add the next plant in the order"><option value="">Add the next plant…</option>${items.map(r => `<option value="${r.pid}">${esc(withCultivar(r.p.common || r.p.botanical || 'Plant', r.p))}</option>`).join('')}</select>
       <button class="btn sm" type="button" data-sgapadd="1">Add a gap</button>
       <label class="checks"><input type="checkbox" id="seq-rep"${b.seqRepeat ? ' checked' : ''}> Repeat along its length</label></div>
@@ -665,12 +665,11 @@ function renderList() {
 $('listModal').addEventListener('click', e => {
   if (e.target.id === 'listModal' || e.target.closest('[data-lst=close]')) { closeList(); return; }
   if (e.target.closest('#lst-add')) { const id = LST.id; $('listModal').hidden = true; LST.id = null; openAddPlants(id); return; }
-  const b0 = lstBed(), sb = e.target.closest('[data-sup], [data-sdn], [data-sdel], [data-sgapadd]');
+  const b0 = lstBed(), sb = e.target.closest('[data-sdel], [data-sgapadd]');
   if (sb && b0) {
     const st = seqSteps(b0); listChanged();
     if (sb.dataset.sgapadd) st.push({ gap: 1 });
-    else { const i = +(sb.dataset.sup ?? sb.dataset.sdn ?? sb.dataset.sdel), j = sb.dataset.sup != null ? i - 1 : sb.dataset.sdn != null ? i + 1 : -1;
-      if (sb.dataset.sdel != null) st.splice(i, 1); else if (j >= 0 && j < st.length) [st[i], st[j]] = [st[j], st[i]]; }
+    else st.splice(+sb.dataset.sdel, 1);
     if (st.length) b0.seq = st; else delete b0.seq;
     saveGarden(); renderList(); return;
   }
@@ -856,4 +855,42 @@ $('dbCopy').addEventListener('click', async () => {
   try { await navigator.clipboard.writeText(text); b.textContent = 'Copied'; }
   catch { const ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); b.textContent = 'Copied'; } catch { b.textContent = 'Copy failed'; } ta.remove(); }
   setTimeout(() => { b.textContent = 'Copy all for spreadsheet'; }, 1600);
+});
+
+/* the planting order is put in order by dragging: a step by its grip, or a plant from the list above into the order at
+   the place it is let go. The grip also moves a step with the arrow keys */
+let LDRAG = null;
+function seqMove(b, from, to, pid) {
+  const st = seqSteps(b); listChanged();
+  if (pid) st.splice(to, 0, { pid }); else { const [x] = st.splice(from, 1); st.splice(to, 0, x); }
+  b.seq = st; saveGarden(); renderList();
+}
+$('listModal').addEventListener('pointerdown', e => {
+  const g = e.target.closest('.sgrip'), ol = $('seqList'); if (!g || !ol || !lstBed()) return;
+  e.preventDefault();
+  let el = g.closest('li[data-si]');
+  if (!el) { el = document.createElement('li'); el.className = 'snew'; el.innerHTML = g.closest('td').innerHTML; ol.querySelector('.sempty')?.remove(); ol.appendChild(el); }   // in place from the start, so the window does not shift under the pointer
+  el.classList.add('sdragging'); LDRAG = { el, ol, pid: g.dataset.spid || null, from: el.dataset.si != null ? +el.dataset.si : -1 };
+  g.setPointerCapture?.(e.pointerId);
+});
+$('listModal').addEventListener('pointermove', e => {
+  if (!LDRAG) return;
+  const { el, ol, pid } = LDRAG, r = ol.getBoundingClientRect();
+  if (pid) { const over = e.clientY > r.top - 40 && e.clientY < r.bottom + 40; el.classList.toggle('sout', !over); if (!over) return; }
+  const next = [...ol.children].find(li => li !== el && !li.classList.contains('sempty') && e.clientY < li.getBoundingClientRect().top + li.getBoundingClientRect().height / 2);
+  if (next) ol.insertBefore(el, next); else ol.appendChild(el);
+});
+const endSeqDrag = () => {
+  if (!LDRAG) return; const { el, ol, pid, from } = LDRAG; LDRAG = null;
+  const to = [...ol.children].filter(li => li.dataset.si != null || li === el).indexOf(el), b = lstBed();
+  if (!b || el.classList.contains('sout') || to < 0 || (!pid && to === from)) { renderList(); return; }
+  seqMove(b, from, to, pid);
+};
+$('listModal').addEventListener('pointerup', endSeqDrag);
+$('listModal').addEventListener('pointercancel', () => { LDRAG = null; renderList(); });
+$('listModal').addEventListener('keydown', e => {
+  const g = e.target.closest?.('li[data-si] .sgrip'); if (!g || !['ArrowUp', 'ArrowDown'].includes(e.key)) return;
+  const b = lstBed(), i = +g.closest('li').dataset.si, j = i + (e.key === 'ArrowUp' ? -1 : 1); e.preventDefault();
+  if (!b || j < 0 || j >= seqSteps(b).length) return;
+  seqMove(b, i, j); $('seqList')?.querySelector(`li[data-si="${j}"] .sgrip`)?.focus();
 });
