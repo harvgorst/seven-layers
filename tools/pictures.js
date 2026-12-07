@@ -5,7 +5,8 @@ const fs = require('fs'), path = require('path');
 const { open, sample, ROOT } = require('../tests/harness');
 const { complexGarden } = require('../tests/complex-garden');
 
-const GARDENS = { sample, complex: complexGarden };
+const botanical = make => () => ({ ...make(), 'settings/prefs': { labelMode: 'botanical', themeV: 1 } });
+const GARDENS = { sample, 'sample-botanical': botanical(sample), complex: complexGarden, 'complex-botanical': botanical(complexGarden) };
 (async () => {
   const dir = path.join(ROOT, 'pictures', process.argv[2] || 'now');
   fs.mkdirSync(dir, { recursive: true });

@@ -861,16 +861,17 @@ test('presentation picture cards show the cultivar', async open => {
   eq(await app.page.$$eval('.bsheet .kr', l => l.length), 0, 'the plan sheet names every plant on the plan itself, so it has no key');
 });
 
-test('presentation plan is named; only unlabelled species get a key', async open => {
+test('presentation plan is named and has the whole sheet: no key, even with a label hidden', async open => {
   const seed = sample(); seed['gardens/g1'] = { ...seed['gardens/g1'], labelHide: { p1: true } };
   let app = await open(seed, { hash: '#presentation' });
   await app.page.waitForSelector('.bsheet img[data-plan="named"]');
   const src = await app.page.$$eval('img[data-plan]', l => l.map(i => i.dataset.plan + ':' + i.src.length + ':' + i.src.slice(-40)));
   eq(src.map(x => x.split(':')[0]), ['clean', 'named'], 'a clean cover plan and a named plan sheet');
   ok(src[0] !== src[1], 'the two pictures differ');
-  eq(await app.page.$$eval('.bsheet .unl .kt', l => l.map(x => x.textContent)), ['Salvia ‘Caradonna’ Salvia nemorosa'], 'the key lists only the hidden one');
-  ok(await app.page.isVisible('.bsheet .t:text("Not labelled on the plan")'), 'under its heading');
-  ok(!(await app.page.textContent('.bsheet')).includes('more in the plant schedule'), 'nothing is held over to the schedule');
+  eq(await app.page.$$eval('.bsheet .tb, .bsheet .unl', l => l.length), 0, 'no key column');
+  const fill = await app.page.evaluate(() => { const f = document.querySelector('.bsheet .frame').getBoundingClientRect(), b = document.querySelector('.bsheet .bplan').getBoundingClientRect(); return b.width / f.width; });
+  ok(fill > 0.98, 'the plan takes the frame’s whole width, got ' + fill.toFixed(2));
+  ok((await app.page.textContent('.bsheet .bstrip')).includes('Dashed: existing trees and shrubs'), 'the existing-plants note in the strip under the plan');
   ok(!(await app.page.$('.bsheet .tblock')), 'no title block on the plan page');
   const tb = await app.page.textContent('#presPages .bpage'); ok(/\d+ new plants, 6 species/.test(tb), 'the totals sit on the cover, got ' + tb.replace(/\s+/g, ' '));
   ok(!(await app.page.$('[data-bk="numberPlan"]')), 'no numbering option for the presentation plan');
@@ -878,7 +879,7 @@ test('presentation plan is named; only unlabelled species get a key', async open
   app = await open(sample(), { hash: '#presentation' });
   await app.page.waitForSelector('.bsheet img[data-plan="named"]');
   eq(await app.page.$$eval('.bsheet .unl', l => l.length), 0, 'with every species named there is no key');
-  // the working map keeps its own label settings: codes, as it had
+  // the booklet borrows the plan's own label settings and gives them back: codes, as it had
   await app.go('plan'); await app.page.waitForTimeout(200);
   const txt = await app.page.$$eval('#map text', l => l.map(t => t.textContent).join('|'));
   ok(!txt.includes('Salvia ‘Caradonna’') && txt.length, 'the working map is back to its own labels, got ' + txt.slice(0, 120));

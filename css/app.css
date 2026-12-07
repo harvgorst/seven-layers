@@ -434,6 +434,11 @@ fieldset.pref { border: 1px solid var(--line); border-radius: 12px; padding: 14p
 .bkey .kn { font-weight: 600; white-space: nowrap; }
 .bsheet .key .kex { display: flex; align-items: center; gap: 6px; color: var(--bk-muted); }
 .bsheet .key .kex .d { width: 10px; height: 10px; border: 1.5px dashed var(--bk-ink); border-radius: 50%; flex: none; box-sizing: border-box; }
+.bsheet.nokey .frame { flex-direction: column; }   /* a plan labelled with names: the plan over the whole frame, a strip under it */
+.bsheet .bstrip { flex: none; height: 24px; box-sizing: border-box; padding: 0 16px 6px; display: flex; align-items: center; justify-content: space-between; gap: 16px; font-size: 11px; color: var(--bk-muted); }
+.bsheet .bstrip .kph { font-weight: 600; color: var(--bk-ink); }
+.bsheet .bstrip .kex { display: flex; align-items: center; gap: 6px; }
+.bsheet .bstrip .kex .d { width: 10px; height: 10px; border: 1.5px dashed var(--bk-ink); border-radius: 50%; flex: none; box-sizing: border-box; }
 .bsheet .tblock { border-top: 1px solid var(--bk-ink); flex: none; font-size: 12px; }
 .bsheet .tblock > div { padding: 8px 16px; border-bottom: 1px solid var(--bk-line); display: flex; flex-direction: column; gap: 2px; }
 .bsheet .tblock > div:last-child { border-bottom: 0; }
