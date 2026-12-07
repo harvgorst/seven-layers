@@ -278,7 +278,6 @@ function renderInspectorBody() {
     const fl = p ? (interestText(p).replace(/^./, c => c.toLowerCase()) || 'no interest months set') : '';
     el.classList.toggle('wrap', !!p?.existing);   // an existing plant's fields wrap onto a second line rather than run under the buttons
     el.innerHTML = `<span class="pk">${plantSwatch(p, 14)}${esc(p?.common || 'Missing species')}${p?.existing ? '<span class="ex exist">Existing</span>' : ''}</span>
-      <label class="pf"><span>Species</span><select id="pl-species" data-f="plantId">${speciesOpts(it.plantId)}</select></label>
       ${p && !p.existing ? speciesBar(p) : ''}
       ${p && !p.existing ? '<span class="ssub">This plant</span>' : ''}
       ${p?.existing ? '' : `<label class="pf"><span>Qty</span><input id="pl-qty" class="n" type="number" min="1" max="500" step="1" data-f="qty" value="${it.qty || 1}"></label>`}
