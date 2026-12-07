@@ -484,7 +484,7 @@ async function renderPages() {
   const pages = bookletPages(img, false);
   const w = Math.min(wrap.clientWidth - 12, 1123), k = Math.max(0.3, w / 1123);
   wrap.innerHTML = pages.length ? pages.map(h => `<div class="pwrap" style="width:${(/^<div class="bpage [^"]*\bbport\b/.test(h) ? 794 : 1123) * k}px;height:${(/^<div class="bpage [^"]*\bbport\b/.test(h) ? 1123 : 794) * k}px">${h.replace('<div class="bpage', `<div style="transform:scale(${k})" class="bpage`)}</div>`).join('') : '<p class="empty">Turn on at least one page.</p>';
-  bookText(wrap, true); layoutLeaders(wrap);
+  bookText(wrap, true); applyFmt(wrap); layoutLeaders(wrap);
   if (BK.focusNote) { const f = wrap.querySelector(`[data-note="${BK.focusNote}"] [data-nf]`); BK.focusNote = null; f?.focus(); }
 }
 /* ----- your own wording: click a heading or note on a page and type. Cover, notes and the heading come from the settings
@@ -507,6 +507,7 @@ function bookText(root, live) {
         t.dataset.orig = t.textContent.trim();
         if (edits[key] != null) { t.textContent = edits[key] + (t === el ? '' : ' '); t.classList.add('bkedited'); }
       } else if (t !== el) t.dataset.bkset = el.dataset.bkset;
+      t.dataset.fk = el.dataset.bkset ? 'set:' + el.dataset.bkset : t.dataset.ek;
       if (live) { t.contentEditable = 'true'; t.spellcheck = true; t.classList.add('bktext'); t.title = 'Click to change the wording. Clear it to go back to the original.'; }
     }
   }
@@ -525,8 +526,8 @@ function bookNotes(root, live) {
     pg.insertAdjacentHTML('beforeend', `<div class="bnl"><svg class="bnlead" width="${pg.offsetWidth || (pg.classList.contains('bport') ? 794 : 1123)}" height="${pg.offsetHeight || (pg.classList.contains('bport') ? 1123 : 794)}"></svg>`
       + mine.map(n => `<div class="bnote ${n.style}${live ? ' live' : ''}" data-note="${n.id}" style="left:${n.x}px;top:${n.y}px;width:${n.w}px">`
         + (live ? `<div class="bntools"><span class="bngrip" title="Drag to move">Move</span>${NOTE_STYLES.map(([v, l, t]) => `<button type="button" data-nstyle="${v}"${n.style === v ? ' class="on"' : ''} title="${t}">${l}</button>`).join('')}<button type="button" data-ndel title="Remove this text box">Remove</button></div>` : '')
-        + (n.style === 'heading' ? `<div class="bnh" data-nf="head"${ce}>${esc(n.head || '')}</div>` : '')
-        + `<div class="bnt" data-nf="text"${ce}>${esc(n.text || '')}</div>${live ? '<span class="bnsize" title="Drag to change the width"></span>' : ''}</div>`
+        + (n.style === 'heading' ? `<div class="bnh" data-nf="head" data-fk="note:${n.id}:head"${ce}>${esc(n.head || '')}</div>` : '')
+        + `<div class="bnt" data-nf="text" data-fk="note:${n.id}:text"${ce}>${esc(n.text || '')}</div>${live ? '<span class="bnsize" title="Drag to change the width"></span>' : ''}</div>`
         + (live && n.style === 'boxed' ? `<span class="bnanchor" data-nanchor="${n.id}" title="Drag to point at something"></span>` : '')).join('') + '</div>');
   }
 }
@@ -574,6 +575,54 @@ $('presPages').addEventListener('click', e => {
       if (n.style === 'boxed' && n.ax == null) { n.ax = Math.max(12, n.x - 90); n.ay = Math.min((pg?.offsetHeight || 794) - 12, n.y + el.offsetHeight + 60); } }); BK.focusNote = id; renderPages(); return; }
   if (e.target.closest('[data-ndel]')) { noteEdit(l => { const i = l.findIndex(n => n.id === id); if (i >= 0) l.splice(i, 1); }); renderPages(); }
 });
+/* ----- the look of any text on a page: size, bold, italic, alignment and colour, from a small bar above the text being
+   edited. Kept by the same place as the wording, for the whole heading or paragraph ----- */
+const FMT_COLS = [['#1F2B26', 'Ink'], ['#5F6964', 'Grey'], ['#2F5A3C', 'Green'], ['#9A4B2C', 'Rust']];
+const fmtBlock = t => t.tagName === 'SPAN' ? t.parentElement : t;
+function applyFmt(root) {
+  const F = S.g?.booklet?.fmt || {};
+  for (const t of root.querySelectorAll('[data-fk]')) {
+    const b = fmtBlock(t), f = F[t.dataset.fk] || {};
+    if (b.dataset.fs0 == null) { b.style.fontSize = ''; b.dataset.fs0 = parseFloat(getComputedStyle(b).fontSize) || 14; }
+    b.style.fontSize = f.s ? (+b.dataset.fs0 * f.s).toFixed(1) + 'px' : '';
+    b.style.fontWeight = f.b == null ? '' : f.b ? '700' : '400';
+    b.style.fontStyle = f.i ? 'italic' : ''; b.style.textAlign = f.a || ''; b.style.color = f.c || '';
+  }
+}
+const FMT = document.createElement('div'); FMT.className = 'fmtbar'; FMT.hidden = true; FMT.setAttribute('role', 'toolbar'); FMT.setAttribute('aria-label', 'Text style'); document.body.appendChild(FMT);
+function paintFmt() {
+  const t = FMT.target; if (!t?.isConnected || getPage() !== 'presentation') { FMT.hidden = true; return; }
+  const f = S.g?.booklet?.fmt?.[t.dataset.fk] || {}, cs = getComputedStyle(fmtBlock(t)), bold = parseInt(cs.fontWeight, 10) >= 600;
+  FMT.innerHTML = `<button type="button" data-fm="s-" title="Smaller">A&minus;</button><button type="button" data-fm="s+" title="Larger">A+</button>`
+    + `<button type="button" data-fm="b" title="Bold"${bold ? ' class="on"' : ''}><b>B</b></button><button type="button" data-fm="i" title="Italic"${f.i ? ' class="on"' : ''}><i>I</i></button><span class="sep"></span>`
+    + [['left', 'Left'], ['center', 'Centre'], ['right', 'Right']].map(([a, l]) => `<button type="button" data-fm="a:${a}" title="Line up on the ${l.toLowerCase()}"${f.a === a ? ' class="on"' : ''}>${l}</button>`).join('') + '<span class="sep"></span>'
+    + FMT_COLS.map(([c, l]) => `<button type="button" class="sw${f.c === c ? ' on' : ''}" data-fm="c:${c}" title="${l}" aria-label="${l}" style="background:${c}"></button>`).join('')
+    + (Object.keys(f).length ? '<span class="sep"></span><button type="button" data-fm="reset" title="Back to the booklet’s own style">Reset</button>' : '');
+  FMT.hidden = false;
+  const r = t.getBoundingClientRect(), w = FMT.offsetWidth;
+  FMT.style.left = Math.max(6, Math.min(r.left, innerWidth - w - 6)) + 'px';
+  FMT.style.top = (r.top - FMT.offsetHeight - 10 < 6 ? r.bottom + 10 : r.top - FMT.offsetHeight - 10) + 'px';
+}
+function fmtApply(op) {
+  const t = FMT.target; if (!t?.isConnected || !S.g) return;
+  const k = t.dataset.fk, before = JSON.stringify(S.g); S.g.booklet = { ...(S.g.booklet || {}) };
+  const F = S.g.booklet.fmt = { ...(S.g.booklet.fmt || {}) }, f = { ...(F[k] || {}) }, cs = getComputedStyle(fmtBlock(t));
+  if (op === 's+' || op === 's-') { f.s = +clamp((f.s || 1) * (op === 's+' ? 1.12 : 1 / 1.12), 0.5, 3).toFixed(3); if (Math.abs(f.s - 1) < 0.02) delete f.s; }
+  if (op === 'b') f.b = !(parseInt(cs.fontWeight, 10) >= 600);
+  if (op === 'i') { if (f.i) delete f.i; else f.i = true; }
+  if (op.startsWith('a:')) { const a = op.slice(2); if (f.a === a) delete f.a; else f.a = a; }
+  if (op.startsWith('c:')) { const c = op.slice(2); if (f.c === c) delete f.c; else f.c = c; }
+  if (op === 'reset') for (const x in f) delete f[x];
+  if (Object.keys(f).length) F[k] = f; else delete F[k];
+  if (!Object.keys(F).length) delete S.g.booklet.fmt;
+  if (before === JSON.stringify(S.g)) return;
+  pushHistory(before); saveGarden(); applyFmt($('presPages')); layoutLeaders($('presPages')); paintFmt();
+}
+FMT.addEventListener('pointerdown', e => { e.preventDefault(); const b = e.target.closest('[data-fm]'); if (b) fmtApply(b.dataset.fm); });   // the text keeps the cursor
+$('presPages').addEventListener('focusin', e => { if (e.target.dataset?.fk) { FMT.target = e.target; paintFmt(); } });
+$('presPages').addEventListener('focusout', e => { if (e.target === FMT.target && !FMT.contains(e.relatedTarget)) { FMT.target = null; FMT.hidden = true; } });
+$('presPages').addEventListener('scroll', () => { if (!FMT.hidden) paintFmt(); }, true);
+addEventListener('scroll', () => { if (!FMT.hidden) paintFmt(); }, true);
 let ndrag = null;
 $('presPages').addEventListener('pointerdown', e => {
   const h = e.target.closest('.bngrip, .bnsize, .bnanchor'); if (!h || !S.g) return;
@@ -914,7 +963,7 @@ async function exportPdf() {
     const canVector = await loadPdfLibs(false);
     const img = await planImages();
     if (!(await plexFiles())) host.classList.add('noplex');
-    BK.noplex = host.classList.contains('noplex'); host.innerHTML = bookletPages(img, true).join(''); BK.noplex = false; bookText(host, false); document.body.appendChild(host); layoutLeaders(host);
+    BK.noplex = host.classList.contains('noplex'); host.innerHTML = bookletPages(img, true).join(''); BK.noplex = false; bookText(host, false); document.body.appendChild(host); applyFmt(host); layoutLeaders(host);
     await Promise.all([...host.querySelectorAll('img')].map(im => im.complete ? 0 : new Promise(r => { im.onload = im.onerror = r; })));
     await document.fonts?.ready;
     const els = [...host.children], k = 297 / 1123, orient = el => el.classList.contains('bport') ? 'portrait' : 'landscape';

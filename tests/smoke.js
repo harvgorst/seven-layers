@@ -3134,4 +3134,36 @@ test('several species selected: height, spread and pattern given to all of them,
   eq(app.errors, [], 'no errors');
 });
 
+test('booklet text style: a bar over the text being edited makes it larger, smaller, bold, italic, centred or coloured; kept, undoable, in the PDF', async open => {
+  const app = await open(sample(), { hash: '#presentation' }), p = app.page;
+  await p.setViewportSize({ width: 1400, height: 900 });
+  const h = '.bpage h3[data-fk^="Plant schedule|h3"]';
+  await p.waitForSelector(h); await p.click(h);
+  await p.waitForSelector('.fmtbar:not([hidden])');
+  const fs = () => p.$eval(h, e => parseFloat(getComputedStyle(e).fontSize)), f0 = await fs();
+  await p.click('.fmtbar [data-fm="s+"]'); await p.click('.fmtbar [data-fm="s+"]');
+  ok(await fs() > f0 * 1.2, 'larger');
+  await p.click('.fmtbar [data-fm="a:center"]'); await p.click('.fmtbar [data-fm="c:#9A4B2C"]'); await p.click('.fmtbar [data-fm="i"]');
+  eq(await p.$eval(h, e => [getComputedStyle(e).textAlign, getComputedStyle(e).color, getComputedStyle(e).fontStyle]), ['center', 'rgb(154, 75, 44)', 'italic'], 'centred, rust, italic');
+  ok(await p.evaluate(h => document.activeElement === document.querySelector(h), h), 'the text keeps the cursor');
+  const f = await p.evaluate(() => Object.values(S.g.booklet.fmt)[0]);
+  eq([f.a, f.c, f.i, f.s > 1.2], ['center', '#9A4B2C', true, true], 'kept with the garden');
+  await p.click('.fmtbar [data-fm="b"]');
+  eq(await p.$eval(h, e => getComputedStyle(e).fontWeight), '400', 'bold off');
+  await p.evaluate(() => undo()); await p.waitForTimeout(500);
+  ok(await p.evaluate(() => Object.values(S.g.booklet.fmt)[0].b === undefined), 'undo');
+  await p.waitForSelector(h);
+  ok(await fs() > f0 * 1.2, 'still larger after the pages are drawn again');
+  // a text box takes a style too
+  await p.hover('[data-nadd^="Plant schedule"]'); await p.click('[data-nadd^="Plant schedule"]');
+  await p.waitForFunction(() => document.activeElement?.dataset?.nf === 'text'); await p.keyboard.type('Note');
+  await p.click('.fmtbar [data-fm="s+"]');
+  ok(await p.evaluate(() => Object.keys(S.g.booklet.fmt).some(k => k.startsWith('note:'))), 'a text box too');
+  await p.keyboard.press('Escape');
+  await p.click('#presPdf');
+  await p.waitForFunction(() => /PDF saved|Couldn/.test(document.getElementById('presMsg').textContent), null, { timeout: 60000 });
+  eq(await p.textContent('#presMsg'), 'PDF saved.', 'the PDF is made');
+  eq(app.errors, [], 'no errors');
+});
+
 run();
