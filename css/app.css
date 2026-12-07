@@ -877,3 +877,4 @@ html[data-skin=root] ::selection { background: var(--accent); color: var(--accen
 /* a colour several species differ in shows blank, like a font size over mixed text */
 input[type=color].blank::-webkit-color-swatch { background: repeating-linear-gradient(135deg, #FFFFFF 0 4px, #E6E6E0 4px 6px) !important; }
 input[type=color].blank::-moz-color-swatch { background: repeating-linear-gradient(135deg, #FFFFFF 0 4px, #E6E6E0 4px 6px) !important; }
+.top h1 .ver { font-size: 12px; font-weight: 400; color: var(--muted, #7A7F78); margin-left: 8px; letter-spacing: 0; vertical-align: middle; }
