@@ -232,6 +232,7 @@ app.addEventListener('click', async e => {
   const b = e.target.closest('[data-act]'); if (!b) return;
   const act = b.dataset.act;
   if (act === 'delete') removeSel();
+  if (act === 'inspMore') { toggleInspMore(); return; }
   if (act === 'deselect') { S.bedSel = null; select(null); renderAll(); return; }
   if (act === 'clearPhoto' && S.editPlant) { S.editPlant.photoId = null; S.editPlant.photoCredit = null; renderLibrary(); }
   if (act === 'findPhotoEdit' && S.editPlant) openPhotoPicker([S.editPlant.id]);

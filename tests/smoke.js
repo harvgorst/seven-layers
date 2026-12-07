@@ -1813,7 +1813,9 @@ test('plan colour, pattern and size in the bar beside the plant name', async ope
   // a selected tree: spread and height; a bulb: spacing and no pattern
   await app.page.keyboard.press('v'); await app.clickPlan(10, 4.4);
   ok(/Apple/.test(await app.page.textContent('#inspector')), 'apple selected');
-  await app.page.fill('#inspector [data-sp=spread]', '3.5'); await app.page.press('#inspector [data-sp=spread]', 'Enter'); await app.page.waitForTimeout(300);
+  ok(await app.page.isVisible('#inspector [data-sp=planColor]') && !(await app.page.isVisible('#inspector [data-sp=spread]')), 'the bar keeps the colour; spread is under More');
+  await app.page.click('#inspector [data-act=inspMore]');
+  await app.page.fill('#inspMore [data-sp=spread]', '3.5'); await app.page.press('#inspMore [data-sp=spread]', 'Enter'); await app.page.waitForTimeout(300);
   eq((await app.store('plants/p5')).spread, 3.5, 'spread kept');
   await app.page.click('#lib [data-pid=p3]');
   ok(await app.page.isVisible('#inspector [data-sp=spacing]') && !(await app.page.$('#inspector [data-sp=planPattern]')), 'bulb: spacing, no pattern');
@@ -3096,11 +3098,12 @@ test('batch size and layer: select all of a species, give them their own spread 
   const w = id => p.$eval(`#map [data-kind=planting][data-id=${id}]`, g => g.getBBox().width);
   const before = await w('h');
   await app.clickPlan(8, 1.4);
-  await p.click('[data-act=selSpecies]');
+  await p.click('[data-act=inspMore]'); await p.click('#inspMore [data-act=selSpecies]');
   ok((await p.textContent('#inspector')).includes('Rose · 2 selected'), 'both roses selected');
   await p.fill('#ms-s', '2.7');
   ok(await w('h') > before * 2.5, 'the other rose is drawn three times as wide');
   ok(Math.abs(await w('c') - await w('h')) < 0.01, 'both roses changed together');
+  if (await p.isHidden('#inspMore')) await p.click('[data-act=inspMore]');
   await p.selectOption('#ms-layer', 'understory');
   await p.waitForTimeout(900);
   const pl = (await app.store('gardens/g1')).plantings.filter(x => x.plantId === 'p2');
@@ -3121,13 +3124,14 @@ test('several species selected: height, spread and pattern given to all of them,
   const app = await open(seed), p = app.page;
   const a = await p.evaluate(() => S.g.plantings.find(x => /Sunset/.test(plantById(x.plantId).botanical || '')).id);
   await p.evaluate(a => { S.sel = null; S.multi = [a, 'z'].map(id => ({ kind: 'planting', id })); renderAll(); }, a); await p.waitForTimeout(200);
-  ok((await p.textContent('#inspector')).includes('Both species'), 'both apples, as two species');
-  const h = '#inspector [data-sp=height]';
+  await p.click('[data-act=inspMore]');
+  ok((await p.textContent('#inspMore')).includes('Both species'), 'both apples, as two species');
+  const h = '#inspMore [data-sp=height]';
   eq(await p.inputValue(h), await p.evaluate(a => num(plantById(S.g.plantings.find(x => x.id === a).plantId).height) === 5 ? '5' : '', a), 'height blank when they differ');
   await p.fill(h, '3.5'); await p.press(h, 'Tab'); await p.waitForTimeout(400);
   eq(await p.evaluate(a => [plantById(S.g.plantings.find(x => x.id === a).plantId).height, plantById('p7').height], a), [3.5, 3.5], 'both get the height');
   eq(await p.inputValue(h), '3.5', 'and now it shows');
-  await p.selectOption('#inspector [data-sp=planPattern]', 'dots'); await p.waitForTimeout(400);
+  await p.selectOption('#inspMore [data-sp=planPattern]', 'dots'); await p.waitForTimeout(400);
   eq(await p.evaluate(() => plantById('p7').planPattern), 'dots', 'pattern too');
   await p.click('#undoBtn'); await p.waitForTimeout(400);
   ok(await p.evaluate(() => !plantById('p7').planPattern), 'undo puts the pattern back on both');

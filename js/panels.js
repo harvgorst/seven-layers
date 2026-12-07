@@ -95,7 +95,7 @@ function drawLibrary() {
 }
 function opt(map, v, blank) { return (blank ? `<option value="">${blank}</option>` : '') + Object.entries(map).map(([k, l]) => `<option value="${k}"${k === v ? ' selected' : ''}>${l}</option>`).join(''); }
 /* height, spread and layer for one planting or many at once, over their species' own: a blank field follows the species */
-function ownSize(pls, label) {
+function ownSize(pls, label, part) {   // part: 'size' for the size alone, 'layer' for the layer and reset, or both
   const sp = pls.map(x => plantById(x.plantId)), multi = pls.length > 1;
   const same = f => pls.every(x => (x[f] ?? '') === (pls[0][f] ?? '')) ? (pls[0][f] ?? '') : null;
   const oneSp = sp.every(p => p.id === sp[0].id) ? sp[0] : null;
@@ -105,17 +105,20 @@ function ownSize(pls, label) {
   const id = k => multi ? 'ms-' + k : 'pl-' + k, of = multi ? 'these plants' : 'this plant';
   const num1 = (f, v, aria) => `<input id="${id(f[0])}" class="n" aria-label="${aria} of ${of} in metres" type="number" min="0" step="0.1" data-mf="${f}" value="${v ?? ''}" placeholder="${v === null ? '' : ph(f)}">`;
   const own = pls.some(x => num(x.height) > 0 || num(x.spread) > 0 || x.role);
-  return `<span class="pf" title="Leave blank to follow the species"><span>${label}</span>${num1('height', h, 'Height')}${grid ? '<span class="pv">m tall</span>' : `<span class="pv">×</span>${num1('spread', s, 'Spread')}<span class="pv">m</span>`}</span>`
-    + (sameLays ? `<label class="pf"><span>Layer</span><select id="${id('layer')}" data-mf="role">${r === null ? '<option value="__mixed" selected disabled></option>' : ''}<option value=""${r === '' ? ' selected' : ''}>As species${oneSp ? ' (' + esc(ROLES[oneSp.role] || oneSp.role) + ')' : ''}</option>${lays.map(k => `<option value="${k}"${r === k ? ' selected' : ''}>${ROLES[k]}</option>`).join('')}</select></label>` : '')
+  const size = `<span class="pf" title="Leave blank to follow the species"><span>${label}</span>${num1('height', h, 'Height')}${grid ? '<span class="pv">m tall</span>' : `<span class="pv">×</span>${num1('spread', s, 'Spread')}<span class="pv">m</span>`}</span>`;
+  const rest = (sameLays ? `<label class="pf"><span>Layer</span><select id="${id('layer')}" data-mf="role">${r === null ? '<option value="__mixed" selected disabled></option>' : ''}<option value=""${r === '' ? ' selected' : ''}>As species${oneSp ? ' (' + esc(ROLES[oneSp.role] || oneSp.role) + ')' : ''}</option>${lays.map(k => `<option value="${k}"${r === k ? ' selected' : ''}>${ROLES[k]}</option>`).join('')}</select></label>` : '')
     + (own ? `<button class="btn sm" type="button" data-act="ownReset" title="Clear ${of}' own height, spread and layer">Use species size</button>` : '');
+  return part === 'size' ? size : part === 'layer' ? rest : size + rest;
 }
 function speciesOpts(sel) { return S.plants.slice().sort((a, b) => (a.common || '').localeCompare(b.common || '')).map(x => `<option value="${x.id}"${x.id === sel ? ' selected' : ''}>${esc(x.common)}</option>`).join(''); }
 /* the species' own plan settings, in the bar beside its name: colour, pattern and size, kept with the species and undoable */
-function speciesBar(p) {
+function speciesBar(p, part) {   // part: 'colour' for the colour alone, 'rest' for everything else, or all of it
   if (!p) return '';
-  const st = speciesStyle(p), k = kindOf(p);
-  return `<span class="ssub">Every ${esc(p.common || 'plant of this species')}</span>
-    <div class="pf"><span>Colour</span><input type="color" data-sp="planColor" data-spid="${esc(p.id)}" value="${st.col}" aria-label="Colour" style="width:34px;height:24px;padding:1px">${p.planColor || p.flowerColor || p.planPattern ? '<button class="btn sm" type="button" data-act="spAutoStyle" title="Go back to the automatic colour and pattern">Reset</button>' : ''}</div>
+  const st = speciesStyle(p), k = kindOf(p), reset = p.planColor || p.flowerColor || p.planPattern ? '<button class="btn sm" type="button" data-act="spAutoStyle" title="Go back to the automatic colour and pattern">Reset</button>' : '';
+  const colour = `<div class="pf"><span>Colour</span><input type="color" data-sp="planColor" data-spid="${esc(p.id)}" value="${st.col}" aria-label="Colour of every ${esc(p.common || 'plant of this species')}" style="width:34px;height:24px;padding:1px">${part ? '' : reset}</div>`;
+  if (part === 'colour') return colour;
+  return `<span class="ssub">Every ${esc(withCultivar(p.common || 'plant of this species', p))}</span>
+    ${part ? (reset ? `<div class="pf"><span>Colour</span>${reset.replace('>Reset<', '>Automatic colour<')}</div>` : '') : colour}
     ${k === 'bulb' ? '' : `<label class="pf"><span>Pattern</span><select data-sp="planPattern" data-spid="${esc(p.id)}" aria-label="Plan pattern"><option value="">Automatic</option>${opt(PATTERNS, p.planPattern || '')}</select></label>`}
     ${k === 'bulb' ? `<label class="pf"><span>Spacing</span><input class="n" type="number" min="0.05" max="2" step="0.01" data-sp="spacing" data-spid="${esc(p.id)}" value="${+spacingOf(p).toFixed(2)}" aria-label="Bulb spacing in metres"><span class="pv">m</span></label>` : ''}
     ${k === 'structure' ? `<label class="pf"><span>Height</span><input class="n" type="number" min="0" max="60" step="0.1" data-sp="height" data-spid="${esc(p.id)}" value="${num(p.height)}" aria-label="Height in metres"><span class="pv">m</span></label>
@@ -123,13 +126,15 @@ function speciesBar(p) {
 }
 /* several species selected: the same fields as for one, set on all of them. Like a font size over mixed text, a field
    they differ in is left blank, and whatever is picked there is given to every one */
-function speciesBarMany(sps) {
-  if (sps.length === 1) return speciesBar(sps[0]);
+function speciesBarMany(sps, part) {
+  if (sps.length === 1) return speciesBar(sps[0], part);
   const ids = esc(sps.map(p => p.id).join()), same = f => { const v = sps.map(f); return v.every(x => x === v[0]) ? v[0] : null; };
   const col = same(p => speciesStyle(p).col.toLowerCase()), pat = same(p => p.planPattern || ''), k = same(kindOf);
   const n1 = (f, v, min, max, step, aria) => `<input class="n" type="number" min="${min}" max="${max}" step="${step}" data-sp="${f}" data-spids="${ids}" value="${v ?? ''}" aria-label="${aria} of all ${sps.length} species">`;
+  const colour = `<div class="pf"><span>Colour</span><input type="color"${col ? '' : ' class="blank"'} data-sp="planColor" data-spids="${ids}" value="${col || '#000000'}" aria-label="Colour of all ${sps.length} species" title="${col ? 'Sets the colour of all of them' : 'They differ now; a colour picked here is given to all of them'}" style="width:34px;height:24px;padding:1px"></div>`;
+  if (part === 'colour') return colour;
   return `<span class="ssub">${sps.length === 2 ? 'Both species' : `All ${sps.length} species`}</span>
-    <div class="pf"><span>Colour</span><input type="color"${col ? '' : ' class="blank"'} data-sp="planColor" data-spids="${ids}" value="${col || '#000000'}" aria-label="Colour of all ${sps.length} species" title="${col ? 'Sets the colour of all of them' : 'They differ now; a colour picked here is given to all of them'}" style="width:34px;height:24px;padding:1px"></div>
+    ${part ? '' : colour}
     ${sps.some(p => kindOf(p) === 'bulb') ? '' : `<label class="pf"><span>Pattern</span><select data-sp="planPattern" data-spids="${ids}" aria-label="Plan pattern of all ${sps.length} species">${pat === null ? '<option value="__mixed" selected disabled></option>' : ''}<option value="">Automatic</option>${opt(PATTERNS, pat ?? '__none')}</select></label>`}
     ${k === 'bulb' ? `<label class="pf"><span>Spacing</span>${n1('spacing', same(p => +spacingOf(p).toFixed(2)), 0.05, 2, 0.01, 'Bulb spacing')}<span class="pv">m</span></label>` : ''}
     ${k === 'structure' ? `<label class="pf"><span>Height</span>${n1('height', same(p => num(p.height)), 0, 60, 0.1, 'Height')}<span class="pv">m</span></label>
@@ -138,8 +143,24 @@ function speciesBarMany(sps) {
 /* whatever is selected is edited in a panel of its own above the plant library, where every field has room;
    in a narrow window, where the library sits below the plan, it stays under the toolbar and wraps onto more lines */
 let INSP_SIDE = false;
-const sideRoom = () => matchMedia('(min-width: 1201px)').matches;
-function renderInspector() { flushSpLive(); INSP_SIDE = false; renderInspectorBody(); placeInspector(); }
+const sideRoom = () => false;   // the selection bar sits along the top of the plan, whatever the window
+/* the bar keeps what is changed while planting; the rest opens from More, in a card under the bar */
+let inspMoreOpen = false, inspMoreHtml = '';
+const inspMoreBtn = html => { inspMoreHtml = html; return `<button class="btn sm" type="button" data-act="inspMore" aria-expanded="${inspMoreOpen}" aria-controls="inspMore">More ▾</button>`; };
+const INSP_MORE = document.createElement('div'); INSP_MORE.id = 'inspMore'; INSP_MORE.className = 'insp inside inspmore'; INSP_MORE.hidden = true; document.body.appendChild(INSP_MORE);
+function paintInspMore() {
+  const btn = $('inspector').hidden ? null : $('inspector').querySelector('[data-act=inspMore]');
+  if (!btn || !inspMoreOpen || !inspMoreHtml) { INSP_MORE.hidden = true; if (!btn) inspMoreOpen = false; return; }
+  const key = JSON.stringify([S.sel, S.multi]), typing = INSP_MORE.contains(document.activeElement) && /^(INPUT|SELECT)$/.test(document.activeElement.tagName);
+  if (!typing || INSP_MORE.dataset.key !== key) { INSP_MORE.innerHTML = inspMoreHtml; INSP_MORE.dataset.key = key; }   // a field being typed in is left alone
+  INSP_MORE.hidden = false;
+  const r = btn.getBoundingClientRect(), w = INSP_MORE.offsetWidth;
+  INSP_MORE.style.left = Math.max(6, Math.min(r.right - w, innerWidth - w - 6)) + 'px'; INSP_MORE.style.top = (r.bottom + 6) + 'px';
+}
+function toggleInspMore(open = !inspMoreOpen) { inspMoreOpen = open; $('inspector').querySelector('[data-act=inspMore]')?.setAttribute('aria-expanded', open); paintInspMore(); }
+document.addEventListener('pointerdown', e => { if (inspMoreOpen && !e.target.closest('#inspMore, [data-act=inspMore]')) toggleInspMore(false); });
+addEventListener('resize', () => { if (inspMoreOpen) paintInspMore(); });
+function renderInspector() { flushSpLive(); INSP_SIDE = false; inspMoreHtml = ''; renderInspectorBody(); placeInspector(); paintInspMore(); }
 function placeInspector() {
   const el = $('inspector'), sel = INSP_SIDE && !el.hidden, side = sel && sideRoom(), home = side ? $('selPane') : document.querySelector('.props');
   if (el.parentElement !== home) home.prepend(el);
@@ -270,7 +291,8 @@ function renderInspectorBody() {
       const pls = items.every(m => m.kind === 'planting') ? items.map(m => m.it).filter(x => plantById(x.plantId)) : [];
       const one = pls.length && pls.every(x => x.plantId === pls[0].plantId) ? plantById(pls[0].plantId) : null;
       const sps = [...new Set(pls.map(x => x.plantId))].map(plantById).filter(p => p && !p.existing), n = pls.reduce((t, x) => t + (x.qty || 1), 0);
-      el.innerHTML = `<span class="pk">${one ? plantSwatch(one, 14) + esc(one.common || 'Plant') + ' · ' : ''}${items.length} selected</span>${pls.length === items.length && sps.length ? speciesBarMany(sps) + `<span class="ssub">These ${plural(n, 'plant')}</span>` + ownSize(pls, 'Size') : ''}<span class="pv">${esc(bits)} · drag any of them to move them together, Shift-click to add or remove</span><span class="acts">${one && pls.length < S.g.plantings.filter(x => x.plantId === one.id).length ? `<button class="btn sm" type="button" data-act="selSpecies">Select all ${esc(one.common || 'of this species')}</button>` : ''}<button class="btn sm" type="button" data-act="duplicate" title="Duplicate (Ctrl+D)">Duplicate</button><button class="btn sm" type="button" data-act="deselect">Deselect</button><button class="btn sm danger" type="button" data-act="delete">Remove all</button></span>`;
+      el.innerHTML = `<span class="pk">${one ? plantSwatch(one, 14) + esc(one.common || 'Plant') + ' · ' : ''}${items.length} selected</span>${pls.length === items.length && sps.length ? speciesBarMany(sps, 'colour') + ownSize(pls, 'Size', 'size') : ''}<span class="pv">${esc(bits)} · drag any of them to move them together, Shift-click to add or remove</span><span class="acts">${inspMoreBtn((pls.length === items.length && sps.length ? speciesBarMany(sps, 'rest') + `<span class="ssub">These ${plural(n, 'plant')}</span>` + ownSize(pls, 'Size', 'layer') : '')
+        + `<div class="row moreacts">${one && pls.length < S.g.plantings.filter(x => x.plantId === one.id).length ? `<button class="btn sm" type="button" data-act="selSpecies">Select all ${esc(one.common || 'of this species')}</button>` : ''}<button class="btn sm" type="button" data-act="duplicate" title="Duplicate (Ctrl+D)">Duplicate</button></div>`)}<button class="btn sm danger" type="button" data-act="delete">Remove all</button><button class="btn sm" type="button" data-act="deselect" title="Done (Esc)">Done</button></span>`;
       return;
     }
   }
@@ -284,6 +306,16 @@ function renderInspectorBody() {
     const p = plantById(it.plantId);
     const fl = p ? (interestText(p).replace(/^./, c => c.toLowerCase()) || 'no interest months set') : '';
     el.classList.toggle('wrap', !!p?.existing);   // an existing plant's fields wrap onto a second line rather than run under the buttons
+    if (p && !p.existing) {
+      el.innerHTML = `<span class="pk" title="${esc(p.botanical || '')}">${plantSwatch(p, 14)}${esc(withCultivar(p.common || 'Plant', p))}</span>
+        ${speciesBar(p, 'colour')}
+        <label class="pf"><span>Qty</span><input id="pl-qty" class="n" type="number" min="1" max="500" step="1" data-f="qty" value="${it.qty || 1}"></label>
+        ${ownSize([it], 'Size', 'size')}
+        <span class="pv">${fl}${p.cost == null || p.cost === '' ? '' : ' · ' + money(num(p.cost)) + ' each'}</span>
+        <span class="acts">${inspMoreBtn(speciesBar(p, 'rest') + '<span class="ssub">This plant</span>' + ownSize([it], 'Size', 'layer')
+          + `<div class="row moreacts"><button class="btn sm" type="button" data-act="selSpecies" title="Select every ${esc(withCultivar(p.common || 'plant', p))} on this plan, to change them together">Select all ${esc(withCultivar(p.common || 'of this species', p))}</button><button class="btn sm" type="button" data-act="editSpecies">Edit species</button><button class="btn sm" type="button" data-act="duplicate" title="Duplicate (Ctrl+D)">Duplicate</button></div>`)}${labelActs(it)}<button class="btn sm danger" type="button" data-act="delete">Remove</button><button class="btn sm" type="button" data-act="deselect" title="Done (Esc)">Done</button></span>`;
+      return;
+    }
     el.innerHTML = `<span class="pk">${plantSwatch(p, 14)}${esc(p?.common || 'Missing species')}${p?.existing ? '<span class="ex exist">Existing</span>' : ''}</span>
       ${p && !p.existing ? speciesBar(p) : ''}
       ${p && !p.existing ? '<span class="ssub">This plant</span>' : ''}
