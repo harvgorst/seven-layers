@@ -235,6 +235,8 @@ table.sched { width: 100%; border-collapse: collapse; font-size: 13px; }
 .sched td.n, .sched th.n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .sched tfoot td { border-bottom: 0; font-weight: 600; padding-top: 7px; }
 .sched i { color: var(--muted); }
+.sched tr.zh th { padding-top: 14px; font-size: 12px; font-weight: 600; color: var(--ink); letter-spacing: 0.06em; }
+.sched tr.zsum td { color: var(--muted); border-bottom: 1px solid var(--line); }
 table.sched.wide { font-size: 14px; min-width: 640px; }
 .sched.wide td, .sched.wide th { padding: 7px 8px; }
 .sched.wide tfoot td { font-size: 15px; }
@@ -895,3 +897,10 @@ input[type=color].blank::-moz-color-swatch { background: repeating-linear-gradie
 .inspmore[hidden] { display: none; }
 .inspmore .moreacts { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 10px; border-top: 1px solid var(--line); }
 .inspmore > .ssub:first-child { border-top: 0; padding-top: 0; margin-top: 0; }
+.addlist label.onlist { opacity: .55; }
+.sgrip { cursor: grab; color: var(--muted); padding: 2px 4px; margin-right: 2px; letter-spacing: -2px; touch-action: none; user-select: none; border-radius: 3px; }
+.sgrip:hover, .sgrip:focus-visible { background: var(--accent-soft); color: var(--ink); }
+.seqlist li.sdragging { background: var(--accent-soft); border-radius: 4px; box-shadow: 0 2px 8px rgba(0,0,0,.12); }
+.seqlist li.snew { list-style: none; }
+.seqlist li.sempty { list-style: none; margin-left: -1.6em; padding: 10px; border: 1px dashed var(--line); border-radius: 6px; color: var(--muted); text-align: center; }
+.seqlist li.sout { opacity: .35; }

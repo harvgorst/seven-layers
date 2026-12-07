@@ -27,22 +27,23 @@ function edgeEx(fs, pad, numbered) {
 }
 /* The size of plant lettering, worked out for the booklet's plan page: cells is the space the plan fills there, in px of the
    A4 page (see planCells; with two, the page takes whichever way up draws it larger). The smallest plant label prints at
-   LABEL_PX times the label size, and the ruler figures at LABEL_PX, however big the site. The edge columns take room from
+   LABEL_PX times the label size, and the ruler figures at LABEL_PX times the booklet's figure size, however big the site. The edge columns take room from
    the plan, which shrinks it and so makes the lettering larger against it: settled in a few passes. With so many long names
    that the columns would squeeze the plan to a fifth of its width or less (or never settle), there is no room for them,
    and edge is false: the labels go on the plan instead. fix corrects the estimate once the print is measured (printRender).
    Returns lfs (lettering, in plan metres), fs and pad (ruler figures and the margin round the plot) and edge. */
 function bookSize(W, D, cells, fix = 1) {
   const M = Math.max(W, D), T = LABEL_PX * fix, minL = beds().some(b => listTotal(b)) ? 0.62 : 0.68;
+  const fz = num(bk().planFigSize, 100) / 100;   // the booklet's own size for the ruler figures and area names
   const solve = edge => {
     let fs = M / 55, pad = M * 0.07, lfs = fs, pp = 0, settled = false;
     for (let i = 0; i < 40 && !settled; i++) {
       const e = edge ? edgeEx(lfs, pad, false) : 0;
       const q = Math.min(...cells.map(([cw, ch]) => Math.max((W + pad * 2 + e * 2) / cw, (D + pad * 2 + fs * 3) / ch)));
       settled = Math.abs(q - pp) <= q * 0.004; pp = q;
-      lfs = T * pp / minL; fs = Math.max(M / 55, T * pp / 0.9); pad = Math.max(M * 0.07, fs * 2.8);
+      lfs = T * pp / minL; fs = Math.max(M / 55 * Math.min(1, fz), T * fz * pp / 0.9); pad = Math.max(M * 0.07, fs * 2.8);
     }
-    return { lfs, fs, pad, pp, settled, edge };
+    return { lfs, fs, pad, pp, settled, edge, minL };
   };
   const plain = solve(false);
   if (!edgeLabels()) return plain;
@@ -442,7 +443,7 @@ function renderMap() {
   if (!pr || pr.cells) {
     const B = bookSize(W, D, pr?.cells || planCells('named'), pr ? pr.fix : labelFix[g.id]);
     lfs = B.lfs; edgeRoom = B.edge;
-    pad = B.pad; if (pr) fs = B.fs;
+    pad = B.pad; if (pr) { fs = B.fs; pr.small = lfs * num(S.prefs.labelSize, 1) * B.minL; }   // the smallest plant label, for printRender to measure
   }
   const ex = edgeEx(lfs, pad, false), vw = (W + pad * 2 + ex * 2) / S.zoom, vh = (D + pad * 2) / S.zoom;
   svg.setAttribute('viewBox', `${S.cx - vw / 2} ${S.cy - vh / 2} ${vw} ${vh}`);
@@ -671,7 +672,7 @@ function renderMap() {
     return tag(x, y, s1, '', {}, { pri: 1000, raw, w, h, ax: mv ? x : at[0], ay: mv ? y : at[1], noLeader: true, fixed: mv });
   };
   const bedNames = showL ? beds().filter(b => (areaKind(b) !== 'bed' || (b.name || '').trim()) && areaKind(b) !== 'line' && !b.lhide).map(b => { const P = bedPoly(b);
-    if (areaKind(b) !== 'bed' && areaKind(b) !== 'guild') {   // woodland, buildings, paths and water are named in their middle, with what they are beneath
+    if (!['bed', 'guild', 'zone'].includes(areaKind(b))) {   // woodland, buildings, paths and water are named in their middle, with what they are beneath
       const [cx, cy] = innerPoint(P).map(v => +v.toFixed(3)), nm = ((b.name || '').trim() || areaDefault(b)).toUpperCase(), sub = S.g?.areaInfo ? areaSub(b) : listTotal(b) ? plural(listTotal(b), 'plant') : '',   /* heights and surfaces only when asked for (Layers menu); a plant list's count always */ s1 = ls * 0.85, s2 = ls * 0.62;
       if (areaKind(b) === 'hedge' && b.lx != null && b.ly != null && sideOut(cx + b.lx, cy + s2 * 0.35 + b.ly) && listItems(b).length) return areaTag(cx, +(cy + s2 * 0.35).toFixed(3), nm, s1, '', s2, [cx, cy], b);
       if (areaKind(b) === 'hedge') { const y0 = +(cy + s2 * 0.35).toFixed(3), mv = b.lx != null && b.ly != null, x = mv ? +(cx + b.lx).toFixed(3) : cx, y = mv ? +(y0 + b.ly).toFixed(3) : y0;
@@ -682,12 +683,12 @@ function renderMap() {
     const top = P.reduce((m, q) => q[1] < m[1] ? q : m, P[0]), xs = P.map(q => q[0]);
     const s1 = ls * 0.85, x = +(((Math.min(...xs) + Math.max(...xs)) / 2 + top[0]) / 2).toFixed(3);
     // above the bed, unless that would run into the rulers over the drawing: then just inside its top edge
-    const y = +(top[1] - ls * 0.35 - s1 * 0.8 < 0 ? top[1] + s1 * 1.15 : top[1] - ls * 0.35).toFixed(3), nm = (areaKind(b) === 'guild' ? guildName(b) : b.name.trim()).toUpperCase();
+    const y = +(top[1] - ls * 0.35 - s1 * 0.8 < 0 ? top[1] + s1 * 1.15 : top[1] - ls * 0.35).toFixed(3), nm = (areaKind(b) === 'guild' ? guildName(b) : areaKind(b) === 'zone' ? zoneName(b) : b.name.trim()).toUpperCase();
     return areaTag(x, y, nm, s1, '', 0, [x, top[1]], b); }).join('') : '';
   const psc = +Math.max(1, M / 30).toFixed(3), apats = new Set();
   const hardAreas = beds().filter(b => !plantable(b)).map(b => {
     const k = areaKind(b), d = bedPath(b), sel = S.tool === 'bed' && !pr && S.bedSel === b.id;
-    if (k === 'line') return `<g data-kind="bed" data-id="${b.id}"${S.tool === 'bed' && !pr ? ' style="cursor:move"' : ' pointer-events="none"'}><path d="${d}" fill="none" stroke="transparent" stroke-width="14" vector-effect="non-scaling-stroke"/><path d="${d}" fill="none" style="stroke:${sel ? 'var(--accent)' : /^#[0-9a-f]{6}$/i.test(b.color || '') ? b.color : 'var(--ink)'}" stroke-width="${sel ? 2.5 : 1.6}" stroke-linejoin="round" vector-effect="non-scaling-stroke" pointer-events="none"/></g>`;
+    if (k === 'line' || k === 'zone') return `<g data-kind="bed" data-id="${b.id}"${S.tool === 'bed' && !pr ? ' style="cursor:move"' : ' pointer-events="none"'}><path d="${d}" fill="none" stroke="transparent" stroke-width="14" vector-effect="non-scaling-stroke"/><path d="${d}" fill="none" style="stroke:${sel ? 'var(--accent)' : /^#[0-9a-f]{6}$/i.test(b.color || '') ? b.color : 'var(--ink)'}" stroke-width="${sel ? 2.5 : 1.6}"${k === 'zone' ? ' stroke-dasharray="9 5"' : ''} stroke-linejoin="round" vector-effect="non-scaling-stroke" pointer-events="none"/></g>`;   // a zone's outline is dashed
     const pid = 'apat-' + (k === 'path' ? surfOf(b) : k);
     if (!apats.has(pid)) { apats.add(pid); parts.push(areaPattern(pid, psc)); }
     const tex = areaPattern(pid, psc) ? `<path d="${d}" fill="url(#${pid})" pointer-events="none"/>` : '';   // water, hedges and lawn stay flat

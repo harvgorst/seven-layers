@@ -183,7 +183,9 @@ function pickUnder(e, snap) {
     if (k === 'block') { S.sel = null; S.multi = []; S.blockSel = id; renderInspector(); renderMap(); }
     else if (k === 'region') selectMany(hit.dataset.ids.split(',').map(id => ({ kind: 'planting', id })));
     else select(k === 'area' ? 'area' : 'planting', id);
-  } else if (bed) { if (S.tool !== 'bed') setTool('bed'); S.bedDraw = { pts: [] }; S.bedSel = bed.id; renderInspector(); renderMap(); }
+  } else if (bed) { if (S.tool !== 'bed') setTool('bed'); S.bedDraw = { pts: [] }; S.bedSel = bed.id; renderInspector(); renderMap();
+    if (['hedge', 'line'].includes(areaKind(bed)) || listItems(bed).length) openList(bed.id);   // a hedge opens its plant list straight away
+  }
   else { renderInspector(); return false; }
   return true;
 }

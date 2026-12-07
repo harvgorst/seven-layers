@@ -174,7 +174,7 @@ test('plan colours picked one species after another are all kept, even when the 
     await p.$eval('[data-sp=planColor]', (el, c) => { el.value = c; el.dispatchEvent(new Event('input', { bubbles: true })); }, col);
   }
   await p.evaluate(() => { select(null); renderAll(); }); await p.waitForTimeout(400);
-  const saved = []; for (const id of ['p0', 'p1', 'p2']) saved.push((await app.store('plants/' + id)).planColor);
+  const saved = []; for (const id of ['p0', 'p1', 'p2']) saved.push((await app.page.evaluate(i => S.g.spOver?.[i] || {}, id)).planColor);
   eq(saved, ['#111111', '#222222', '#333333'], 'every colour is saved');
   await p.evaluate(() => setSpeciesFields('p4', { height: 0.7 })); await p.waitForTimeout(300);
   eq(await p.evaluate(() => ['p0', 'p1', 'p2'].map(id => plantById(id).planColor)), ['#111111', '#222222', '#333333'], 'and none jumps back when another plant is saved');
@@ -184,9 +184,9 @@ test('plan colours picked one species after another are all kept, even when the 
   await p.evaluate(() => { S.sel = { kind: 'planting', id: 'd' }; });   // the tulip is selected before the picker reports
   await el.evaluate(el => { el.value = '#abcdef'; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); });
   await p.waitForTimeout(300);
-  ok((await app.store('plants/p0')).planColor === '#abcdef' && (await app.store('plants/p3')).planColor == null, 'the lavender changes, the tulip does not');
+  ok((await app.page.evaluate(() => S.g.spOver?.p0 || {})).planColor === '#abcdef' && (await app.page.evaluate(() => S.g.spOver?.p3 || {})).planColor == null, 'the lavender changes, the tulip does not');
   await p.click('#undoBtn'); await p.waitForTimeout(300);
-  eq((await app.store('plants/p0')).planColor, '#111111', 'one undo puts the lavender back');
+  eq((await app.page.evaluate(() => S.g.spOver?.p0 || {})).planColor, '#111111', 'one undo puts the lavender back');
   eq(app.errors, [], 'no errors');
 });
 
@@ -1830,23 +1830,23 @@ test('plan colour, pattern and size in the bar beside the plant name', async ope
   await app.page.click('#lib [data-pid=p1]');
   ok(await app.page.isVisible('#inspector [data-sp=planColor]') && await app.page.isVisible('#inspector [data-sp=planPattern]'), 'colour and pattern offered');
   await app.page.fill('#inspector [data-sp=planColor]', '#123456'); await app.page.waitForTimeout(300);
-  eq((await app.store('plants/p1')).planColor, '#123456', 'colour kept with the species');
-  eq((await app.store('plants/p1')).flowerColor, '#123456', 'as its one colour, the calendar’s too');
+  eq((await app.page.evaluate(() => S.g.spOver?.p1 || {})).planColor, '#123456', 'colour kept with this garden');
+  eq((await app.page.evaluate(() => S.g.spOver?.p1 || {})).flowerColor, '#123456', 'as its one colour, the calendar’s too');
   ok(/#123456/i.test(await app.page.innerHTML('#map')), 'and drawn on the plan');
   await app.page.selectOption('#inspector [data-sp=planPattern]', 'dots'); await app.page.waitForTimeout(300);
-  eq((await app.store('plants/p1')).planPattern, 'dots', 'pattern kept');
+  eq((await app.page.evaluate(() => S.g.spOver?.p1 || {})).planPattern, 'dots', 'pattern kept');
   await app.page.click('#undoBtn'); await app.page.waitForTimeout(300);
-  eq((await app.store('plants/p1')).planPattern ?? null, null, 'undone one step at a time');
-  eq((await app.store('plants/p1')).planColor, '#123456', 'the colour stays');
+  eq((await app.page.evaluate(() => S.g.spOver?.p1 || {})).planPattern ?? null, null, 'undone one step at a time');
+  eq((await app.page.evaluate(() => S.g.spOver?.p1 || {})).planColor, '#123456', 'the colour stays');
   await app.page.click('#inspector [data-act=spAutoStyle]'); await app.page.waitForTimeout(300);
-  eq([(await app.store('plants/p1')).planColor ?? null, (await app.store('plants/p1')).flowerColor ?? null], [null, null], 'Automatic puts it back');
+  eq([(await app.page.evaluate(() => S.g.spOver?.p1 || {})).planColor ?? null, (await app.page.evaluate(() => S.g.spOver?.p1 || {})).flowerColor ?? null], [null, null], 'Automatic puts it back');
   // a selected tree: spread and height; a bulb: spacing and no pattern
   await app.page.keyboard.press('v'); await app.clickPlan(10, 4.4);
   ok(/Apple/.test(await app.page.textContent('#inspector')), 'apple selected');
   ok(await app.page.isVisible('#inspector [data-sp=planColor]') && !(await app.page.isVisible('#inspector [data-sp=spread]')), 'the bar keeps the colour; spread is under More');
   await app.page.click('#inspector [data-act=inspMore]');
   await app.page.fill('#inspMore [data-sp=spread]', '3.5'); await app.page.press('#inspMore [data-sp=spread]', 'Enter'); await app.page.waitForTimeout(300);
-  eq((await app.store('plants/p5')).spread, 3.5, 'spread kept');
+  eq((await app.page.evaluate(() => S.g.spOver?.p5 || {})).spread, 3.5, 'spread kept');
   await app.page.click('#lib [data-pid=p3]');
   ok(await app.page.isVisible('#inspector [data-sp=spacing]') && !(await app.page.$('#inspector [data-sp=planPattern]')), 'bulb: spacing, no pattern');
   eq(app.errors, [], 'no errors');
@@ -2935,12 +2935,20 @@ test('plant lists: Add plants picks from the whole database; new ones join the g
   await p.click('[data-apx=add]'); await p.waitForTimeout(100);
   eq(await p.$$eval('#listBody tbody tr', l => l.length), 2, 'both on the list');
   await p.click('#lst-add');
-  eq(await p.$$eval('#addModal [data-ap]', l => l.filter(x => ['p1', 'p3'].includes(x.dataset.ap)).length), 0, 'what is on the list is not offered again');
+  eq(await p.$$eval('#addModal [data-ap]', l => l.filter(x => ['p1', 'p3'].includes(x.dataset.ap)).map(x => x.checked && x.disabled)), [true, true], 'what is on the list shows ticked and greyed, so it does not look missing');
+  // a new species named like one in the database: offered the one that is there
+  const n0 = await p.evaluate(() => S.plants.length), bot = await p.evaluate(() => plantById('p0').botanical);
+  await p.click('[data-apx=new]'); await p.fill('#sp-bot', bot); await p.click('[data-act=savePlant]'); await p.waitForTimeout(300);
+  ok(/already in your plant database/.test(await p.textContent('#plantErr')), 'warned about the twin');
+  await p.click('[data-act=useTwin]'); await p.waitForTimeout(600);
+  eq(await p.evaluate(() => S.plants.length), n0, 'no copy made');
+  ok(await p.evaluate(() => beds()[0].list.some(it => it.pid === 'p0')), 'the one in the database goes on the list');
+  await p.click('#lst-add');
   await p.click('[data-apx=new]'); await p.fill('#sp-common', 'Blackthorn'); await p.click('[data-act=savePlant]'); await p.waitForTimeout(600);
   ok(await p.isVisible('#listModal') && /Blackthorn/.test(await p.textContent('#listBody')), 'a new species made from the list goes on it and the list opens again');
   await p.click('[data-lst=close]'); await p.waitForTimeout(900);
   const lib = await p.$$eval('#lib li[data-pid]', l => l.map(x => x.dataset.pid));
-  ok(lib.length === 3 && lib.includes('p1') && lib.includes('p3'), 'they joined the garden’s library too, got ' + lib);
+  ok(lib.length === 4 && lib.includes('p1') && lib.includes('p3') && lib.includes('p0'), 'they joined the garden’s library too, got ' + lib);
   eq(app.errors, [], 'no errors');
 });
 
@@ -2962,7 +2970,10 @@ test('plant lists: a planting order along the hedge, with gaps, repeated; shown 
   await p.click('[data-tool=bed]'); await app.clickPlan(5, 7.7); await p.click('[data-act=bedList]'); await p.waitForTimeout(150);
   for (const v of ['p2', 'p2', 'p4']) { await p.selectOption('#seq-add', v); await p.waitForTimeout(80); }
   await p.click('[data-sgapadd]'); await p.fill('#seq-gap3', '2'); await p.press('#seq-gap3', 'Enter'); await p.waitForTimeout(80);
-  await p.click('[data-sup="2"]'); await p.check('#seq-rep'); await p.waitForTimeout(80);
+  const grip = async (sel, to) => { const g = await (await p.$(sel)).boundingBox(), t = await (await p.$(to)).boundingBox();
+    await p.mouse.move(g.x + g.width / 2, g.y + g.height / 2); await p.mouse.down(); await p.mouse.move(t.x + 20, t.y + 3, { steps: 6 }); await p.mouse.up(); await p.waitForTimeout(100); };
+  await grip('#seqList li[data-si="2"] .sgrip', '#seqList li[data-si="1"]');   // dragged up one place
+  await p.check('#seq-rep'); await p.waitForTimeout(80);
   await p.keyboard.press('Escape'); await p.waitForTimeout(900); const b = (await app.store('gardens/g1')).beds[0];
   eq(JSON.stringify(b.seq), JSON.stringify([{ pid: 'p2' }, { pid: 'p4' }, { pid: 'p2' }, { gap: 2 }]), 'the order, with a 2 m gap, and moved up');
   ok(b.seqRepeat, 'repeated along its length');
@@ -3108,16 +3119,16 @@ test('a plan colour picked with several species selected colours them all, as on
   await p.$eval(pick, el => { el.value = '#445566'; el.dispatchEvent(new Event('input', { bubbles: true })); });
   eq(await p.evaluate(() => ['p0', 'p1', 'p2'].map(id => plantById(id).planColor)), ['#445566', '#445566', '#445566'], 'the plan previews it on all three while dragging');
   await p.$eval(pick, el => el.dispatchEvent(new Event('change', { bubbles: true }))); await p.waitForTimeout(400);
-  const saved = []; for (const id of ['p0', 'p1', 'p2', 'p3']) saved.push((await app.store('plants/' + id)).planColor ?? null);
+  const saved = []; for (const id of ['p0', 'p1', 'p2', 'p3']) saved.push((await app.page.evaluate(i => S.g.spOver?.[i] || {}, id)).planColor ?? null);
   eq(saved, ['#445566', '#445566', '#445566', null], 'all three are saved, the unselected tulip is not');
   await p.click('#undoBtn'); await p.waitForTimeout(400);
-  const back = []; for (const id of ['p0', 'p1', 'p2']) back.push((await app.store('plants/' + id)).planColor ?? null);
+  const back = []; for (const id of ['p0', 'p1', 'p2']) back.push((await app.page.evaluate(i => S.g.spOver?.[i] || {}, id)).planColor ?? null);
   eq(back, [null, null, null], 'one undo puts all three back');
   // a picker closed by clicking elsewhere, with no change event, still saves all of them
   await p.evaluate(() => { S.multi = ['a', 'b'].map(id => ({ kind: 'planting', id })); renderAll(); }); await p.waitForTimeout(200);
   await p.$eval(pick, el => { el.value = '#778899'; el.dispatchEvent(new Event('input', { bubbles: true })); });
   await p.evaluate(() => { select(null); renderAll(); }); await p.waitForTimeout(400);
-  eq([(await app.store('plants/p0')).planColor, (await app.store('plants/p1')).planColor], ['#778899', '#778899'], 'kept when the selection changes before the picker says it is done');
+  eq([(await app.page.evaluate(() => S.g.spOver?.p0 || {})).planColor, (await app.page.evaluate(() => S.g.spOver?.p1 || {})).planColor], ['#778899', '#778899'], 'kept when the selection changes before the picker says it is done');
   eq(app.errors, [], 'no errors');
 });
 
@@ -3198,6 +3209,97 @@ test('booklet text style: a bar over the text being edited makes it larger, smal
   await p.waitForFunction(() => /PDF saved|Couldn/.test(document.getElementById('presMsg').textContent), null, { timeout: 60000 });
   eq(await p.textContent('#presMsg'), 'PDF saved.', 'the PDF is made');
   eq(app.errors, [], 'no errors');
+});
+
+test('booklet plan page: plant names, measurements and the key can each be set larger or smaller', async open => {
+  const app = await open(sample(), { hash: '#presentation' }), p = app.page;
+  await p.waitForSelector('.bsheet img[data-plan]');
+  /* printed sizes: the plan picture's lettering over its width, and the key's text */
+  const sizes = () => p.evaluate(() => { const c = BK.plans.named, f = re => +(c.svg.match(re) || [])[1];
+    return { fig: f(/font-size="([\d.]+)"[^>]*>0</), name: f(/font-size="([\d.]+)"[^>]*>Bet pen/), w: c.vb[0] }; });
+  const key = () => p.evaluate(() => parseFloat(getComputedStyle(document.querySelector('.bsheet .kr')).fontSize));
+  const wait = () => p.waitForTimeout(1500);
+  const s0 = await sizes();
+  /* plant names are the one label size, shared with the plan on screen, set in points */
+  await p.$eval('#bk-lsize', el => { el.value = '12'; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); }); await wait();
+  const s1 = await sizes();
+  ok(s1.name / s1.fig > s0.name / s0.fig * 1.25, 'names larger against the figures');
+  await p.selectOption('[data-bk=planFigSize]', '170'); await wait();
+  const s2 = await sizes();
+  ok(s2.fig / s2.name > s1.fig / s1.name * 1.4, 'figures larger against the names');
+  await p.selectOption('[data-bk=planLabels]', 'numbers'); await wait();
+  const k0 = await key();
+  await p.selectOption('[data-bk=planKeySize]', '120'); await wait();
+  ok(await key() > k0 * 1.1, 'the key larger');
+  eq(await p.evaluate(() => [S.g.booklet.planFigSize, S.g.booklet.planKeySize]), ['170', '120'], 'kept with the garden');
+  ok(Math.abs(await p.evaluate(() => S.prefs.labelSize) - 12 / 8.5) < 0.01, 'the plant name size is the shared label size');
+  eq(app.errors, [], 'no errors');
+});
+
+test('species colour and size set on the plan belong to that garden: the database and other gardens keep theirs', async open => {
+  const seed = sample(); seed['gardens/g2'] = { ...JSON.parse(JSON.stringify(seed['gardens/g1'])), name: 'Other garden' };
+  const app = await open(seed), p = app.page;
+  const base = await app.store('plants/p0');
+  await p.evaluate(() => { const a = S.g.plantings.find(x => x.plantId === 'p0'); S.sel = { kind: 'planting', id: a.id }; renderAll(); });
+  await p.$eval('#inspector [data-sp=planColor]', el => { el.value = '#aa3311'; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); });
+  await p.click('[data-act=inspMore]'); await p.fill('#inspMore [data-sp=spread]', '2.2'); await p.press('#inspMore [data-sp=spread]', 'Enter'); await p.waitForTimeout(700);
+  const g1 = await app.store('gardens/g1');
+  eq([g1.spOver?.p0?.planColor, g1.spOver?.p0?.spread], ['#aa3311', 2.2], 'kept with this garden');
+  eq([(await app.store('plants/p0')).planColor ?? null, (await app.store('plants/p0')).spread], [base.planColor ?? null, base.spread], 'the plant database keeps its own');
+  ok(!(await app.store('gardens/g2')).spOver, 'the other garden is untouched');
+  eq(await p.evaluate(() => [plantById('p0').spread, plantBase('p0').spread]), [2.2, base.spread], 'this garden draws its own size');
+  await p.click('#inspMore [data-act=spAutoStyle]'); await p.waitForTimeout(900);
+  ok(!(await app.store('gardens/g1')).spOver, 'Use plant database settings clears them');
+  await p.click('#undoBtn'); await p.waitForTimeout(900);
+  eq((await app.store('gardens/g1')).spOver?.p0?.spread, 2.2, 'undo brings them back');
+  eq(app.errors, [], 'no errors');
+});
+
+test('plant lists: plants are dragged from the list into the planting order, and the order rearranged by dragging or arrow keys', async open => {
+  const seed = sample(); seed['gardens/g1'].beds = [{ id: 'h1', name: 'Hedge', kind: 'hedge', straight: true, pts: [[0.5, 7.4], [10.5, 7.4], [10.5, 8], [0.5, 8]], list: [{ pid: 'p2', qty: 20, typed: true }, { pid: 'p4', qty: 10, typed: true }] }];
+  const app = await open(seed), p = app.page;
+  await p.click('[data-tool=bed]'); await app.clickPlan(5, 7.7); await p.click('[data-act=bedList]'); await p.waitForTimeout(150);
+  ok(await p.isVisible('#seqList .sempty'), 'an empty order says to drag plants into it');
+  const drag = async (sel, to, dy = 3) => { const g = await (await p.$(sel)).boundingBox(), t = await (await p.$(to)).boundingBox();
+    await p.mouse.move(g.x + g.width / 2, g.y + g.height / 2); await p.mouse.down(); await p.mouse.move(t.x + 20, t.y + dy, { steps: 8 }); await p.mouse.up(); await p.waitForTimeout(120); };
+  await drag('#listBody [data-spid=p2]', '#seqList');
+  await drag('#listBody [data-spid=p4]', '#seqList li[data-si="0"]', 40);
+  await drag('#listBody [data-spid=p4]', '#seqList li[data-si="0"]', 2);
+  const seq = () => p.evaluate(() => beds()[0].seq.map(x => x.pid));
+  eq(await seq(), ['p4', 'p2', 'p4'], 'dropped where they were let go');
+  await p.focus('#seqList li[data-si="0"] .sgrip'); await p.keyboard.press('ArrowDown'); await p.waitForTimeout(80);
+  eq(await seq(), ['p2', 'p4', 'p4'], 'the arrow keys move a step too');
+  eq(app.errors, [], 'no errors');
+});
+
+test('plant lists: double-clicking a hedge opens its plant list', async open => {
+  const seed = sample(); seed['gardens/g1'].beds = [{ id: 'h1', name: 'Hedge', kind: 'hedge', straight: true, pts: [[0.5, 7.4], [10.5, 7.4], [10.5, 8], [0.5, 8]], list: [{ pid: 'p2', qty: 20, typed: true }] }];
+  const app = await open(seed), p = app.page;
+  const xy = await app.planXY(1.5, 7.7);
+  await p.mouse.dblclick(xy.x, xy.y); await p.waitForTimeout(300);
+  ok(await p.isVisible('#listModal') && /Hedge/.test(await p.textContent('#listH')), 'the list opens');
+  eq(JSON.stringify((await app.store('gardens/g1')).beds[0].pts), JSON.stringify(seed['gardens/g1'].beds[0].pts), 'the hedge is not changed');
+  eq(app.errors, [], 'no errors');
+});
+
+test('zones: a dashed outline named on the plan; plants in it show their zone and the schedule is split by zone', async open => {
+  const seed = sample();
+  seed['gardens/g1'].beds = [{ id: 'bZ', kind: 'zone', pts: [[0.3, 4], [11.5, 4], [11.5, 6], [0.3, 6]] }, { id: 'bW', pts: [[3, 0.6], [9, 0.6], [9, 2.2], [3, 2.2]], ox: 6, oy: 1.4 }];
+  const app = await open(seed);
+  await app.page.click('[data-tool=bed]'); await app.clickPlan(6, 2);
+  await app.page.selectOption('#bed-type', 'zone'); await app.page.waitForTimeout(200);
+  await app.page.fill('#bed-name', 'Front garden'); await app.page.waitForTimeout(900);
+  eq((await app.store('gardens/g1')).beds[1].kind, 'zone', 'saved as a zone');
+  const map = await app.page.textContent('#map');
+  ok(/ZONE A/.test(map) && /FRONT GARDEN/.test(map), 'both zones named on the plan: ' + map.slice(0, 200));
+  ok(await app.page.$$eval('#map [data-kind=bed] path[stroke-dasharray]', ps => ps.length) === 2, 'dashed outlines');
+  const heads = await app.page.$$eval('#sched tr.zh', r => r.map(x => x.textContent));
+  eq(heads, ['Zone A', 'Front garden', 'Outside any zone'], 'schedule split by zone');
+  const txt = await app.page.$eval('#sched', t => [...t.querySelectorAll('tbody tr')].map(r => r.textContent).join('|'));
+  ok(/Front garden\|Lavender.*\|Rose.*\|Salvia.*\|/.test(txt) && /Outside any zone\|Tulip/.test(txt), 'plants under their zone: ' + txt);
+  ok(/^6 species · 57 plants/.test(await app.page.textContent('#schedSum')), 'totals for the whole garden: ' + await app.page.textContent('#schedSum'));
+  await app.page.click('[data-tool=select]'); await app.clickPlan(4, 1.4); await app.page.waitForTimeout(200);
+  ok(/Front garden/.test(await app.page.textContent('#inspector')), 'the selected plant shows its zone');
 });
 
 run();

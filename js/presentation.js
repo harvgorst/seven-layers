@@ -154,15 +154,21 @@ function setDensity(id, v) {
    never says so, and its colour showed on the plan unsaved until the next save of any plant put it back. */
 let spLive = null;
 function barSpecies() { return S.tool === 'plant' && S.activePlant && !S.sel && !S.multi.length ? plantById(S.activePlant) : plantById(S.multi.length ? selectedItems()[0]?.it.plantId : findSel()?.plantId); }
-function setSpeciesFields(id, patch, before) { setSpeciesFieldsMany([id], patch, before && { [id]: before }); }
+function setSpeciesFields(id, patch, before) { setSpeciesFieldsMany([id], patch, before); }
 /* one undo step for the same change to several species (a colour picked with several species selected) */
-function setSpeciesFieldsMany(ids, patch, befores = {}) {
+function setSpeciesFieldsMany(ids, patch, before) {   // kept with this garden only (see plantById); before: the garden as it was, for a colour previewed while dragged
+  if (!S.g) return;
   if ('planColor' in patch) patch = { ...patch, ...colourPatch(patch.planColor) };   // one colour: the plan's is the calendar's too
-  const plants = ids.filter(id => plantById(id)).map(id => { const before = befores[id] || { ...plantById(id) }; return { id, before, after: { ...before, ...patch } }; })
-    .filter(c => JSON.stringify(c.before) !== JSON.stringify(c.after));
-  if (!plants.length) return;
-  const entry = { plants };
-  pushHistory(entry); applyPlantChange(entry, 'after').then(() => { renderMap(); renderInspector(); refreshDerived(); });
+  before = before || JSON.stringify(S.g);
+  const O = S.g.spOver = { ...(S.g.spOver || {}) };
+  for (const id of ids) {
+    const b = plantBase(id); if (!b) continue; const o = { ...(O[id] || {}) };
+    for (const [k, v] of Object.entries(patch)) { if (!SP_OWN.includes(k)) continue; if (v == null || v === (b[k] ?? null)) delete o[k]; else o[k] = v; }
+    if (Object.keys(o).length) O[id] = o; else delete O[id];
+  }
+  if (!Object.keys(O).length) delete S.g.spOver;
+  if (before === JSON.stringify(S.g)) { renderMap(); return; }
+  pushHistory(before); saveGarden(); renderMap(); renderInspector(); refreshDerived();
 }
 function flushSpLive() { const L = spLive; spLive = null; if (L) setSpeciesFieldsMany(L.ids, { planColor: L.col }, L.before); }
 addEventListener('pagehide', flushSpLive); document.addEventListener('visibilitychange', () => { if (document.hidden) flushSpLive(); });
@@ -173,8 +179,8 @@ document.body.addEventListener('input', e => {
   const t = e.target; if (t.dataset.sp !== 'planColor') return;
   const ids = spIdsOf(t); if (!ids.length) return;
   if (spLive && spLive.ids.join() !== ids.join()) flushSpLive();
-  if (!spLive) spLive = { ids, before: Object.fromEntries(ids.map(id => [id, { ...plantById(id) }])) };
-  t.classList.remove('blank'); spLive.col = t.value; ids.forEach(id => { Object.assign(plantById(id), colourPatch(t.value)); }); renderMapSoon();
+  if (!spLive) spLive = { ids, before: JSON.stringify(S.g) };
+  t.classList.remove('blank'); spLive.col = t.value; S.g.spOver = { ...(S.g.spOver || {}) }; ids.forEach(id => { S.g.spOver[id] = { ...(S.g.spOver[id] || {}), ...colourPatch(t.value) }; }); renderMapSoon();
 });
 document.body.addEventListener('change', e => {
   const t = e.target, k = t.dataset.sp; if (!k) return;
@@ -243,7 +249,7 @@ function planCells(mode) {
 async function planImage(mode = 'named', phase = 0) {
   if (aerialOn()) await aerialReady(S.g.aerial).p;
   const font = await printFont();
-  const ck = mode + (phase || ''), key = JSON.stringify([phase, font, S.g.id, S.g.updatedAt, mode, bk().planLabels, bk().planOrient, bk().planCounts, S.prefs.labelQty, S.prefs.labelSize, S.prefs.labelPlace, S.view, aerialOn(), [...S.layers], S.showExisting, S.plants.length, S.prefs.roleColors, S.prefs.pgridSpace, S.prefs.oudolf, S.g.oudolf, S.plants.map(p => [p.planColor, p.planPattern, p.spacing, p.density].join()).join()]);
+  const ck = mode + (phase || ''), key = JSON.stringify([phase, font, S.g.id, S.g.updatedAt, mode, bk().planLabels, bk().planOrient, bk().planCounts, bk().planFigSize, S.prefs.labelQty, S.prefs.labelSize, S.prefs.labelPlace, S.view, aerialOn(), [...S.layers], S.showExisting, S.plants.length, S.prefs.roleColors, S.prefs.pgridSpace, S.prefs.oudolf, S.g.oudolf, S.plants.map(p => [p.planColor, p.planPattern, p.spacing, p.density].join()).join()]);
   const C = (BK.plans ||= {});
   if (C[ck]?.img && C[ck].key === key) return C[ck].img;
   const save = { zoom: S.zoom, cx: S.cx, cy: S.cy, sel: S.sel, multi: S.multi, mode: S.prefs.labelMode, qty: S.prefs.labelQty, size: S.prefs.labelSize, cv: S.prefs.labelCultivar, show: S.prefs.showLabels, drag: S.drag, cal: S.cal };
@@ -319,7 +325,7 @@ function bookletPages(planImg, forExport) {
     /* an A4 portrait sheet keeps the key down the right, so a tall plan gets the page's full height; Automatic takes whichever draws the plan larger */
     const cellFor = pt => numd ? (pt ? [468 - 44, 1021] : [797 - 44, 692]) : pt ? [736 - 44, 1065 - 44 - 24] : [1065 - 44, 737 - 44 - 24], fitIn = pt => P?.vb ? Math.min(cellFor(pt)[0] / P.vb[0], cellFor(pt)[1] / P.vb[1]) : 0;
     const port = b.planOrient === 'portrait' || (b.planOrient === 'auto' && fitIn(true) > fitIn(false) * 1.08);
-    const KEYH = (port ? 1065 : 736) - 26 - 21 - 5 - (exRows.length ? 18 : 0) - (ph ? 24 : 0),   /* the key has the sheet's whole right-hand column, less its padding, heading, gaps and any phase name */ KL = [[268, 1, 12.5], [340, 1, 12], [340, 1, 11], [380, 2, 11]];   /* never below 11 px: 8 pt on the printed page */
+    const KEYH = (port ? 1065 : 736) - 26 - 21 - 5 - (exRows.length ? 18 : 0) - (ph ? 24 : 0),   /* the key has the sheet's whole right-hand column, less its padding, heading, gaps and any phase name */ KL = [[268, 1, 12.5], [340, 1, 12], [340, 1, 11], [380, 2, 11]].map(([w, c, f]) => [w, c, +(f * num(b.planKeySize, 100) / 100).toFixed(2)]);   /* never below 11 px: 8 pt on the printed page */
     const rowH = (r, [w, cols, fs]) => { const kn = String(numd ? r.n : P?.coded.has(r.id) ? code(r.p) : ''), colW = (w - 32 - (cols - 1) * 10) / cols;
       return keyLines(r.p, fs, colW - 15 - 12 - fontW(kn, `600 ${fs}px ${bkFonts(forExport).body}`) - 2, forExport) * fs * 1.2 + (fs > 9 ? 5 : 3); };
     const keyFit = L => { const hs = unl.map(r => rowH(r, L)), cols = Array(L[1]).fill(0); let n = 0;   // grid rows: each row as tall as its taller entry
@@ -437,8 +443,8 @@ function renderPresSettings() {
     ${sec('pages', 'Pages', `<p class="note" style="margin:0">Click any heading or line of text on the pages to change its wording.</p>${Object.keys(b.edits || {}).length ? `<button type="button" class="btn sm" data-bkreword style="align-self:flex-start">Put back the original wording (${Object.keys(b.edits).length})</button>` : ''}<div class="pageopts">${pg('cover', 'Cover')}${pg('plan', 'Planting plan')}${pg('palette', 'Plant palette')}${pg('guilds', 'Guilds and planting lists', !guildRows().some(gd => gd.items.length))}${pg('schedule', 'Plant schedule')}${pg('calendar', 'Interest calendar')}${pg('pricing', 'Pricing')}</div>
       <label class="field"><span>Plan page</span><select data-bk="planOrient" aria-label="Which way up the planting plan page is">${[['landscape', 'Landscape'], ['portrait', 'Portrait, for a tall plan'], ['auto', 'Whichever draws the plan larger']].map(([v, l]) => `<option value="${v}"${b.planOrient === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
       <label class="field"><span>Number plants</span><select data-bk="numberOrder" aria-label="How the plants are numbered"><option value="az">A–Z by name</option><option value="layer"${b.numberOrder === 'layer' ? ' selected' : ''}>By layer, canopy first</option></select></label>
-      <label class="field"><span>Plant lettering</span>${labelSizeInput('bk-lsize')}</label>
       <label class="field"><span>Plan labels</span><select data-bk="planLabels" aria-label="How plants are labelled on the presentation plan"><option value="names">Plant names</option><option value="numbers"${b.planLabels === 'numbers' ? ' selected' : ''}>Numbers, with the list beside the plan</option></select></label>
+      <div class="field"><span>Plan page lettering</span><span style="display:flex;flex-direction:column;gap:4px;flex:1"><label style="display:flex;gap:6px;align-items:center;justify-content:space-between" title="As printed; the plan on screen uses the same size"><span class="note" style="margin:0">Plant names</span>${labelSizeInput('bk-lsize')}</label>${[['planFigSize', 'Measurements and area names'], ['planKeySize', 'Key beside the plan']].map(([k, l]) => `<label style="display:flex;gap:6px;align-items:center;justify-content:space-between"><span class="note" style="margin:0">${l}</span><select data-bk="${k}" aria-label="${l} size">${[70, 85, 100, 120, 140, 170, 200].map(v => `<option value="${v}"${num(b[k], 100) === v ? ' selected' : ''}>${v}%</option>`).join('')}</select></label>`).join('')}</span></div>
       ${b.planLabels === 'numbers' ? `<label class="checks" title="Each number on the plan is followed by how many plants it labels, for example 12 (7)"><input type="checkbox" data-bk="planCounts"${b.planCounts ? ' checked' : ''}> Show how many beside each number</label>` : ''}`)}
     ${sec('pricing', 'Pricing', `<label class="field"><span>Prices</span><select data-bk="prices" aria-label="How prices show in the booklet">${[['none', 'None'], ['rough', 'Rough estimate'], ['itemised', 'Itemised']].map(([v, l]) => `<option value="${v}"${b.prices === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
       ${b.prices === 'rough' ? `<label class="field"><span>Give or take %</span><input type="number" min="0" max="50" step="5" data-bk="band" value="${num(b.band, 15)}"></label>` : ''}
@@ -746,9 +752,12 @@ function printBox(markup, vb, font) {
    preview picture are both drawn here, so they always match. */
 function printRender(font) {
   renderMap(); let markup = svg.innerHTML, vb = svg.getAttribute('viewBox');
-  const want = LABEL_PX * Math.min(1, num(S.prefs.labelSize, 1));   // the smallest lettering: plant labels, or the ruler figures if those are smaller
+  /* the smallest plant label should print at LABEL_PX times the label size: measured on the picture as drawn (its lettering
+     can reach beyond the plot), and the whole print scaled to suit. Only plant labels are measured, so area names or
+     ruler figures set larger or smaller never change the plant names */
+  const want = LABEL_PX * num(S.prefs.labelSize, 1);
   if (S.print?.cells) for (let i = 0; i < 2; i++) {
-    const box = printBox(markup, vb, font), mf = Math.min(...[...markup.matchAll(/font-size="([\d.]+)"/g)].map(m => +m[1]));
+    const box = printBox(markup, vb, font), mf = S.print.small || Math.min(...[...markup.matchAll(/font-size="([\d.]+)"/g)].map(m => +m[1]));
     const px = mf * Math.max(...S.print.cells.map(([cw, ch]) => Math.min(cw / box[2], ch / box[3])));
     if (!(px > 0) || Math.abs(px - want) < 0.4) break;
     S.print.fix = clamp((S.print.fix || 1) * want / px, 0.5, 2); renderMap();   /* at most double: labels pushed off a crowded plan widen the picture, so growing them further would never catch up */ markup = svg.innerHTML; vb = svg.getAttribute('viewBox');
@@ -1032,10 +1041,13 @@ async function exportScheduleXlsx() {
   const msg = $('xpMsg'), say = t => { if (msg) msg.textContent = t; };
   try {
     if (!window.XLSX) await loadScript('https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js');
-    const rows = scheduleRows().filter(r => r.p).sort((a, b) => (paletteNumber(a.id) || 1e9) - (paletteNumber(b.id) || 1e9));
+    const pick = z => scheduleRows(z).filter(r => r.p).sort((a, b) => (paletteNumber(a.id) || 1e9) - (paletteNumber(b.id) || 1e9)), rows = pick();
     const head = ['No.', 'Code', 'Common name', 'Botanical name', 'Layer', 'Supply', 'Qty', 'Unit cost', 'Line total', 'Supplier'];
-    const body = rows.map(r => [paletteNumber(r.id) || '', code(r.p), r.p.common || '', r.p.botanical || '', ROLES[r.p.role] || '', r.p.supply || '', r.qty,
-      r.p.cost == null || r.p.cost === '' ? '' : num(r.p.cost), r.p.cost == null || r.p.cost === '' ? '' : Math.round(num(r.p.cost) * r.qty * 100) / 100, r.p.supplier || '']);
+    const line = r => [paletteNumber(r.id) || '', code(r.p), r.p.common || '', r.p.botanical || '', ROLES[r.p.role] || '', r.p.supply || '', r.qty,
+      r.p.cost == null || r.p.cost === '' ? '' : num(r.p.cost), r.p.cost == null || r.p.cost === '' ? '' : Math.round(num(r.p.cost) * r.qty * 100) / 100, r.p.supplier || ''];
+    const sum = (rs, lbl) => ['', '', lbl, '', '', '', rs.reduce((t, r) => t + r.qty, 0), '', Math.round(rs.reduce((t, r) => t + num(r.p.cost) * r.qty, 0) * 100) / 100, ''];
+    const zs = zones(), body = !zs.length ? rows.map(line) : [...zs.map(z => [zoneName(z), pick(z)]), ['Outside any zone', pick(null)]].filter(([, rs]) => rs.length)   // split by zone, each with a subtotal
+      .flatMap(([nm, rs], i) => [...(i ? [[]] : []), ['', '', nm], ...rs.map(line), sum(rs, nm + ' total')]);
     const total = ['', '', 'Total', '', '', '', rows.reduce((t, r) => t + r.qty, 0), '', Math.round(rows.reduce((t, r) => t + num(r.p.cost) * r.qty, 0) * 100) / 100, ''];
     const ws = XLSX.utils.aoa_to_sheet([head, ...body, [], total]);
     ws['!cols'] = [5, 12, 26, 34, 14, 14, 6, 10, 11, 20].map(w => ({ wch: w }));
