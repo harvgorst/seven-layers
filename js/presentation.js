@@ -448,7 +448,7 @@ function renderPresSettings() {
     ${sec('export', 'Export for your own layout', `<p class="note" style="margin:0">The parts of the booklet as files, to lay out in InDesign, Affinity, Canva, Word or PowerPoint.</p>
       <label class="field"><span>Plan labels</span><select id="xpLab"><option value="named">As on the booklet plan</option><option value="clean">No labels</option></select></label>
       ${phased() ? `<label class="field"><span>Phase</span><select id="xpPhase"><option value="0">All phases</option>${planPhases().filter(Boolean).map(k => `<option value="${k}">${esc(phaseTitle(k))}</option>`).join('')}</select></label>` : ''}
-      <div class="row" style="gap:6px;flex-wrap:wrap"><button class="btn" type="button" id="xpSvg" title="A drawing that stays sharp at any size: opens in Illustrator, Affinity, Inkscape or InDesign">Plan as SVG</button><button class="btn" type="button" id="xpPng" title="A large picture, about 6000 pixels across, for Canva, Word or PowerPoint">Plan as PNG</button></div>
+      <div class="row" style="gap:6px;flex-wrap:wrap"><button class="btn" type="button" id="xpSvg" title="A drawing that stays sharp at any size: opens in Illustrator, Affinity, Inkscape or InDesign">Plan as SVG</button><button class="btn" type="button" id="xpPng" title="A large picture, about 6000 pixels across, for Canva, Word or PowerPoint">Plan as PNG</button><button class="btn" type="button" id="xpXlsx" title="The plant schedule as an Excel spreadsheet, numbered as in the booklet">Schedule as Excel</button></div>
       <p class="note" id="xpMsg" style="margin:0" aria-live="polite"></p>`)}
     ${sec('photos', 'Photos', `<p class="note" id="presMsg" style="margin:0" aria-live="polite">Click “Add photo” on a plant in the palette to use your own close-up, or “Find photo” to choose one from Wikimedia Commons.</p>
       <button class="btn" type="button" id="findMissing" style="align-self:flex-start"${paletteRows().some(r => !photoUrl(r.p)) ? '' : ' disabled'}>Find missing photos online</button>`)}`;
@@ -463,6 +463,7 @@ $('presSet').addEventListener('click', e => {
   const tog = e.target.closest('[data-sectog]'); if (tog) { const k = tog.dataset.sectog; PRES_SHUT[k] = !PRES_SHUT[k]; try { localStorage.setItem('sl-presShut', JSON.stringify(PRES_SHUT)); } catch (err) { /* not kept */ } tog.closest('.psec').classList.toggle('shut', PRES_SHUT[k]); tog.setAttribute('aria-expanded', String(!PRES_SHUT[k])); return; }
   if (e.target.id === 'presPdf') exportPdf();
   if (e.target.id === 'sheetPdf') exportSheet();
+  if (e.target.id === 'xpXlsx') exportScheduleXlsx();
   if (e.target.id === 'xpSvg' || e.target.id === 'xpPng') exportPlanFile(e.target.id === 'xpSvg' ? 'svg' : 'png');
 });
 let pagesGen = 0;
@@ -806,4 +807,22 @@ async function exportPlanFile(kind) {
       await saveFile(name + '.png', blob); say('Saved ' + name + '.png');
     } finally { URL.revokeObjectURL(url); }
   } catch (e) { say('Could not export the plan: ' + (e.message || e)); }
+}
+/* the plant schedule as an Excel file: numbered and coded as in the booklet, with the costs as numbers, and a total */
+async function exportScheduleXlsx() {
+  const msg = $('xpMsg'), say = t => { if (msg) msg.textContent = t; };
+  try {
+    if (!window.XLSX) await loadScript('https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js');
+    const rows = scheduleRows().filter(r => r.p).sort((a, b) => (paletteNumber(a.id) || 1e9) - (paletteNumber(b.id) || 1e9));
+    const head = ['No.', 'Code', 'Common name', 'Botanical name', 'Layer', 'Supply', 'Qty', 'Unit cost', 'Line total', 'Supplier'];
+    const body = rows.map(r => [paletteNumber(r.id) || '', code(r.p), r.p.common || '', r.p.botanical || '', ROLES[r.p.role] || '', r.p.supply || '', r.qty,
+      r.p.cost == null || r.p.cost === '' ? '' : num(r.p.cost), r.p.cost == null || r.p.cost === '' ? '' : Math.round(num(r.p.cost) * r.qty * 100) / 100, r.p.supplier || '']);
+    const total = ['', '', 'Total', '', '', '', rows.reduce((t, r) => t + r.qty, 0), '', Math.round(rows.reduce((t, r) => t + num(r.p.cost) * r.qty, 0) * 100) / 100, ''];
+    const ws = XLSX.utils.aoa_to_sheet([head, ...body, [], total]);
+    ws['!cols'] = [5, 12, 26, 34, 14, 14, 6, 10, 11, 20].map(w => ({ wch: w }));
+    const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Plant schedule');
+    const name = `${fileSafe(S.g.name)} - plant schedule.xlsx`;
+    await saveFile(name, new Blob([XLSX.write(wb, { bookType: 'xlsx', type: 'array' })], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+    say('Saved ' + name);
+  } catch (e) { say('Could not make the spreadsheet: ' + (e.message || e)); }
 }

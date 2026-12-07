@@ -3020,4 +3020,17 @@ test('export for your own layout: the plan as an SVG drawing and a large PNG, wi
   eq(app.errors, [], 'no errors');
 });
 
+test('export for your own layout: the plant schedule as an Excel file, numbered as in the booklet, with a total', async open => {
+  const app = await open(sample(), { hash: '#presentation' }), p = app.page;
+  await p.waitForSelector('#xpXlsx'); await p.click('#xpXlsx');
+  await p.waitForFunction(() => window.__mock.saved.length === 1 || /Could not/.test(document.getElementById('xpMsg').textContent), null, { timeout: 30000 });
+  const r = await p.evaluate(async () => { const f = window.__mock.saved[0]; const wb = XLSX.read(await f.blob.arrayBuffer(), { type: 'array' }); return { name: f.filename, rows: XLSX.utils.sheet_to_json(wb.Sheets['Plant schedule'], { header: 1 }) }; });
+  ok(/plant schedule\.xlsx$/.test(r.name), 'named after the garden, got ' + r.name);
+  eq(r.rows[0], ['No.', 'Code', 'Common name', 'Botanical name', 'Layer', 'Supply', 'Qty', 'Unit cost', 'Line total', 'Supplier'], 'the headings');
+  const sched = await p.evaluate(() => scheduleRows().filter(r => r.p).length), body = r.rows.slice(1, 1 + sched);
+  ok(body.every(x => typeof x[6] === 'number') && body.map(x => x[0]).join() === [...body.map(x => x[0])].sort((a, b) => a - b).join(), 'one row a species, in number order, quantities as numbers');
+  const tot = r.rows[r.rows.length - 1]; eq(tot[6], body.reduce((t, x) => t + x[6], 0), 'and a total');
+  eq(app.errors, [], 'no errors');
+});
+
 run();
