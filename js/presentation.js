@@ -26,7 +26,9 @@ function bk() { const d = BK_DEFAULT(), b = S.g?.booklet || {}; return { ...d, .
    out a larger sheet that is then fitted to A4: every letter, margin and gap shrinks together and each page holds more.
    PS is how many times larger than the 10 pt sheet; dL and dS what the long and short sides gain */
 const TEXT_PTS = [7, 7.5, 8, 9, 10], bkPt = () => { const v = num(bk().textPt, 8); return TEXT_PTS.includes(v) ? v : 8; };
-const bkPS = () => 10 / bkPt(), pageL = () => Math.round(1123 * bkPS()), pageS = () => Math.round(794 * bkPS());
+/* the booklet's paper: A4 unless you pick another. Text keeps its size in points, so a larger sheet holds more and a smaller one less */
+const BK_PAPERS = ['A5', 'A4', 'A3'], bkPaper = () => BK_PAPERS.includes(bk().paper) ? bk().paper : 'A4', bkMm = () => ({ A5: 210, A4: 297, A3: 420 })[bkPaper()];
+const bkPS = () => 10 / bkPt() * bkMm() / 297, pageL = () => Math.round(1123 * bkPS()), pageS = () => Math.round(794 * bkPS());
 /* the plan sheet's drawing: as drawn on the Plan tab (your labels where you put them, at their size on the plan, the
    names in columns or on the plan as you chose), or laid out for print (names resized to print at a set size) */
 const planDrawn = mode => mode === 'named' && bk().planDraw !== 'print';
@@ -260,8 +262,11 @@ function bookletInput(t) {
   if (t.dataset.phname !== undefined || t.dataset.phdate !== undefined) { const k = +(t.dataset.phname ?? t.dataset.phdate), ps = ensurePhases(); if (ps[k - 1]) { if (t.dataset.phname !== undefined) ps[k - 1].name = t.value.slice(0, 80); else ps[k - 1].date = t.value.slice(0, 40); } BK.plans = null; renderPhaseStrip(); }
   S.g.booklet = b; saveGarden();
   if (t.dataset.bk === 'numberOrder') { BK.plans = null; renderMap(); }
-  if (t.dataset.bk === 'phasePages' || t.dataset.bk === 'textPt' || t.dataset.bk === 'planDraw') BK.plans = null;
+  if (['phasePages', 'textPt', 'planDraw', 'paper'].includes(t.dataset.bk)) BK.plans = null;
+  if (t.dataset.bk === 'paper') renderPresSettings();
   if (t.dataset.bk === 'prices' || t.dataset.bk === 'planLabels' || t.dataset.bk === 'planDraw' || t.dataset.bk === 'palSplit' || t.dataset.bkpage !== undefined) renderPresSettings();
+  const keep = ['paper', 'textPt'].includes(t.dataset.bk);   // a new page size moves every page: keep the chosen one in view
+  if (keep) PRES.keep = true;
   clearTimeout(BK.timer); BK.timer = setTimeout(() => renderPages(), 350);
 }
 /* the presentation's plan pictures: 'clean' for the cover, with no lettering, and 'named' for the plan sheet, every label
@@ -353,7 +358,7 @@ function bookletPages(planImg, forExport) {
     const numd = b.planLabels === 'numbers', placed = new Set([...(S.g.plantings || []).map(q => q.plantId), ...(S.g.areas || []).map(a => a.plantId)]), listed = new Set(beds().filter(x => x.lx != null && x.ly != null && !x.lhide && (([cx, cy]) => cx + x.lx < 0 || cx + x.lx > S.g.width || cy + x.ly < 0 || cy + x.ly > S.g.depth)(innerPoint(bedPoly(x)))).flatMap(x => listItems(x).map(r => r.pid))),   // lists headed by their name beside the plan
       unl = numd ? palP : P ? palP.filter(r => !P.named.has(r.id) && (placed.has(r.id) || !listed.has(r.id))) : [];   // plants only in an area's plant list are listed under it on the plan
     /* an A4 portrait sheet keeps the key down the right, so a tall plan gets the page's full height; Automatic takes whichever draws the plan larger */
-    const noKey = !unl.length && !ph && !exRows.length, kw = noKey ? 268 : 0;   // nothing for the key: the plan takes the whole sheet
+    const noKey = !unl.length && !exRows.length, kw = noKey ? 268 : 0;   // nothing for the key: the plan takes the whole sheet, the phase named in its corner
     const G = bkGeom(), cellFor = pt => pt ? [468 + G.dS + kw - 44, 1021 + G.dL] : [797 + G.dL + kw - 44, 692 + G.dS], fitIn = pt => P?.vb ? Math.min(cellFor(pt)[0] / P.vb[0], cellFor(pt)[1] / P.vb[1]) : 0;
     const port = b.planOrient === 'portrait' || (b.planOrient === 'auto' && fitIn(true) > fitIn(false) * 1.08);
     const KEYH = (port ? 1065 + G.dL : 736 + G.dS) - 26 - 21 - 5 - (exRows.length ? 18 : 0) - (ph ? 24 : 0),   /* the key has the sheet's whole right-hand column, less its padding, heading, gaps and any phase name */ KL = [[268, 1, 12.5], [340, 1, 12], [340, 1, 11], [380, 2, 11]].map(([w, c, f]) => [w, c, +(f * num(b.planKeySize, 100) / 100).toFixed(2)]);   /* never below 11 px: 8 pt on the printed page */
@@ -364,13 +369,13 @@ function bookletPages(planImg, forExport) {
     let KLy = KL.find(L => keyFit(L) >= unl.length) || KL[KL.length - 1]; if (!unl.length) KLy = KL[0];
     const fit = Math.max(1, keyFit(KLy)), unlShown = unl.slice(0, fit), [tbW, keyCols, keyFs] = KLy;
     /* the plan's scale on the A4 page: the picture fills the plan cell of the sheet (796 × 736 px with the usual panel, less 22 px padding) */
-    const cellW = (port ? 468 + G.dS : 796 + G.dL) + kw - (noKey ? 0 : tbW - 268), vb = P?.vb, ppm = vb ? Math.min((cellW - 44) / vb[0], (port ? 1021 + G.dL : 692 + G.dS) / vb[1]) : 0, mmPx = 297 / G.L;
+    const cellW = (port ? 468 + G.dS : 796 + G.dL) + kw - (noKey ? 0 : tbW - 268), vb = P?.vb, ppm = vb ? Math.min((cellW - 44) / vb[0], (port ? 1021 + G.dL : 692 + G.dS) / vb[1]) : 0, mmPx = bkMm() / G.L;
     const ratio = ppm ? 1000 / (ppm * mmPx) : 0, nice = ratio ? (ratio < 100 ? Math.round(ratio / 5) * 5 : Math.round(ratio / 10) * 10) : 0;
     const barM = ppm ? [100, 50, 20, 10, 5, 2, 1, 0.5].find(m => m * ppm <= 150) || 0.5 : 0, barW = barM * ppm;
     const scaleBar = ppm ? `<div class="sb"><svg width="${barW.toFixed(1)}" height="6" viewBox="0 0 ${barW.toFixed(1)} 6"><rect x="0.5" y="0.5" width="${(barW - 1).toFixed(1)}" height="5" fill="none" stroke="#1F2B26" stroke-width="1"/>${[0, 2].map(q => `<rect x="${(q * barW / 4).toFixed(1)}" y="0" width="${(barW / 4).toFixed(1)}" height="6" fill="#1F2B26"/>`).join('')}</svg><div class="sbl" style="width:${barW.toFixed(1)}px"><span>0</span><span>${barM} m</span></div></div>` : '';
     const north = `<div class="na"><svg width="26" height="26" viewBox="-13 -13 26 26"><circle r="12" fill="none" stroke="#1F2B26" stroke-width="1"/><g transform="rotate(${num(g.north, 0)})"><path d="M0,-10 L4.5,6 L0,3 L-4.5,6 Z" fill="#1F2B26"/></g></svg><span>N</span></div>`;
     const meta = [['Client', g.client], ['Site', b.site]].filter(([, v]) => v);
-    pages.push({ cls: 'bsheet' + (port ? ' bport' : ''), foot: false, html: `<div class="frame"><div class="bplan">${pimg ? `<img data-plan="named" data-phase="${ph}" src="${pimg}" alt="${ph ? esc(phaseTitle(ph)) : 'Planting plan'}">` : ''}</div>
+    pages.push({ cls: 'bsheet' + (port ? ' bport' : ''), foot: false, html: `<div class="frame"><div class="bplan">${noKey && ph ? `<div class="bplph">${esc(phaseTitle(ph))}</div>` : ''}${pimg ? `<img data-plan="named" data-phase="${ph}" src="${pimg}" alt="${ph ? esc(phaseTitle(ph)) : 'Planting plan'}">` : ''}</div>
       ${noKey ? '' : `<div class="tb" style="width:${tbW}px"><div class="key">${ph ? `<div class="kph">${esc(phaseTitle(ph))}</div>` : ''}${unl.length ? `<div class="t">${numd ? 'Plant key' : 'Not labelled on the plan'}</div>
       <div class="unl${keyCols > 1 ? ' two' : ''}${keyFs <= 9 ? ' tiny' : ''}" style="font-size:${keyFs}px">${unlShown.map(r => `<div class="kr">${plantSwatch(r.p, 11)}${numd ? `<span class="kn">${r.n}</span>` : P?.coded.has(r.id) ? `<span class="kn">${esc(code(r.p))}</span>` : '<span></span>'}<span class="kt">${presName(r.p)}</span></div>`).join('')}</div>
       ${unl.length > unlShown.length ? `<div class="t">and ${unl.length - unlShown.length} more ${numd ? 'on the next page' : 'in the plant schedule'}</div>` : ''}` : ''}${exRows.length ? `<div class="kex"><span class="d"></span>Dashed: existing trees and shrubs</div>` : ''}</div>
@@ -444,8 +449,8 @@ function bookletPages(planImg, forExport) {
     const phaseRows = rough && b.includeSupply && phased() ? [...PHT].sort((x, y) => x[0] - y[0]).map(([k, r]) => `<tr class="phs sub"><td>${esc(phaseTitle(k))} <span class="cmn">(${r.qty} plants)</span></td><td class="n">${amt(roughRange(r.cost, b.band))}</td></tr>`).join('') : '';
     pages.push({ html: `${head('Pricing')}<h3>Pricing</h3><p class="bsub">${esc(b.date || '')}${rough ? `${b.date ? '. ' : ''}Plant supply is a rough estimate, give or take ${clamp(num(b.band, 15), 0, 50)}%, as availability and prices change.` : ''}</p>
       <div class="bbody"><div style="flex:1;max-width:640px"><table class="btable${wide ? ' rough' : ''}"><thead><tr><th>Item</th><th class="n">${rough ? 'Estimate' : 'Amount'}</th></tr></thead><tbody>${lines.map(l => `<tr><td>${esc(l.label)}</td><td class="n">${amt(l.range)}</td></tr>${l.supply ? phaseRows : ''}`).join('')}</tbody>
-      <tfoot>${rate ? `<tr><td>Subtotal</td><td class="n">${amt(sub)}</td></tr><tr><td style="font-weight:400">VAT at ${num(b.vat)}%</td><td class="n" style="font-weight:400">${amt(vat)}</td></tr>` : ''}<tr class="total"><td>Total</td><td class="n">${amt(add(sub, vat))}</td></tr></tfoot></table></div>
-      ${b.notes ? `<div class="bnotes" data-bkset="notes" style="flex:1">${esc(b.notes)}</div>` : ''}</div>` });
+      <tfoot>${rate ? `<tr><td>Subtotal</td><td class="n">${amt(sub)}</td></tr><tr><td style="font-weight:400">VAT at ${num(b.vat)}%</td><td class="n" style="font-weight:400">${amt(vat)}</td></tr>` : ''}<tr class="total"><td>Total</td><td class="n">${amt(add(sub, vat))}</td></tr></tfoot></table>
+      ${b.notes ? `<div class="bnotes" data-bkset="notes" style="margin-top:18px">${esc(b.notes)}</div>` : ''}</div></div>` });   // the notes under the total they explain
   }
   /* the pages in the order the designer has put them in; each remembers which part of the booklet it belongs to */
   for (const k of pageOrder(b)) if (b.pages[k]) { const n0 = pages.length; SEC[k](); pages.slice(n0).forEach(pg => { pg.sec = k; }); }
@@ -466,7 +471,7 @@ const PRES = { sel: null, view: null };
 const presSel = () => { const o = pageOrder(); return o.includes(PRES.sel) ? PRES.sel : o.find(k => bk().pages[k]) || o[0]; };
 function renderPresHead() {
   const h = $('presHead'); if (h.dataset.built) return; h.dataset.built = '1';
-  h.innerHTML = `<div class="prestitle"><h2 id="presH">Client booklet</h2><span class="note" id="presCount"></span><label class="prests" title="The booklet's body text; headings, margins and the plan's names keep in proportion">Text ${presChoice('data-bk="textPt"', 'Booklet text size', TEXT_PTS.map(v => [v, v + ' pt']), bkPt())}</label></div>
+  h.innerHTML = `<div class="prestitle"><h2 id="presH">Client booklet</h2><span class="note" id="presCount"></span><div class="prests"><label title="The paper the booklet prints on">Paper ${presChoice('data-bk="paper"', 'Booklet paper size', BK_PAPERS.map(v => [v, v]), bkPaper())}</label><label title="The booklet's body text; headings, margins and the plan's names keep in proportion">Text ${presChoice('data-bk="textPt"', 'Booklet text size', TEXT_PTS.map(v => [v, v + ' pt']), bkPt())}</label></div></div>
     <div class="presdl"><div class="menuwrap dlsplit"><button class="btn primary" type="button" id="presPdf">Download booklet PDF</button><button class="btn primary" type="button" id="presDlBtn" aria-expanded="false" aria-controls="presDlMenu" aria-label="Other downloads" title="Other downloads">▾</button>
       <div class="menu dlmenu" id="presDlMenu" hidden role="group" aria-label="Downloads" style="left:auto;right:0">
         <button class="mi" type="button" data-dl="pdf"><span><b>Booklet PDF</b><small>Every page that is switched on</small></span></button>
@@ -498,14 +503,15 @@ function thumbSheets() {
   return THUMB_CSS;
 }
 function fillThumbs() {
+  requestAnimationFrame(stripEdges);
   for (const t of $('presStrip').querySelectorAll('.pthumb')) {
     const box = t.querySelector('.pthpage'), pg = $('presPages').querySelector(`.bpage[data-sec="${t.dataset.pgsec}"]`);
     box.classList.toggle('blank', !pg); box.style.width = box.style.height = '';
     const sr = box.shadowRoot || (BK.thumbRoots ||= new WeakMap()).get(box) || box.attachShadow({ mode: 'closed' }); BK.thumbRoots.set(box, sr);
     if (!pg) { sr.replaceChildren(); continue; }
-    const c = pg.cloneNode(true), port = c.classList.contains('bport'), k = (port ? 62 : 120) / (port ? pageS() : pageL());
+    const c = pg.cloneNode(true), port = c.classList.contains('bport'), k = (port ? 56 : 108) / (port ? pageS() : pageL());
     c.querySelectorAll('[contenteditable]').forEach(e => e.removeAttribute('contenteditable'));
-    c.style.transform = `scale(${k})`; box.style.width = (port ? 62 : 120) + 'px'; box.style.height = (port ? 88 : 85) + 'px';
+    c.style.transform = `scale(${k})`; box.style.width = (port ? 56 : 108) + 'px'; box.style.height = (port ? 79 : 76) + 'px';
     sr.adoptedStyleSheets = thumbSheets(); sr.replaceChildren(c);
   }
 }
@@ -513,14 +519,14 @@ const presField = (label, ctl) => `<label class="field"><span>${label}</span>${c
 const presChoice = (attr, label, opts, v) => `<select ${attr} aria-label="${label}">${opts.map(([o, l]) => `<option value="${o}"${String(v) === String(o) ? ' selected' : ''}>${l}</option>`).join('')}</select>`;
 function presPanel(k, b) {
   const grp = t => `<div class="pgrp">${t}</div>`;
-  if (k === 'cover') return `${presField('Scale', presChoice('data-bk="coverScale"', 'The plan scale named on the cover', [...['A1', 'A2', 'A3'].map(p => [p, paperScale(p) ? `1:${paperScale(p)} on ${p}` : `${p} (too small for this plot)`]), ['A4page', 'This A4 page, about'], ['none', 'Not shown']], coverScaleOf(b)))}
-      <p class="note">The standard scale the plan prints at on its own sheet of that size (Download plan sheet). Printed at 100%, the scale is true.</p>
-      <p class="note">The garden name and client come from Garden settings.</p>
+  if (k === 'cover') return `      <p class="note">The garden name and client come from Garden settings.</p>
       ${presField('Heading', `<input type="text" data-bk="subtitle" value="${esc(b.subtitle)}">`)}
       ${presField('Site', `<input type="text" data-bk="site" value="${esc(b.site)}" placeholder="Address or site name">`)}
       ${presField('Designer', `<input type="text" data-bk="designer" value="${esc(b.designer)}" placeholder="Your name or studio">`)}
       ${presField('Date', `<input type="text" data-bk="date" value="${esc(b.date)}">`)}
       <div class="field"><span>Logo</span><div class="row" style="flex-wrap:nowrap;align-items:center">${logoUrl() ? `<img src="${esc(logoUrl())}" alt="Your logo" style="max-width:96px;max-height:40px;object-fit:contain">` : ''}<label class="btn sm" style="cursor:pointer">${logoUrl() ? 'Replace' : 'Add your logo'}<input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml,.svg" data-logo hidden></label>${logoUrl() ? '<button class="btn sm" type="button" data-logodel>Remove</button>' : ''}</div></div>
+      ${presField('Scale', presChoice('data-bk="coverScale"', 'The plan scale named on the cover', [...['A1', 'A2', 'A3'].map(p => [p, paperScale(p) ? `1:${paperScale(p)} on ${p}` : `${p} (too small for this plot)`]), ['A4page', `This ${bkPaper()} page, about`], ['none', 'Not shown']], coverScaleOf(b)))}
+      <p class="note">As the plan prints on its own sheet of that size, at 100%.</p>
       ${grp('Introduction')}<textarea rows="4" data-bk="intro" aria-label="Introduction on the cover" placeholder="A short note about the planting concept">${esc(b.intro)}</textarea>`;
   if (k === 'plan') return `${presField('Plan drawing', presChoice('data-bk="planDraw"', 'How the plan is drawn on the page', [['drawn', 'As on the Plan tab'], ['print', 'Laid out for print']], b.planDraw === 'print' ? 'print' : 'drawn'))}
       <p class="note">${b.planDraw === 'print' ? 'Names are moved and resized to print at a set size, beside the plan or on it.' : 'Exactly as on the Plan tab: your labels where you put them, at their size on the plan. Lay them out there and the page follows.'}</p>
@@ -530,7 +536,7 @@ function presPanel(k, b) {
       ${presField('Number plants', presChoice('data-bk="numberOrder"', 'How the plants are numbered', [['az', 'A–Z by name'], ['layer', 'By layer, canopy first']], b.numberOrder))}
       ${grp('Lettering')}${(b.planDraw === 'print' ? [['planNameSize', 'Plant names'], ['planFigSize', 'Measurements'], ['planKeySize', 'Key']] : [['planKeySize', 'Key']]).map(([f, l]) => presField(l, presChoice(`data-bk="${f}"`, `${l} size`, [70, 85, 100, 120, 140, 170, 200].map(v => [v, v + '%']), num(b[f], 100)))).join('')}
       ${phased() ? `${grp('Phases')}<label class="checks" title="Each phase in full colour on its own plan page, with the other phases faint and grey"><input type="checkbox" data-bk="phasePages"${b.phasePages !== false ? ' checked' : ''}> A plan page for each phase</label>
-      ${Array.from({ length: phaseCount() }, (_, i) => i + 1).map(n => `<div class="field"><span>Phase ${n}</span><span style="display:flex;gap:6px;flex:1;min-width:0"><input type="text" data-phname="${n}" value="${esc(phaseName(n))}" aria-label="Phase ${n} name" placeholder="Name" style="flex:2;min-width:0"><input type="text" data-phdate="${n}" value="${esc(phaseDate(n))}" aria-label="Phase ${n} date" placeholder="When" style="flex:1;min-width:0"></span></div>`).join('')}` : ''}`;
+      ${Array.from({ length: phaseCount() }, (_, i) => i + 1).map(n => `<div class="phrow"><span>${n}</span><input type="text" data-phname="${n}" value="${esc(phaseName(n))}" aria-label="Phase ${n} name" placeholder="Phase ${n} name"><input type="text" data-phdate="${n}" value="${esc(phaseDate(n))}" aria-label="Phase ${n} date" placeholder="When"></div>`).join('')}` : ''}`;
   if (k === 'palette') return `${presField('Plants', presChoice('data-bk="palSplit"', 'How the plant pictures are grouped', [['all', 'All together'], ['zone', 'Split by zone']], b.palSplit === 'zone' ? 'zone' : 'all'))}
       ${b.palSplit === 'zone' ? `<p class="note">${paletteParts() ? 'A page or more for each zone, then one for each hedge, guild and planting list. A plant in more than one is shown in each.' : 'This garden has no zones, hedges or guilds yet, so the plants are shown together.'}</p>` : ''}
       <p class="note">Click “Add photo” on a plant to use your own close-up, or “Find photo” to choose one from Wikimedia Commons.</p>
@@ -542,7 +548,7 @@ function presPanel(k, b) {
   if (k === 'pricing') return `${presField('Prices', presChoice('data-bk="prices"', 'How prices show in the booklet', [['none', 'None'], ['rough', 'Rough estimate'], ['itemised', 'Itemised']], b.prices))}
       ${b.prices === 'rough' ? presField('Give or take %', `<input type="number" min="0" max="50" step="5" data-bk="band" value="${num(b.band, 15)}">`) : ''}
       <p class="note">${b.prices === 'itemised' ? 'The schedule shows each plant’s price and this page the exact total.' : b.prices === 'rough' ? 'The schedule shows no prices; this page gives plant supply as a rounded range.' : 'No prices anywhere, and no pricing page. The Plant schedule tab still shows them to you.'}</p>
-      ${b.prices === 'none' ? '' : `${grp('Your items')}${b.lines.map((l, i) => `<div class="bkline"><input type="text" data-bkline="${i}" data-bkfield="label" value="${esc(l.label)}" placeholder="e.g. Site survey" aria-label="Item"><input type="number" step="0.01" data-bkline="${i}" data-bkfield="amount" value="${num(l.amount) || ''}" placeholder="0.00" aria-label="Amount"><button class="btn sm" type="button" data-bkdel="${i}" aria-label="Remove line">×</button></div>`).join('')}
+      ${b.prices === 'none' ? '' : `${grp('Your items')}${b.lines.map((l, i) => `<div class="bkline"><input type="text" data-bkline="${i}" data-bkfield="label" value="${esc(l.label)}" placeholder="e.g. Site survey" aria-label="Item"><input type="number" step="0.01" data-bkline="${i}" data-bkfield="amount" value="${num(l.amount) || ''}" placeholder="Amount" aria-label="Amount"><button class="btn sm" type="button" data-bkdel="${i}" aria-label="Remove line">×</button></div>`).join('')}
       <button class="btn sm" type="button" data-bkadd style="align-self:flex-start">Add line</button>
       <label class="checks"><input type="checkbox" data-bk="includeSupply"${b.includeSupply ? ' checked' : ''}> Include plant supply from the schedule</label>
       ${presField('VAT %', `<input type="number" min="0" max="50" step="0.5" data-bk="vat" value="${num(b.vat) || ''}" placeholder="None">`)}
@@ -578,6 +584,7 @@ function renderPresSettings() {
 }
 function choosePage(k, scroll) {
   PRES.sel = k; PRES.view = null; renderPresSettings();
+  if (scroll) PRES.lock = Date.now() + 900;   // the scroll that follows does not pick another page on its way
   if (scroll) $('presPages').querySelector(`.bpage[data-sec="${k}"]`)?.closest('.pwrap')?.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
 }
 /* a new place in the booklet for one part; Undo puts it back */
@@ -614,6 +621,19 @@ $('presView').addEventListener('click', e => {
 document.addEventListener('pointerdown', e => { if (!e.target.closest('.dlsplit')) closeDlMenu(); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('presDlMenu') && !$('presDlMenu').hidden) { closeDlMenu(); $('presDlBtn').focus(); } });
 /* moving a part: drag its picture along the strip (with a finger, hold it first), or focus it and use the arrow keys */
+/* the settings follow the page you scroll to: the part with the most of its pages in view */
+function syncPresToScroll() {
+  if (getPage() !== 'presentation' || PRES.view || Date.now() < (PRES.lock || 0) || $('presSet').contains(document.activeElement)) return;
+  const box = $('presPages').getBoundingClientRect(), top = Math.max(box.top, 0), bot = Math.min(box.bottom, innerHeight), seen = new Map();
+  for (const pg of $('presPages').querySelectorAll('.bpage[data-sec]')) { const r = pg.getBoundingClientRect(), v = Math.min(r.bottom, bot) - Math.max(r.top, top); if (v > 0) seen.set(pg.dataset.sec, (seen.get(pg.dataset.sec) || 0) + v); }
+  const best = [...seen].sort((a, b) => b[1] - a[1])[0]?.[0]; if (best && best !== presSel()) { PRES.sel = best; renderPresSettings(); }
+}
+let presScrollT = 0; const presScrolled = () => { clearTimeout(presScrollT); presScrollT = setTimeout(syncPresToScroll, 160); };
+$('presPages').addEventListener('scroll', presScrolled, { passive: true }); addEventListener('scroll', presScrolled, { passive: true });
+/* the page strip: a vertical wheel scrolls it sideways, and a fade at either end shows there is more */
+function stripEdges() { const s = $('presStrip'); s.classList.toggle('more-l', s.scrollLeft > 2); s.classList.toggle('more-r', s.scrollLeft + s.clientWidth < s.scrollWidth - 2); }
+$('presStrip').addEventListener('scroll', stripEdges, { passive: true }); addEventListener('resize', stripEdges);
+$('presStrip').addEventListener('wheel', e => { const s = e.currentTarget; if (s.scrollWidth > s.clientWidth && Math.abs(e.deltaY) > Math.abs(e.deltaX) && !e.ctrlKey) { e.preventDefault(); s.scrollLeft += e.deltaY; } }, { passive: false });
 $('presStrip').addEventListener('keydown', e => {
   const btn = e.target.closest('.pthimg'); if (!btn || !['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) return;
   e.preventDefault(); const k = btn.dataset.pgsel, o = pageOrder(); movePage(k, o.indexOf(k) + (e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 1));
@@ -654,8 +674,9 @@ async function renderPages() {
   setPageSize(); const PL = pageL(), PSh = pageS(), w = Math.min(wrap.clientWidth - 12, 1123), k = Math.max(0.2, w / PL);
   wrap.innerHTML = pages.length ? pages.map(h => `<div class="pwrap" style="width:${(/^<div class="bpage [^"]*\bbport\b/.test(h) ? PSh : PL) * k}px;height:${(/^<div class="bpage [^"]*\bbport\b/.test(h) ? PL : PSh) * k}px">${h.replace('<div class="bpage', `<div style="transform:scale(${k})" class="bpage`)}</div>`).join('') : '<p class="empty">Turn on at least one page.</p>';
   bookText(wrap, true); applyFmt(wrap); layoutLeaders(wrap);
-  const pc = $('presCount'); if (pc) pc.textContent = plural(pages.length, 'page') + ' · A4';
+  const pc = $('presCount'); if (pc) pc.textContent = plural(pages.length, 'page');
   if (BK.drag?.on) fillThumbs(); else renderPresStrip();   // the strip follows Undo; never redrawn under a drag
+  if (PRES.keep) { PRES.keep = false; PRES.lock = Date.now() + 600; wrap.querySelector(`.bpage[data-sec="${presSel()}"]`)?.closest('.pwrap')?.scrollIntoView({ block: 'start' }); }
  
   if (BK.focusNote) { const f = wrap.querySelector(`[data-note="${BK.focusNote}"] [data-nf]`); BK.focusNote = null; f?.focus(); }
 }
@@ -955,7 +976,7 @@ const roughScale = v => { const k = 10 ** Math.max(0, Math.floor(Math.log10(v)) 
 function coverScaleText(b, a4) {
   const c = coverScaleOf(b); if (c === 'none') return '';
   if (c !== 'A4page') { const s = paperScale(c); if (s) return `1:${s} on ${c}`; }
-  return a4 ? `About 1:${roughScale(a4)} on this A4 page` : '';
+  return a4 ? `About 1:${roughScale(a4)} on this ${bkPaper()} page` : '';
 }
 function sheetOpts() { const s = S.g?.sheet || {}; return { paper: PAPER[s.paper] ? s.paper : 'A3', scale: SCALES.includes(+s.scale) ? +s.scale : 0, numbered: !!s.numbered, phase: +s.phase >= 1 && +s.phase <= phaseCount() ? Math.round(+s.phase) : 0, orient: ['landscape', 'portrait'].includes(s.orient) ? s.orient : 'auto' }; }
 function sheetLayout(o = sheetOpts()) {
@@ -1051,7 +1072,7 @@ async function exportSheet() {
    drawn into the PDF in its place: coloured blocks and rules as shapes, words as real text, photos cropped to fill
    their frame, swatches as vector shapes. Nothing is turned into a picture, so it's quick, sharp, and searchable. */
 async function paintPage(pdf, page, notesOnly) {
-  const box = page.getBoundingClientRect(), k = 297 / pageL(), X = v => (v - box.left) * k, Y = v => (v - box.top) * k;
+  const box = page.getBoundingClientRect(), k = bkMm() / pageL(), X = v => (v - box.left) * k, Y = v => (v - box.top) * k;
   const rgba = c => { const m = /rgba?\(([^)]+)\)/.exec(c || ''); if (!m) return null; const v = m[1].split(/[\s,/]+/).filter(Boolean).map(Number); const a = v.length > 3 ? v[3] : 1; return a > 0.02 ? { r: v[0], g: v[1], b: v[2], a } : null; };
   const opacity = a => { try { pdf.setGState(new pdf.GState({ opacity: a })); } catch {} };
   const range = document.createRange();
@@ -1150,8 +1171,8 @@ async function exportPdf() {
     BK.noplex = host.classList.contains('noplex'); host.innerHTML = bookletPages(img, true).join(''); BK.noplex = false; bookText(host, false); document.body.appendChild(host); applyFmt(host); layoutLeaders(host);
     await Promise.all([...host.querySelectorAll('img')].map(im => im.complete ? 0 : new Promise(r => { im.onload = im.onerror = r; })));
     await document.fonts?.ready;
-    const els = [...host.children], k = 297 / pageL(), orient = el => el.classList.contains('bport') ? 'portrait' : 'landscape';
-    const pdf = new window.jspdf.jsPDF({ orientation: orient(els[0]), unit: 'mm', format: 'a4', compress: true });
+    const els = [...host.children], k = bkMm() / pageL(), orient = el => el.classList.contains('bport') ? 'portrait' : 'landscape';
+    const pdf = new window.jspdf.jsPDF({ orientation: orient(els[0]), unit: 'mm', format: bkPaper().toLowerCase(), compress: true });
     const vecs = {};   // the plan as vector lines, drawn over the page picture where the plan image sits: one for each kind of plan
     for (let i = 0; i < els.length; i++) {
       msg.textContent = `Building page ${i + 1} of ${els.length}…`;
@@ -1165,7 +1186,7 @@ async function exportPdf() {
           spot = { vec, x: (r.left - pb.left) * k + (r.width * k - w) / 2, y: (r.top - pb.top) * k + (r.height * k - h) / 2, w, h }; pim.style.visibility = 'hidden';
         } catch { spot = null; pim.style.visibility = ''; }
       }
-      if (i) pdf.addPage('a4', orient(els[i]));
+      if (i) pdf.addPage(bkPaper().toLowerCase(), orient(els[i]));
       await paintPage(pdf, els[i]);
       if (spot) { pdf.setFillColor('#F8F9F5'); pdf.rect(spot.x, spot.y, spot.w, spot.h, 'F'); await drawPlanVector(pdf, spot.vec, spot.x, spot.y, spot.w, spot.h); }
       if (els[i].querySelector('.bnl')) await paintPage(pdf, els[i], true);

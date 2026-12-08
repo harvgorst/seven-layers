@@ -612,6 +612,38 @@ test('booklet PDF: searchable text and a vector plan', async open => {
   else console.log('     (pdftotext not installed, so the text layer was not read back)');
 });
 
+test('booklet paper: A4 unless you pick A5 or A3; text keeps its size, so A3 pages hold more; the PDF is on that paper', async open => {
+  const app = await open(themedGarden(), { hash: '#presentation' }), p = app.page;
+  await p.waitForFunction(() => document.querySelectorAll('#presPages .bpage').length > 0, null, { timeout: 20000 }); await p.waitForTimeout(1500);
+  const look = () => p.evaluate(() => ({ paper: document.querySelector('[data-bk=paper]').value, w: document.querySelector('#presPages .bpage').offsetWidth, n: document.querySelectorAll('#presPages .bpage').length, count: document.getElementById('presCount').textContent }));
+  const a4 = await look(); eq([a4.paper, a4.w], ['A4', 1404], 'A4 at 8 pt by default'); ok(!/A4/.test(a4.count), 'the paper is a setting now, not a note: ' + a4.count);
+  await app.presPage('schedule');
+  await p.selectOption('[data-bk=paper]', 'A3'); await p.waitForFunction(w => document.querySelector('#presPages .bpage').offsetWidth !== w, a4.w, { timeout: 20000 }); await p.waitForTimeout(800);
+  const a3 = await look(); eq(a3.w, Math.round(1123 * 1.25 * 420 / 297), 'A3: a sheet √2 larger at the same text size'); ok(a3.n < a4.n, `fewer pages: ${a4.n} on A4, ${a3.n} on A3`);
+  ok(await p.evaluate(() => { const pg = document.querySelector('#presPages .bpage[data-sec=schedule]').getBoundingClientRect(), b = document.getElementById('presPages').getBoundingClientRect(); return Math.abs(pg.top - b.top) < 60; }), 'the page you were on stays in view');
+  eq(await p.$eval('#presSet h3', h => h.textContent), 'Plant schedule', 'and stays chosen');
+  await p.waitForTimeout(800); eq((await app.store('gardens/g1')).booklet.paper, 'A3', 'saved'); eq(await p.evaluate(() => cleanGarden({ ...S.g }).booklet.paper), 'A3', 'and kept in a backup');
+  await p.click('#presPdf'); await p.waitForFunction(() => /PDF saved|Couldn/.test(document.getElementById('presMsg').textContent), null, { timeout: 90000 });
+  const boxes = [...(await app.savedBytes(0)).toString('latin1').matchAll(/\/MediaBox \[([^\]]+)\]/g)].map(m => m[1].trim().split(/\s+/).map(Number)).map(([, , w, h]) => [Math.round(Math.max(w, h) / 72 * 25.4), Math.round(Math.min(w, h) / 72 * 25.4)]);
+  ok(boxes.length === a3.n && boxes.every(([l, s]) => l === 420 && s === 297), 'every PDF page is A3: ' + JSON.stringify(boxes.slice(0, 2)));
+  await app.presPage('cover'); await p.selectOption('[data-bk=coverScale]', 'A4page');
+  await p.waitForFunction(() => /on this A3 page/.test(document.querySelector('#presPages .bcover .meta')?.textContent || ''), null, { timeout: 15000 }).catch(() => {});
+  ok(/About 1:\d+ on this A3 page/.test(await p.$eval('#presPages .bcover .meta', m => m.textContent)), 'the cover names the A3 page');
+  await p.selectOption('[data-bk=paper]', 'A5'); await p.waitForFunction(() => document.querySelector('#presPages .bpage').offsetWidth < 1100, null, { timeout: 20000 });
+  eq(app.errors, [], 'no page errors on A5 either');
+});
+
+test('presentation: the settings follow the page you scroll to; a plan page with nothing for its key gives the plan the whole sheet', async open => {
+  const app = await open(themedGarden(), { hash: '#presentation' }), p = app.page;
+  await p.waitForFunction(() => document.querySelectorAll('#presPages .bpage').length > 0, null, { timeout: 20000 }); await p.waitForTimeout(1500);
+  await p.evaluate(() => document.querySelector('#presPages .bpage[data-sec=calendar]').closest('.pwrap').scrollIntoView()); await p.waitForTimeout(600);
+  eq(await p.$eval('#presSet h3', h => h.textContent), 'Interest calendar', 'scrolled to the calendar: its settings show');
+  const sheet = await p.$eval('#presPages .bpage.bsheet', pg => ({ tb: !!pg.querySelector('.tb'), ph: pg.querySelector('.bplph')?.textContent || '' }));
+  ok(!sheet.tb && /Trees and shrubs/.test(sheet.ph), 'no empty key column, the phase named on the plan: ' + JSON.stringify(sheet));
+  const st = await p.evaluate(() => { const s = document.getElementById('presStrip'); return [s.scrollWidth, s.clientWidth]; });
+  ok(st[0] <= st[1] + 1, 'every page in the strip fits at 1400 px: ' + st);
+});
+
 test('booklet: a tall plan can go on an A4 portrait page, chosen by hand or by whichever draws it larger; the PDF turns that page', async open => {
   const seed = sample(), g = seed['gardens/g1']; Object.assign(g, { width: 6, depth: 24, underlay: null, booklet: { planLabels: 'numbers', textPt: 10, planDraw: 'print' } });   // the A4 sheet at 10 pt, 794 px wide
   g.plantings = g.plantings.filter(q => q.x < 6).concat(Array.from({ length: 6 }, (_, i) => ({ id: 'n' + i, plantId: 'p' + (i % 5), x: 1 + (i % 3) * 1.8, y: 8 + Math.floor(i / 3) * 3, qty: 1 })));
