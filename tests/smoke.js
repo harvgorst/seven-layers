@@ -630,7 +630,15 @@ test('booklet paper: A4 unless you pick A5 or A3; text keeps its size, so A3 pag
   await p.waitForFunction(() => /on this A3 page/.test(document.querySelector('#presPages .bcover .meta')?.textContent || ''), null, { timeout: 15000 }).catch(() => {});
   ok(/About 1:\d+ on this A3 page/.test(await p.$eval('#presPages .bcover .meta', m => m.textContent)), 'the cover names the A3 page');
   await p.selectOption('[data-bk=paper]', 'A5'); await p.waitForFunction(() => document.querySelector('#presPages .bpage').offsetWidth < 1100, null, { timeout: 20000 });
-  eq(app.errors, [], 'no page errors on A5 either');
+  const opts = () => p.$$eval('[data-bk=textPt] option', o => o.map(x => +x.value));
+  eq((await opts()).slice(-1)[0], 8.5, 'A5 offers text up to 8.5 pt, the most its page holds');
+  await p.selectOption('[data-bk=paper]', 'A1'); await p.waitForTimeout(300);
+  eq([(await opts())[0], (await opts()).slice(-1)[0]], [6, 18], 'A1 offers 6 to 18 pt');
+  await p.selectOption('[data-bk=textPt]', '18'); await p.waitForFunction(() => Math.abs(document.querySelector('#presPages .bpage').offsetWidth - Math.round(1123 * 10 / 18 * 841 / 297)) < 2, null, { timeout: 20000 });
+  await p.selectOption('[data-bk=paper]', 'A4'); await p.waitForTimeout(300); eq(await p.inputValue('[data-bk=textPt]'), '12', 'back on A4, 18 pt becomes the largest A4 takes');
+  await p.selectOption('[data-bk=textPt]', '7'); await p.waitForTimeout(2500);
+  eq(await p.$$eval('#presPages .bpage', l => l.filter(pg => pg.scrollHeight > pg.offsetHeight + 4).map(pg => pg.dataset.sec)), [], 'at 7 pt the schedule leaves room for its totals: nothing runs off a page');
+  eq(app.errors, [], 'no page errors at any size');
 });
 
 test('presentation: the settings follow the page you scroll to; a plan page with nothing for its key gives the plan the whole sheet', async open => {

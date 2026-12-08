@@ -25,9 +25,13 @@ function bk() { const d = BK_DEFAULT(), b = S.g?.booklet || {}; return { ...d, .
 /* the booklet's text size. Pages are laid out on a sheet of 1123 x 794 px per 10 pt of body text, so a smaller size lays
    out a larger sheet that is then fitted to A4: every letter, margin and gap shrinks together and each page holds more.
    PS is how many times larger than the 10 pt sheet; dL and dS what the long and short sides gain */
-const TEXT_PTS = [7, 7.5, 8, 9, 10], bkPt = () => { const v = num(bk().textPt, 8); return TEXT_PTS.includes(v) ? v : 8; };
+const TEXT_PTS = [6, 6.5, 7, 7.5, 8, 8.5, 9, 9.5, 10, 11, 12, 14, 16, 18];
+/* the sizes a paper takes: the pages are laid out for a sheet no smaller than 0.8 of the 10 pt A4 one, so large text on small paper is left out */
+const ptsFor = paper => TEXT_PTS.filter(v => 10 / v * ({ A5: 210, A4: 297, A3: 420, A2: 594, A1: 841 })[paper] / 297 >= 0.8 - 1e-9);
+const bkPt = () => { const v = num(bk().textPt, 8), ok = ptsFor(bkPaper()); return ok.includes(v) ? v : TEXT_PTS.includes(v) ? ok[ok.length - 1] : Math.min(8, ok[ok.length - 1]); };
+const textChoices = () => ptsFor(bkPaper()).map(v => `<option value="${v}"${v === bkPt() ? ' selected' : ''}>${v} pt</option>`).join('');
 /* the booklet's paper: A4 unless you pick another. Text keeps its size in points, so a larger sheet holds more and a smaller one less */
-const BK_PAPERS = ['A5', 'A4', 'A3'], bkPaper = () => BK_PAPERS.includes(bk().paper) ? bk().paper : 'A4', bkMm = () => ({ A5: 210, A4: 297, A3: 420 })[bkPaper()];
+const BK_PAPERS = ['A5', 'A4', 'A3', 'A2', 'A1'], bkPaper = () => BK_PAPERS.includes(bk().paper) ? bk().paper : 'A4', bkMm = () => ({ A5: 210, A4: 297, A3: 420, A2: 594, A1: 841 })[bkPaper()];
 const bkPS = () => 10 / bkPt() * bkMm() / 297, pageL = () => Math.round(1123 * bkPS()), pageS = () => Math.round(794 * bkPS());
 /* the plan sheet's drawing: as drawn on the Plan tab (your labels where you put them, at their size on the plan, the
    names in columns or on the plan as you chose), or laid out for print (names resized to print at a set size) */
@@ -35,7 +39,8 @@ const planDrawn = mode => mode === 'named' && bk().planDraw !== 'print';
 const bkGeom = () => ({ PS: bkPS(), L: pageL(), Sh: pageS(), dL: pageL() - 1123, dS: pageS() - 794 });
 /* rows a page holds, from the count at 10 pt: the heading, header and footer take about 40% of a 10 pt page whatever
    the size, so the rows get the rest of the larger sheet */
-const rowScale = () => (bkPS() - 0.4) / 0.6, perPage = n => Math.max(1, Math.floor(n * rowScale()));
+const rowScale = () => Math.max(0.3, (bkPS() - 0.4) / 0.6),   // large text on small paper still gets a few rows a page
+  perPage = n => Math.max(1, Math.floor(n * rowScale()));
 function setPageSize() { const r = document.documentElement.style; r.setProperty('--pw', pageL() + 'px'); r.setProperty('--ph', pageS() + 'px'); }
 const LAYER_ORDER = Object.keys(ROLES);
 /* plant numbers, the same everywhere: A–Z by name (common name, then cultivar) unless the garden asks for layer order */
@@ -263,7 +268,7 @@ function bookletInput(t) {
   S.g.booklet = b; saveGarden();
   if (t.dataset.bk === 'numberOrder') { BK.plans = null; renderMap(); }
   if (['phasePages', 'textPt', 'planDraw', 'paper'].includes(t.dataset.bk)) BK.plans = null;
-  if (t.dataset.bk === 'paper') renderPresSettings();
+  if (t.dataset.bk === 'paper') { renderPresSettings(); const ts = document.querySelector('[data-bk=textPt]'); if (ts) ts.innerHTML = textChoices(); }   // the text sizes that paper takes
   if (t.dataset.bk === 'prices' || t.dataset.bk === 'planLabels' || t.dataset.bk === 'planDraw' || t.dataset.bk === 'palSplit' || t.dataset.bkpage !== undefined) renderPresSettings();
   const keep = ['paper', 'textPt'].includes(t.dataset.bk);   // a new page size moves every page: keep the chosen one in view
   if (keep) PRES.keep = true;
@@ -415,7 +420,8 @@ function bookletPages(planImg, forExport) {
     if (!pal.length && !exRows.length) return;
     const rows = pal.map(r => `<tr><td class="no">${r.n}</td><td>${plantSwatch(r.p, 11)}${presName(r.p)}</td><td><span class="lr" style="background:${lc(r.p)}"></span>${esc(ROLES[layerOf(r.p.role)] || '')}</td><td>${esc(r.p.supply || '')}</td><td class="n">${r.qty}</td>${itemised ? `<td class="n">${priceOr(r.p, num(r.p.cost))}</td><td class="n">${priceOr(r.p, num(r.p.cost) * r.qty)}</td>` : ''}</tr>`);
     const total = pal.reduce((t, r) => t + num(r.p.cost) * r.qty, 0), count = pal.reduce((t, r) => t + r.qty, 0);
-    const parts = chunk(rows, perPage(15)); if (!parts.length) parts.push([]);
+    const per = perPage(15), parts = chunk(rows, per); if (!parts.length) parts.push([]);
+    { const fr = (phased() ? PHT.size : 0) + 1, last = parts[parts.length - 1]; if (last.length + fr > per && last.length > 1) parts.push(last.splice(Math.max(1, per - fr))); }   // room under the last rows for the totals
     const exN = exRows.length || woods.length ? existingRows().length + woods.length : 0, exTable = exN ? `<p class="bsub" style="margin:22px 0 8px">Existing plants</p><table class="btable"><thead><tr><th>Plant</th><th class="n">Retain</th><th class="n">Prune</th><th class="n">Remove</th></tr></thead><tbody>${existingRows().map(r => `<tr><td>${presName(r.p)}</td><td class="n">${r.retain || '–'}</td><td class="n">${r.prune || '–'}</td><td class="n">${r.remove || '–'}</td></tr>`).join('')}${woods.map(w => `<tr><td><i>Existing woodland</i> <span class="cmn">${esc(w.name)}, ${esc(w.desc)}</span></td><td class="n">${Math.round(w.area)} m²</td><td class="n">–</td><td class="n">–</td></tr>`).join('')}</tbody></table>` : '';
     const exFits = exN && parts[parts.length - 1].length + exN + 4 <= perPage(16);
     parts.forEach((part, i) => pages.push({ html: `${head('Plant schedule')}<h3>Plant schedule${parts.length > 1 ? ` <span class="pg">${i + 1} / ${parts.length}</span>` : ''}</h3><p class="bsub">New planting</p>
@@ -471,7 +477,7 @@ const PRES = { sel: null, view: null };
 const presSel = () => { const o = pageOrder(); return o.includes(PRES.sel) ? PRES.sel : o.find(k => bk().pages[k]) || o[0]; };
 function renderPresHead() {
   const h = $('presHead'); if (h.dataset.built) return; h.dataset.built = '1';
-  h.innerHTML = `<div class="prestitle"><h2 id="presH">Client booklet</h2><span class="note" id="presCount"></span><div class="prests"><label title="The paper the booklet prints on">Paper ${presChoice('data-bk="paper"', 'Booklet paper size', BK_PAPERS.map(v => [v, v]), bkPaper())}</label><label title="The booklet's body text; headings, margins and the plan's names keep in proportion">Text ${presChoice('data-bk="textPt"', 'Booklet text size', TEXT_PTS.map(v => [v, v + ' pt']), bkPt())}</label></div></div>
+  h.innerHTML = `<div class="prestitle"><h2 id="presH">Client booklet</h2><span class="note" id="presCount"></span><div class="prests"><label title="The paper the booklet prints on">Paper ${presChoice('data-bk="paper"', 'Booklet paper size', BK_PAPERS.map(v => [v, v]), bkPaper())}</label><label title="The booklet's body text; headings, margins and the plan's names keep in proportion">Text <select data-bk="textPt" aria-label="Booklet text size">${textChoices()}</select></label></div></div>
     <div class="presdl"><div class="menuwrap dlsplit"><button class="btn primary" type="button" id="presPdf">Download booklet PDF</button><button class="btn primary" type="button" id="presDlBtn" aria-expanded="false" aria-controls="presDlMenu" aria-label="Other downloads" title="Other downloads">▾</button>
       <div class="menu dlmenu" id="presDlMenu" hidden role="group" aria-label="Downloads" style="left:auto;right:0">
         <button class="mi" type="button" data-dl="pdf"><span><b>Booklet PDF</b><small>Every page that is switched on</small></span></button>
