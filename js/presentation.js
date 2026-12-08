@@ -44,6 +44,15 @@ function paletteRows() {
   return scheduleRows().filter(r => r.p).sort((a, b) => byLayer ? (LAYER_ORDER.indexOf(layerOf(a.p.role)) - LAYER_ORDER.indexOf(layerOf(b.p.role))) || (a.p.botanical || a.p.common || '').localeCompare(b.p.botanical || b.p.common || '') : azCmp(a.p, b.p))
     .map((r, i) => ({ ...r, n: i + 1 }));
 }
+/* the palette split by zone, the other way round from the schedule: each zone holds the plants that stand in it outside any
+   hedge, guild or planting list; each of those is a part of its own; then the rest. null when there is nothing to split by */
+function paletteParts(pal = paletteRows()) {
+  const zs = zones(), items = scheduleItems(), gs = schedGroups().filter(g => items.some(it => it.grp === g)); if (!zs.length && !gs.length) return null;
+  const of = test => { const ids = new Set(items.filter(test).map(it => it.pid)); return pal.filter(r => ids.has(r.id)); };
+  return [...zs.map(z => ({ name: zoneName(z), rows: of(it => !it.grp && it.zone === z) })),
+    ...gs.map(g => ({ name: schedGroupName(g), rows: of(it => it.grp === g) })),
+    { name: zs.length ? 'Outside any zone' : 'Elsewhere in the garden', rows: of(it => !it.grp && !it.zone) }].filter(p => p.rows.length);
+}
 function paletteNumber(id) { const r = paletteRows().find(x => x.id === id); return r ? r.n : 0; }
 function photoUrl(p) { if (!p) return null; if (p.photoId) return blobUrl(p.photoId) || null; return BK.localPhotos[p.id] || null; }
 async function shrinkImage(file, max = 1400) {
@@ -252,7 +261,7 @@ function bookletInput(t) {
   S.g.booklet = b; saveGarden();
   if (t.dataset.bk === 'numberOrder') { BK.plans = null; renderMap(); }
   if (t.dataset.bk === 'phasePages' || t.dataset.bk === 'textPt' || t.dataset.bk === 'planDraw') BK.plans = null;
-  if (t.dataset.bk === 'prices' || t.dataset.bk === 'planLabels' || t.dataset.bk === 'planDraw' || t.dataset.bkpage !== undefined) renderPresSettings();
+  if (t.dataset.bk === 'prices' || t.dataset.bk === 'planLabels' || t.dataset.bk === 'planDraw' || t.dataset.bk === 'palSplit' || t.dataset.bkpage !== undefined) renderPresSettings();
   clearTimeout(BK.timer); BK.timer = setTimeout(() => renderPages(), 350);
 }
 /* the presentation's plan pictures: 'clean' for the cover, with no lettering, and 'named' for the plan sheet, every label
@@ -372,8 +381,12 @@ function bookletPages(planImg, forExport) {
       <div class="bkey">${part.map(r => `<div class="kr">${plantSwatch(r.p, 11)}<span class="kn">${r.n}</span><span class="kt">${presName(r.p)}</span></div>`).join('')}</div>` }));
   } };
   const palC = Math.round(4 * bkPS()), palR = Math.round(3 * bkPS());
-  SEC.palette = () => pal.length && chunk(pal, palC * palR).forEach((part, i, all) => pages.push({ html: `${head('Plant palette')}<h3>Plant palette${all.length > 1 ? ` <span class="pg">${i + 1} / ${all.length}</span>` : ''}</h3><p class="bsub">${b.numberOrder === 'layer' ? 'Numbered by layer' : 'Numbered A–Z by name'}, to match the plan and schedule</p>
-      <div class="bgrid" style="grid-template-columns:repeat(${palC},1fr);grid-template-rows:repeat(${palR},1fr)">${part.map(r => { const u = photoUrl(r.p), ini = (r.p.botanical || r.p.common || '?').replace(/['"‘’“”()×]/g, '').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join(''); return `<div class="bcard"><div class="ph">${u ? `<img src="${esc(u)}" alt="">` : `<div class="ini">${esc(ini)}</div>${forExport ? '' : `<span class="add"><label style="cursor:pointer"><u>Add photo</u><input type="file" accept="image/*" data-photo-for="${r.id}" hidden></label> · <u data-findphoto="${r.id}">Find photo</u></span>`}`}${u && r.p.photoCredit ? `<div class="cr">${esc(photoCreditText(r.p.photoCredit))}</div>` : ''}<div class="num">${r.n}</div></div><div class="bn" style="--lc:${lc(r.p)}">${r.p.common ? esc(withCultivar(r.p.common, r.p)) : `<i>${esc(withCultivar(latinOf(r.p) || r.p.botanical || '', r.p))}</i>`}</div><div class="cn">${r.p.common && latinOf(r.p) ? `<i class="lat">${esc(latinOf(r.p))}</i> · ` : ''}${esc(ROLES[layerOf(r.p.role)] || '')}</div></div>`; }).join('')}</div>` }));
+  const palCard = r => { const u = photoUrl(r.p), ini = (r.p.botanical || r.p.common || '?').replace(/['"‘’“”()×]/g, '').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join(''); return `<div class="bcard"><div class="ph">${u ? `<img src="${esc(u)}" alt="">` : `<div class="ini">${esc(ini)}</div>${forExport ? '' : `<span class="add"><label style="cursor:pointer"><u>Add photo</u><input type="file" accept="image/*" data-photo-for="${r.id}" hidden></label> · <u data-findphoto="${r.id}">Find photo</u></span>`}`}${u && r.p.photoCredit ? `<div class="cr">${esc(photoCreditText(r.p.photoCredit))}</div>` : ''}<div class="num">${r.n}</div></div><div class="bn" style="--lc:${lc(r.p)}">${r.p.common ? esc(withCultivar(r.p.common, r.p)) : `<i>${esc(withCultivar(latinOf(r.p) || r.p.botanical || '', r.p))}</i>`}</div><div class="cn">${r.p.common && latinOf(r.p) ? `<i class="lat">${esc(latinOf(r.p))}</i> · ` : ''}${esc(ROLES[layerOf(r.p.role)] || '')}</div></div>`; };
+  /* the palette all together, or split by zone: each hedge, guild or planting list is a part of its own, wherever it lies, and a
+     plant in several parts is shown in each, with its one number */
+  const palParts = b.palSplit === 'zone' ? paletteParts(pal) : null;
+  SEC.palette = () => (palParts || [{ name: '', rows: pal }]).forEach(sec => sec.rows.length && chunk(sec.rows, palC * palR).forEach((part, i, all) => pages.push({ html: `${head('Plant palette')}<h3>Plant palette${sec.name ? `: ${esc(sec.name)}` : ''}${all.length > 1 ? ` <span class="pg">${i + 1} / ${all.length}</span>` : ''}</h3><p class="bsub">${b.numberOrder === 'layer' ? 'Numbered by layer' : 'Numbered A–Z by name'}, to match the plan and schedule</p>
+      <div class="bgrid" style="grid-template-columns:repeat(${palC},1fr);grid-template-rows:repeat(${palR},1fr)">${part.map(palCard).join('')}</div>` })));
   SEC.guilds = () => {
     /* an area with a planting order gets a page of its own: a short list with how many of each beside the order it goes in;
        guilds and lists without an order share the table */
@@ -516,7 +529,9 @@ function presPanel(k, b) {
       ${grp('Lettering')}${(b.planDraw === 'print' ? [['planNameSize', 'Plant names'], ['planFigSize', 'Measurements'], ['planKeySize', 'Key']] : [['planKeySize', 'Key']]).map(([f, l]) => presField(l, presChoice(`data-bk="${f}"`, `${l} size`, [70, 85, 100, 120, 140, 170, 200].map(v => [v, v + '%']), num(b[f], 100)))).join('')}
       ${phased() ? `${grp('Phases')}<label class="checks" title="Each phase in full colour on its own plan page, with the other phases faint and grey"><input type="checkbox" data-bk="phasePages"${b.phasePages !== false ? ' checked' : ''}> A plan page for each phase</label>
       ${Array.from({ length: phaseCount() }, (_, i) => i + 1).map(n => `<div class="field"><span>Phase ${n}</span><span style="display:flex;gap:6px;flex:1;min-width:0"><input type="text" data-phname="${n}" value="${esc(phaseName(n))}" aria-label="Phase ${n} name" placeholder="Name" style="flex:2;min-width:0"><input type="text" data-phdate="${n}" value="${esc(phaseDate(n))}" aria-label="Phase ${n} date" placeholder="When" style="flex:1;min-width:0"></span></div>`).join('')}` : ''}`;
-  if (k === 'palette') return `<p class="note">Click “Add photo” on a plant to use your own close-up, or “Find photo” to choose one from Wikimedia Commons.</p>
+  if (k === 'palette') return `${presField('Plants', presChoice('data-bk="palSplit"', 'How the plant pictures are grouped', [['all', 'All together'], ['zone', 'Split by zone']], b.palSplit === 'zone' ? 'zone' : 'all'))}
+      ${b.palSplit === 'zone' ? `<p class="note">${paletteParts() ? 'A page or more for each zone, then one for each hedge, guild and planting list. A plant in more than one is shown in each.' : 'This garden has no zones, hedges or guilds yet, so the plants are shown together.'}</p>` : ''}
+      <p class="note">Click “Add photo” on a plant to use your own close-up, or “Find photo” to choose one from Wikimedia Commons.</p>
       <button class="btn" type="button" id="findMissing" style="align-self:flex-start"${paletteRows().some(r => !photoUrl(r.p)) ? '' : ' disabled'}>Find missing photos online</button>`;
   if (k === 'guilds') return `<p class="note">${guildRows().some(gd => gd.items.length) ? 'Each guild and planting list, and a page for each planting order. Set them up on the plan.' : 'This garden has no guilds or planting lists yet. Make them on the plan, and they appear here.'}</p>`;
   if (k === 'schedule') return `<p class="note">${b.prices === 'itemised' ? 'Shows each plant’s price, as set' : 'Shows no prices, as set'} on the <button type="button" class="linkbtn" data-pgsel="pricing">Pricing</button> page.</p>
