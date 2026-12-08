@@ -150,7 +150,7 @@ test('plant numbers run A–Z by name, or by layer when asked, the same on every
 
 test('booklet: nothing on the plan sheet prints under 8 pt (at 10 pt text, in step below it), even on a big site, by numbers or names', async open => {
   for (const labels of ['numbers', 'names']) {
-    const seed = sample(); Object.assign(seed['gardens/g1'], { width: 150, depth: 187, underlay: null, booklet: { planLabels: labels } });
+    const seed = sample(); Object.assign(seed['gardens/g1'], { width: 150, depth: 187, underlay: null, booklet: { planLabels: labels, planDraw: 'print' } });
     seed['gardens/g1'].plantings.forEach((pl, i) => { pl.x = 40 + i * 12; pl.y = 80 + (i % 3) * 15; });
     const app = await open(seed), p = app.page;
     await app.go('presentation'); await p.waitForTimeout(2500);
@@ -232,7 +232,7 @@ test('plant key on the plan: turned on from the Layers menu, lists each species 
 });
 
 test('presentation numbered plan: the full numbered list beside the plan, carried on to a page of its own when long', async open => {
-  const seed = sample(); seed['gardens/g1'].booklet = { planLabels: 'numbers', textPt: 10 };   // sizes as measured at 10 pt
+  const seed = sample(); seed['gardens/g1'].booklet = { planLabels: 'numbers', textPt: 10, planDraw: 'print' };   // sizes as measured at 10 pt
   const app = await open(seed, { hash: '#presentation' }), p = app.page;
   await p.waitForSelector('.bsheet .kr');
   const kn = await p.$$eval('.bsheet .kr .kn', ns => ns.map(n => n.textContent));
@@ -240,7 +240,7 @@ test('presentation numbered plan: the full numbered list beside the plan, carrie
   eq(await p.textContent('.bsheet .key .t'), 'Plant key', 'headed as the key');
   await app.presPage('plan'); eq(await p.inputValue('[data-bk=planLabels]'), 'numbers', 'the setting shows');
   // a long list
-  const big = sample(); big['gardens/g1'].booklet = { planLabels: 'numbers', textPt: 10 };
+  const big = sample(); big['gardens/g1'].booklet = { planLabels: 'numbers', textPt: 10, planDraw: 'print' };
   for (let i = 0; i < 70; i++) { big['plants/q' + i] = { common: 'Plant ' + i, botanical: 'Genus sp' + i, role: 'herbaceous', spread: 0.4, height: 0.4 }; big['gardens/g1'].palette.push('q' + i); big['gardens/g1'].plantings.push({ id: 'z' + i, plantId: 'q' + i, x: 0.5 + (i % 10), y: 6 + Math.floor(i / 10) * 0.3, qty: 1 }); }
   const app2 = await open(big, { hash: '#presentation' }), p2 = app2.page;
   await p2.waitForSelector('.bkey .kr');
@@ -250,7 +250,7 @@ test('presentation numbered plan: the full numbered list beside the plan, carrie
   // long names: never cut short, and the key stays inside its panel, carrying on to the next page when it must
   const names = [['Sweet Chestnut', 'Marigoule', 'Castanea sativa × crenata'], ['Elaeagnus', 'Pointella Amorosa', 'Elaeagnus × ebbingei'], ['Mirabelle', 'De Nancy', 'Prunus domestica subsp. syriaca'], ['Redcurrant', 'Jonkheer van Tets', 'Ribes rubrum'], ['Chinese Cedar', '', 'Toona sinensis']];
   for (const N of [15, 40]) {
-    const s3 = sample(); s3['gardens/g1'].booklet = { planLabels: 'numbers', textPt: 10 }; s3['gardens/g1'].palette = []; s3['gardens/g1'].plantings = [];
+    const s3 = sample(); s3['gardens/g1'].booklet = { planLabels: 'numbers', textPt: 10, planDraw: 'print' }; s3['gardens/g1'].palette = []; s3['gardens/g1'].plantings = [];
     for (let i = 0; i < N; i++) { const [c, cv, bo] = names[i % 5]; s3['plants/r' + i] = { common: c + ' ' + i, cultivar: cv, botanical: bo, role: 'shrub', spread: 0.4, height: 0.4 }; s3['gardens/g1'].palette.push('r' + i); s3['gardens/g1'].plantings.push({ id: 'y' + i, plantId: 'r' + i, x: 0.5 + (i % 10), y: 1 + Math.floor(i / 10) * 0.6, qty: 1 }); }
     const a3 = await open(s3, { hash: '#presentation' }), p3 = a3.page; await p3.waitForSelector('.bsheet .kr'); await p3.waitForTimeout(400);
     const k = await p3.evaluate(() => { const key = document.querySelector('.bsheet .key'), kts = [...key.querySelectorAll('.kt')];
@@ -264,7 +264,7 @@ test('presentation numbered plan: the full numbered list beside the plan, carrie
 });
 
 test('presentation numbered plan: an option shows how many plants each number labels, counting only the plants it points to', async open => {
-  const seed = sample(); seed['gardens/g1'].booklet = { planLabels: 'numbers' };
+  const seed = sample(); seed['gardens/g1'].booklet = { planLabels: 'numbers', planDraw: 'print' };
   seed['gardens/g1'].plantings.push({ id: 'a2', plantId: 'p0', x: 11, y: 7.5, qty: 2 });   // the lavender in a second place
   const app = await open(seed, { hash: '#presentation' }), p = app.page;
   await p.waitForSelector('.bsheet .kr');
@@ -613,7 +613,7 @@ test('booklet PDF: searchable text and a vector plan', async open => {
 });
 
 test('booklet: a tall plan can go on an A4 portrait page, chosen by hand or by whichever draws it larger; the PDF turns that page', async open => {
-  const seed = sample(), g = seed['gardens/g1']; Object.assign(g, { width: 6, depth: 24, underlay: null, booklet: { planLabels: 'numbers', textPt: 10 } });   // the A4 sheet at 10 pt, 794 px wide
+  const seed = sample(), g = seed['gardens/g1']; Object.assign(g, { width: 6, depth: 24, underlay: null, booklet: { planLabels: 'numbers', textPt: 10, planDraw: 'print' } });   // the A4 sheet at 10 pt, 794 px wide
   g.plantings = g.plantings.filter(q => q.x < 6).concat(Array.from({ length: 6 }, (_, i) => ({ id: 'n' + i, plantId: 'p' + (i % 5), x: 1 + (i % 3) * 1.8, y: 8 + Math.floor(i / 3) * 3, qty: 1 })));
   const app = await open(seed, { hash: '#presentation' }), p = app.page; await p.waitForSelector('.bpage.bsheet'); await p.waitForTimeout(300);
   const sheet = () => p.$eval('.bpage.bsheet', el => { const w = el.closest('.pwrap').getBoundingClientRect(), i = el.querySelector('.bplan img').getBoundingClientRect(); return { port: el.classList.contains('bport'), w: el.offsetWidth, h: el.offsetHeight, tall: w.height > w.width, imgH: i.height / w.height }; });
@@ -3244,7 +3244,8 @@ test('booklet text style: a bar over the text being edited makes it larger, smal
 });
 
 test('booklet plan page: plant names, measurements and the key can each be set larger or smaller', async open => {
-  const app = await open(sample(), { hash: '#presentation' }), p = app.page;
+  const seed0 = sample(); seed0['gardens/g1'].booklet = { planDraw: 'print' };   // the sizes are the print layout's
+  const app = await open(seed0, { hash: '#presentation' }), p = app.page;
   await p.waitForSelector('.bsheet img[data-plan]');
   /* printed sizes: the plan picture's lettering over its width, and the key's text */
   const sizes = () => p.evaluate(() => { const c = BK.plans.named, f = re => +(c.svg.match(re) || [])[1];
@@ -3363,7 +3364,7 @@ const bookletPlans = async app => {
 test('themed garden: the booklet plan keeps its scale when the label columns cannot fit beside it at 8 pt', async open => {
   const seed = themedGarden(), g = seed['gardens/g1']; let n = 0;   // its trees and ten bulb clumps, in one phase
   g.plantings = g.plantings.filter(q => { const r = seed['plants/' + q.plantId].role; return ['canopy', 'understory'].includes(r) || (r === 'tuber' && n++ < 10); });
-  g.phaseNames = ['All']; g.plantings.forEach(q => { q.phase = 1; }); g.booklet = { textPt: 10 };   // the scales below are for 10 pt
+  g.phaseNames = ['All']; g.plantings.forEach(q => { q.phase = 1; }); g.booklet = { textPt: 10, planDraw: 'print' };   // the scales below are for 10 pt, laid out for print
   const app = await open(seed), r = await bookletPlans(app);
   ok(r.cover > 0 && r.cover <= 200, 'a 30 m plot draws at about 1:110 to 1:200 on A4, got 1:' + r.cover);
   ok(r.frames.named && r.frames.named[0] < 30 * 1.6, 'the named plan picture is the plot and a margin, not columns of names far wider than it, got ' + JSON.stringify(r.frames.named));
@@ -3395,6 +3396,25 @@ test('booklet text size: 8 pt by default, a larger sheet fitted to A4 so pages h
   ok(Math.abs(b10[0] - b8[0]) < 0.005 && Math.abs(b10[1] - b8[1]) < 0.005, 'the text box stays where it was put, got ' + b10.map(v => v.toFixed(3)) + ' then ' + b8.map(v => v.toFixed(3)));
 });
 
+test('the plan page is the Plan tab as drawn, by default: its own labels, the same in the PDF; print layout on request', async open => {
+  const app = await open(require('./orchard-garden').orchardGarden()), p = app.page;
+  const screen = await p.evaluate(() => [...document.querySelectorAll('#map text')].map(t => t.textContent.trim()).filter(t => /[a-z]/.test(t) && !/^\d+ m$|^m$/.test(t)).filter(t => !t.startsWith('Plot ')).sort());   // not the screen's own note on the plot's size
+  await p.click('#navPres');
+  await p.waitForFunction(() => document.querySelectorAll('#presPages .bpage').length > 0, null, { timeout: 20000 }); await p.waitForTimeout(2500);
+  const page = await p.evaluate(() => [...new DOMParser().parseFromString(BK.plans.named.svg, 'image/svg+xml').querySelectorAll('text')].map(t => t.textContent.trim()).filter(t => /[a-z]/.test(t) && !/^\d+ m$|^m$/.test(t)).sort());
+  eq(page, screen, 'the page carries the same labels as the Plan tab, as they are written there');
+  const same = await p.evaluate(async () => { const C = BK.plans.named, v = await planVectorMarkup({ mode: 'named', lw: 0.1 }), mf = m => Math.min(...[...m.matchAll(/font-size="([\d.]+)"/g)].map(x => +x[1]));
+    return [Math.abs(v.vb[2] - C.vb[0]) < 0.5, (mf(v.markup) / v.vb[2]) / (C.minFs / C.vb[0])]; });
+  ok(same[0] && Math.abs(same[1] - 1) < 0.02, 'the PDF draws the very same picture, got ' + JSON.stringify(same));
+  await app.presPage('plan');
+  eq(await p.inputValue('[data-bk=planDraw]'), 'drawn', 'As on the Plan tab is the default');
+  ok(!(await p.$('[data-bk=planLabels]')) && !(await p.$('[data-bk=planNameSize]')), 'the print layout\'s own settings are not offered');
+  await p.selectOption('[data-bk=planDraw]', 'print'); await p.waitForTimeout(2500);
+  ok(await p.$('[data-bk=planLabels]') && await p.$('[data-bk=planNameSize]'), 'laid out for print, they are');
+  eq((await app.store('gardens/g1')).booklet.planDraw, 'print', 'and the choice is kept');
+  eq(app.errors, [], 'no errors');
+});
+
 test('a tall orchard site: the booklet plan prints its lettering at 8 pt at 10 pt text, and in step with a smaller text size', async open => {
   for (const tp of [10, 8]) {
   const seed = require('./orchard-garden').orchardGarden(); seed['gardens/g1'].booklet = { textPt: tp };
@@ -3414,7 +3434,8 @@ test('a tall orchard site: the booklet plan prints its lettering at 8 pt at 10 p
 });
 
 test('themed garden: no booklet plan picture runs away, page by phase or all on one page', async open => {
-  const app = await open(themedGarden());
+  const seed = themedGarden(); seed['gardens/g1'].booklet = { planDraw: 'print' };   // the print layout, which sizes its own lettering
+  const app = await open(seed);
   let r = await bookletPlans(app);
   for (const [k, vb] of Object.entries(r.frames)) ok(vb[0] < 30 * 6 && vb[1] < 22 * 6, `${k}: the picture stays within a few plot widths, got ${vb.map(v => v.toFixed(1)).join(' x ')} m`);
   ok(r.cover > 0 && r.cover < 1000, 'the cover scale is a real scale, got 1:' + r.cover);

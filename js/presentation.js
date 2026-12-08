@@ -27,6 +27,9 @@ function bk() { const d = BK_DEFAULT(), b = S.g?.booklet || {}; return { ...d, .
    PS is how many times larger than the 10 pt sheet; dL and dS what the long and short sides gain */
 const TEXT_PTS = [7, 7.5, 8, 9, 10], bkPt = () => { const v = num(bk().textPt, 8); return TEXT_PTS.includes(v) ? v : 8; };
 const bkPS = () => 10 / bkPt(), pageL = () => Math.round(1123 * bkPS()), pageS = () => Math.round(794 * bkPS());
+/* the plan sheet's drawing: as drawn on the Plan tab (your labels where you put them, at their size on the plan, the
+   names in columns or on the plan as you chose), or laid out for print (names resized to print at a set size) */
+const planDrawn = mode => mode === 'named' && bk().planDraw !== 'print';
 const bkGeom = () => ({ PS: bkPS(), L: pageL(), Sh: pageS(), dL: pageL() - 1123, dS: pageS() - 794 });
 /* rows a page holds, from the count at 10 pt: the heading, header and footer take about 40% of a 10 pt page whatever
    the size, so the rows get the rest of the larger sheet */
@@ -248,8 +251,8 @@ function bookletInput(t) {
   if (t.dataset.phname !== undefined || t.dataset.phdate !== undefined) { const k = +(t.dataset.phname ?? t.dataset.phdate), ps = ensurePhases(); if (ps[k - 1]) { if (t.dataset.phname !== undefined) ps[k - 1].name = t.value.slice(0, 80); else ps[k - 1].date = t.value.slice(0, 40); } BK.plans = null; renderPhaseStrip(); }
   S.g.booklet = b; saveGarden();
   if (t.dataset.bk === 'numberOrder') { BK.plans = null; renderMap(); }
-  if (t.dataset.bk === 'phasePages' || t.dataset.bk === 'textPt') BK.plans = null;
-  if (t.dataset.bk === 'prices' || t.dataset.bk === 'planLabels' || t.dataset.bkpage !== undefined) renderPresSettings();
+  if (t.dataset.bk === 'phasePages' || t.dataset.bk === 'textPt' || t.dataset.bk === 'planDraw') BK.plans = null;
+  if (t.dataset.bk === 'prices' || t.dataset.bk === 'planLabels' || t.dataset.bk === 'planDraw' || t.dataset.bkpage !== undefined) renderPresSettings();
   clearTimeout(BK.timer); BK.timer = setTimeout(() => renderPages(), 350);
 }
 /* the presentation's plan pictures: 'clean' for the cover, with no lettering, and 'named' for the plan sheet, every label
@@ -265,12 +268,14 @@ function planCells(mode) {
 async function planImage(mode = 'named', phase = 0) {
   if (aerialOn()) await aerialReady(S.g.aerial).p;
   const font = await printFont();
-  const ck = mode + (phase || ''), key = JSON.stringify([phase, font, S.g.id, S.g.updatedAt, mode, bk().planLabels, bk().planOrient, bk().planCounts, bk().planNameSize, bk().planFigSize, bkPt(), S.prefs.labelQty, S.prefs.labelSize, S.prefs.labelPlace, S.view, aerialOn(), [...S.layers], S.showExisting, S.plants.length, S.prefs.roleColors, S.prefs.pgridSpace, S.prefs.oudolf, S.g.oudolf, S.plants.map(p => [p.planColor, p.planPattern, p.spacing, p.density].join()).join()]);
+  const ck = mode + (phase || ''), key = JSON.stringify([phase, font, S.g.id, S.g.updatedAt, mode, bk().planLabels, bk().planOrient, bk().planCounts, bk().planNameSize, bk().planFigSize, bkPt(), bk().planDraw, S.prefs.labelMode, S.prefs.labelCultivar, S.prefs.showLabels, S.prefs.labelQty, S.prefs.labelSize, S.prefs.labelPlace, S.view, aerialOn(), [...S.layers], S.showExisting, S.plants.length, S.prefs.roleColors, S.prefs.pgridSpace, S.prefs.oudolf, S.g.oudolf, S.plants.map(p => [p.planColor, p.planPattern, p.spacing, p.density].join()).join()]);
   const C = (BK.plans ||= {});
   if (C[ck]?.img && C[ck].key === key) return C[ck].img;
   const save = { zoom: S.zoom, cx: S.cx, cy: S.cy, sel: S.sel, multi: S.multi, mode: S.prefs.labelMode, qty: S.prefs.labelQty, size: S.prefs.labelSize, cv: S.prefs.labelCultivar, show: S.prefs.showLabels, drag: S.drag, cal: S.cal };
-  S.zoom = 1; S.cx = null; S.cy = null; S.sel = null; S.multi = []; S.drag = null; S.cal = null; S.print = { font, img: true, phase, cells: planCells(mode), tk: bkPt() / 10, counts: bk().planCounts && bk().planLabels === 'numbers', ls: num(bk().planNameSize, 100) / 100, fz: num(bk().planFigSize, 100) / 100 };
-  if (mode === 'clean') S.prefs.showLabels = false;
+  S.zoom = 1; S.cx = null; S.cy = null; S.sel = null; S.multi = []; S.drag = null; S.cal = null; S.print = planDrawn(mode) ? { font, img: true, phase, drawn: true }
+    : { font, img: true, phase, cells: planCells(mode), tk: bkPt() / 10, counts: bk().planCounts && bk().planLabels === 'numbers', ls: num(bk().planNameSize, 100) / 100, fz: num(bk().planFigSize, 100) / 100 };
+  if (planDrawn(mode)) { /* your own labels, as they are */ }
+  else if (mode === 'clean') S.prefs.showLabels = false;
   else if (bk().planLabels === 'numbers') { S.prefs.showLabels = true; S.prefs.labelMode = 'number'; S.prefs.labelQty = false; S.prefs.labelSize = Math.max(num(save.size, 1), 1.6); }
   else { S.prefs.showLabels = true; S.prefs.labelMode = 'common'; S.prefs.labelCultivar = true; }
   let markup; const named = new Set(), coded = new Set();
@@ -502,11 +507,13 @@ function presPanel(k, b) {
       ${presField('Date', `<input type="text" data-bk="date" value="${esc(b.date)}">`)}
       <div class="field"><span>Logo</span><div class="row" style="flex-wrap:nowrap;align-items:center">${logoUrl() ? `<img src="${esc(logoUrl())}" alt="Your logo" style="max-width:96px;max-height:40px;object-fit:contain">` : ''}<label class="btn sm" style="cursor:pointer">${logoUrl() ? 'Replace' : 'Add your logo'}<input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml,.svg" data-logo hidden></label>${logoUrl() ? '<button class="btn sm" type="button" data-logodel>Remove</button>' : ''}</div></div>
       ${grp('Introduction')}<textarea rows="4" data-bk="intro" aria-label="Introduction on the cover" placeholder="A short note about the planting concept">${esc(b.intro)}</textarea>`;
-  if (k === 'plan') return `${presField('Page', presChoice('data-bk="planOrient"', 'Which way up the planting plan page is', [['landscape', 'Landscape'], ['portrait', 'Portrait, for a tall plan'], ['auto', 'Whichever draws the plan larger']], b.planOrient))}
-      ${presField('Label plants', presChoice('data-bk="planLabels"', 'How plants are labelled on the presentation plan', [['names', 'With their names'], ['numbers', 'With numbers, listed beside the plan']], b.planLabels))}
-      ${b.planLabels === 'numbers' ? `<label class="checks" title="Each number on the plan is followed by how many plants it labels, for example 12 (7)"><input type="checkbox" data-bk="planCounts"${b.planCounts ? ' checked' : ''}> Show how many beside each number</label>` : ''}
+  if (k === 'plan') return `${presField('Plan drawing', presChoice('data-bk="planDraw"', 'How the plan is drawn on the page', [['drawn', 'As on the Plan tab'], ['print', 'Laid out for print']], b.planDraw === 'print' ? 'print' : 'drawn'))}
+      <p class="note">${b.planDraw === 'print' ? 'Names are moved and resized to print at a set size, beside the plan or on it.' : 'Exactly as on the Plan tab: your labels where you put them, at their size on the plan. Lay them out there and the page follows.'}</p>
+      ${presField('Page', presChoice('data-bk="planOrient"', 'Which way up the planting plan page is', [['landscape', 'Landscape'], ['portrait', 'Portrait, for a tall plan'], ['auto', 'Whichever draws the plan larger']], b.planOrient))}
+      ${b.planDraw === 'print' ? `${presField('Label plants', presChoice('data-bk="planLabels"', 'How plants are labelled on the presentation plan', [['names', 'With their names'], ['numbers', 'With numbers, listed beside the plan']], b.planLabels))}
+      ${b.planLabels === 'numbers' ? `<label class="checks" title="Each number on the plan is followed by how many plants it labels, for example 12 (7)"><input type="checkbox" data-bk="planCounts"${b.planCounts ? ' checked' : ''}> Show how many beside each number</label>` : ''}` : ''}
       ${presField('Number plants', presChoice('data-bk="numberOrder"', 'How the plants are numbered', [['az', 'A–Z by name'], ['layer', 'By layer, canopy first']], b.numberOrder))}
-      ${grp('Lettering')}${[['planNameSize', 'Plant names'], ['planFigSize', 'Measurements'], ['planKeySize', 'Key']].map(([f, l]) => presField(l, presChoice(`data-bk="${f}"`, `${l} size`, [70, 85, 100, 120, 140, 170, 200].map(v => [v, v + '%']), num(b[f], 100)))).join('')}
+      ${grp('Lettering')}${(b.planDraw === 'print' ? [['planNameSize', 'Plant names'], ['planFigSize', 'Measurements'], ['planKeySize', 'Key']] : [['planKeySize', 'Key']]).map(([f, l]) => presField(l, presChoice(`data-bk="${f}"`, `${l} size`, [70, 85, 100, 120, 140, 170, 200].map(v => [v, v + '%']), num(b[f], 100)))).join('')}
       ${phased() ? `${grp('Phases')}<label class="checks" title="Each phase in full colour on its own plan page, with the other phases faint and grey"><input type="checkbox" data-bk="phasePages"${b.phasePages !== false ? ' checked' : ''}> A plan page for each phase</label>
       ${Array.from({ length: phaseCount() }, (_, i) => i + 1).map(n => `<div class="field"><span>Phase ${n}</span><span style="display:flex;gap:6px;flex:1;min-width:0"><input type="text" data-phname="${n}" value="${esc(phaseName(n))}" aria-label="Phase ${n} name" placeholder="Name" style="flex:2;min-width:0"><input type="text" data-phdate="${n}" value="${esc(phaseDate(n))}" aria-label="Phase ${n} date" placeholder="When" style="flex:1;min-width:0"></span></div>`).join('')}` : ''}`;
   if (k === 'palette') return `<p class="note">Click “Add photo” on a plant to use your own close-up, or “Find photo” to choose one from Wikimedia Commons.</p>
@@ -897,10 +904,10 @@ async function planVectorMarkup(o) {
   if (aerialOn()) await aerialReady(S.g.aerial).p;
   const font = await printFont();
   const save = { zoom: S.zoom, cx: S.cx, cy: S.cy, sel: S.sel, multi: S.multi, mode: S.prefs.labelMode, qty: S.prefs.labelQty, size: S.prefs.labelSize, cv: S.prefs.labelCultivar, show: S.prefs.showLabels, drag: S.drag, cal: S.cal };
-  S.zoom = 1; S.cx = null; S.cy = null; S.sel = null; S.multi = []; S.drag = null; S.cal = null; S.print = { counts: bk().planCounts && (o.numbered || bk().planLabels === 'numbers'), vector: true, fs: o.fs, pad: o.pad, sheet: o.sheet, noEdge: o.noEdge, font, phase: o.phase || 0, cells: o.mode ? planCells(o.mode) : undefined, tk: bkPt() / 10 };
+  S.zoom = 1; S.cx = null; S.cy = null; S.sel = null; S.multi = []; S.drag = null; S.cal = null; S.print = { counts: bk().planCounts && (o.numbered || bk().planLabels === 'numbers'), vector: true, fs: o.fs, pad: o.pad, sheet: o.sheet, noEdge: o.noEdge, font, phase: o.phase || 0, cells: o.mode && !planDrawn(o.mode) ? planCells(o.mode) : undefined, tk: bkPt() / 10, drawn: planDrawn(o.mode) };
   if (o.numbered) { S.prefs.labelMode = 'number'; S.prefs.labelQty = false; S.prefs.labelSize = Math.max(num(save.size, 1), 1.5); }
   if (o.mode === 'clean') S.prefs.showLabels = false;   // the presentation's two plans, as planImage draws them
-  if (o.mode === 'named') { S.prefs.showLabels = true; if (bk().planLabels === 'numbers') { S.prefs.labelMode = 'number'; S.prefs.labelQty = false; S.prefs.labelSize = Math.max(num(save.size, 1), 1.6); }   /* as planImage draws it */ else { S.prefs.labelMode = 'common'; S.prefs.labelCultivar = true; } }
+  if (o.mode === 'named' && !planDrawn(o.mode)) { S.prefs.showLabels = true; if (bk().planLabels === 'numbers') { S.prefs.labelMode = 'number'; S.prefs.labelQty = false; S.prefs.labelSize = Math.max(num(save.size, 1), 1.6); }   /* as planImage draws it */ else { S.prefs.labelMode = 'common'; S.prefs.labelCultivar = true; } }
   let markup, vb;
   try { ({ markup, vb } = printRender(font)); vb = vb.split(' ').map(Number); if (!o.sheet) vb = printBox(markup, vb, font); }
   finally { S.print = null; Object.assign(S, { zoom: save.zoom, cx: save.cx, cy: save.cy, sel: save.sel, multi: save.multi, drag: save.drag, cal: save.cal }); S.prefs.labelMode = save.mode; S.prefs.labelQty = save.qty; S.prefs.labelSize = save.size; S.prefs.labelCultivar = save.cv; S.prefs.showLabels = save.show; renderMap(); }
