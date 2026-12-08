@@ -344,6 +344,8 @@ fieldset.pref { border: 1px solid var(--line); border-radius: 12px; padding: 14p
 .prespages, .presset { margin-top: 16px; }
 .prestitle { grid-area: title; display: flex; flex-direction: column; gap: 2px; padding-top: 6px; }
 .prestitle h2 { font-size: 20px; margin: 0; white-space: nowrap; }
+.prests { display: flex; align-items: center; gap: 6px; margin-top: 6px; font-size: 12.5px; color: var(--muted); white-space: nowrap; }
+.prests select { font-size: 12.5px; padding: 2px 4px; }
 .presdl { grid-area: dl; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; padding-top: 6px; }
 #presMsg { margin: 0; text-align: right; }
 #presMsg:empty { display: none; }
@@ -415,8 +417,8 @@ input.sw:disabled { opacity: 0.5; cursor: default; }
    Plex Sans Condensed for words and figures, Source Serif italic for botanical names, the seven layers as the one colour */
 .bpage { --bk-sheet: #F8F9F5; --bk-film: #ECEEE8; --bk-ink: #1F2B26; --bk-muted: #5F6964; --bk-line: #CCD2CA; --bk-soft: #DFE3DC; --bk-accent: #2F5A3C;
   --f-display: "IBM Plex Sans Condensed", "Arial Narrow", sans-serif; --f-body: "IBM Plex Sans Condensed", "Arial Narrow", sans-serif; --f-bot: "Source Serif 4", Georgia, serif;
-  width: 1123px; height: 794px; background: var(--bk-sheet); color: var(--bk-ink); font-family: var(--f-body); font-variant-numeric: tabular-nums; position: relative; overflow: hidden; box-sizing: border-box; padding: 50px 60px 60px; display: flex; flex-direction: column; }
-.bpage.bport { width: 794px; height: 1123px; }   /* a planting plan sheet on A4 portrait */
+  width: var(--pw, 1123px); height: var(--ph, 794px); background: var(--bk-sheet); color: var(--bk-ink); font-family: var(--f-body); font-variant-numeric: tabular-nums; position: relative; overflow: hidden; box-sizing: border-box; padding: 50px 60px 60px; display: flex; flex-direction: column; }
+.bpage.bport { width: var(--ph, 794px); height: var(--pw, 1123px); }   /* a planting plan sheet on A4 portrait */
 .bpage i { font-family: var(--f-bot); font-style: italic; }
 .pdfhost .bpage { --f-bot: "Times New Roman", Tinos, "Liberation Serif", Times, serif; }
 .pdfhost.noplex .bpage { --f-display: Helvetica, Arimo, "Liberation Sans", Arial, sans-serif; --f-body: Helvetica, Arimo, "Liberation Sans", Arial, sans-serif; }

@@ -3367,6 +3367,31 @@ test('themed garden: the booklet plan keeps its scale when the label columns can
   eq(app.errors, [], 'no page errors');
 });
 
+test('booklet text size: 8 pt by default, a larger sheet fitted to A4 so pages hold more; boxes stay put', async open => {
+  const app = await open(themedGarden()), p = app.page;
+  await p.click('#navPres');
+  await p.waitForFunction(() => document.querySelectorAll('#presPages .bpage').length > 0, null, { timeout: 20000 }); await p.waitForTimeout(2500);
+  const look = () => p.evaluate(() => { const pg = document.querySelector('#presPages .bpage'), pal = document.querySelector('#presPages .bpage[data-sec="palette"]');
+    return { pt: document.querySelector('[data-bk="textPt"]').value, w: pg.offsetWidth, h: pg.offsetHeight, shown: Math.round(pg.getBoundingClientRect().width), cards: pal.querySelectorAll('.bcard').length }; });
+  const a = await look();
+  eq(a.pt, '8', 'new booklets start at 8 pt');
+  eq(`${a.w} x ${a.h}`, '1404 x 993', 'laid out on a sheet 10/8 the size of the 10 pt one');
+  eq(a.cards, 20, 'the palette holds five by four cards');
+  await p.selectOption('[data-bk="textPt"]', '10'); await p.waitForTimeout(3000);
+  const b = await look();
+  eq(`${b.w} x ${b.h}`, '1123 x 794', '10 pt is the old sheet');
+  eq(b.cards, 12, 'and its four by three cards');
+  ok(Math.abs(a.shown - b.shown) < 2, 'the page preview is the same size on screen either way');
+  eq((await app.store('gardens/g1')).booklet.textPt, '10', 'saved with the garden');
+  // a text box keeps its place on the page, as a share of the page, whatever the size
+  await p.hover('[data-nadd^="Plant schedule"]'); await p.click('[data-nadd^="Plant schedule"]'); await p.waitForFunction(() => document.activeElement?.dataset?.nf === 'text'); await p.keyboard.type('Plant in October.'); await p.keyboard.press('Escape'); await p.waitForTimeout(800);
+  const at = () => p.evaluate(() => { const n = document.querySelector('#presPages .bnote'), pg = n.closest('.bpage'), r = n.getBoundingClientRect(), q = pg.getBoundingClientRect(); return [(r.left - q.left) / q.width, (r.top - q.top) / q.height]; });
+  const b10 = await at();
+  await p.selectOption('[data-bk="textPt"]', '8'); await p.waitForTimeout(3000);
+  const b8 = await at();
+  ok(Math.abs(b10[0] - b8[0]) < 0.005 && Math.abs(b10[1] - b8[1]) < 0.005, 'the text box stays where it was put, got ' + b10.map(v => v.toFixed(3)) + ' then ' + b8.map(v => v.toFixed(3)));
+});
+
 test('a tall orchard site: the booklet plan prints its lettering at 8 pt, as corrected', async open => {
   const app = await open(require('./orchard-garden').orchardGarden()), p = app.page;
   await p.click('#navPres');
