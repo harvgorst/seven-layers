@@ -897,7 +897,7 @@ async function planVectorMarkup(o) {
   if (aerialOn()) await aerialReady(S.g.aerial).p;
   const font = await printFont();
   const save = { zoom: S.zoom, cx: S.cx, cy: S.cy, sel: S.sel, multi: S.multi, mode: S.prefs.labelMode, qty: S.prefs.labelQty, size: S.prefs.labelSize, cv: S.prefs.labelCultivar, show: S.prefs.showLabels, drag: S.drag, cal: S.cal };
-  S.zoom = 1; S.cx = null; S.cy = null; S.sel = null; S.multi = []; S.drag = null; S.cal = null; S.print = { counts: bk().planCounts && (o.numbered || bk().planLabels === 'numbers'), vector: true, fs: o.fs, pad: o.pad, sheet: o.sheet, noEdge: o.noEdge, font, phase: o.phase || 0, cells: o.mode ? planCells(o.mode) : undefined };
+  S.zoom = 1; S.cx = null; S.cy = null; S.sel = null; S.multi = []; S.drag = null; S.cal = null; S.print = { counts: bk().planCounts && (o.numbered || bk().planLabels === 'numbers'), vector: true, fs: o.fs, pad: o.pad, sheet: o.sheet, noEdge: o.noEdge, font, phase: o.phase || 0, cells: o.mode ? planCells(o.mode) : undefined, tk: bkPt() / 10 };
   if (o.numbered) { S.prefs.labelMode = 'number'; S.prefs.labelQty = false; S.prefs.labelSize = Math.max(num(save.size, 1), 1.5); }
   if (o.mode === 'clean') S.prefs.showLabels = false;   // the presentation's two plans, as planImage draws them
   if (o.mode === 'named') { S.prefs.showLabels = true; if (bk().planLabels === 'numbers') { S.prefs.labelMode = 'number'; S.prefs.labelQty = false; S.prefs.labelSize = Math.max(num(save.size, 1), 1.6); }   /* as planImage draws it */ else { S.prefs.labelMode = 'common'; S.prefs.labelCultivar = true; } }

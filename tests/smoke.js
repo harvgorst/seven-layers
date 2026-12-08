@@ -148,14 +148,15 @@ test('plant numbers run A–Z by name, or by layer when asked, the same on every
   eq(app.errors, [], 'no errors');
 });
 
-test('booklet: nothing on the plan sheet prints under 8 pt, even on a big site, by numbers or names', async open => {
+test('booklet: nothing on the plan sheet prints under 8 pt (at 10 pt text, in step below it), even on a big site, by numbers or names', async open => {
   for (const labels of ['numbers', 'names']) {
     const seed = sample(); Object.assign(seed['gardens/g1'], { width: 150, depth: 187, underlay: null, booklet: { planLabels: labels } });
     seed['gardens/g1'].plantings.forEach((pl, i) => { pl.x = 40 + i * 12; pl.y = 80 + (i % 3) * 15; });
     const app = await open(seed), p = app.page;
     await app.go('presentation'); await p.waitForTimeout(2500);
-    const pt = await p.evaluate(() => { const C = BK.plans.named, im = document.querySelector('#presPages img[data-plan=named]'), w = Math.min(im.clientWidth, im.clientHeight * C.vb[0] / C.vb[1]), sc = im.closest('.bpage').getBoundingClientRect().width / 1123; return C.minFs * w / sc / C.vb[0] * 0.75; });
-    ok(pt >= 7.95, labels + ': the smallest lettering on the plan prints at ' + pt.toFixed(2) + ' pt');
+    const pt = await p.evaluate(() => { const C = BK.plans.named, im = document.querySelector('#presPages img[data-plan=named]'), w = Math.min(im.clientWidth, im.clientHeight * C.vb[0] / C.vb[1]), pg = im.closest('.bpage'), sc = pg.getBoundingClientRect().width / pg.offsetWidth; return C.minFs * w / sc / C.vb[0] * 1123 / pg.offsetWidth * 0.75; });
+    const tp = await p.evaluate(() => bkPt());
+    ok(pt >= 7.95 * tp / 10, labels + ': the smallest lettering on the plan prints at ' + pt.toFixed(2) + ' pt, with ' + tp + ' pt text');
     const same = await p.evaluate(async () => { const C = BK.plans.named, v = await planVectorMarkup({ mode: 'named', lw: 0.1 }), mf = Math.min(...[...v.markup.matchAll(/font-size="([\d.]+)"/g)].map(m => +m[1])); return (mf / v.vb[2]) / (C.minFs / C.vb[0]); });
     ok(same > 0.9 && same < 1.1, labels + ': the PDF draws the plan with the same lettering as the preview (ratio ' + same.toFixed(2) + ')');
     const keyPx = await p.$eval('#presPages .bsheet .unl', el => parseFloat(el.style.fontSize)).catch(() => 12);
