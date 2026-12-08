@@ -421,7 +421,8 @@ function renderMap() {
   if (!pr) { const bb = svg.getBoundingClientRect(); if (bb.width > 0 && bb.height > 0) {
     const mpp = Math.max((W + pad * 2) / S.zoom / bb.width, (D + pad * 2) / S.zoom / bb.height);   // metres a screen pixel, near enough
     labelsTiny = lfs * 0.68 * num(S.prefs.labelSize, 1) / mpp < 5; } }
-  /* a booklet picture is told the space it will fill on the page (pr.cells, in px of an A4 sheet 1123 px wide, so 0.75 pt a px),
+  /* (pr.tk: the booklet's text size over 10 pt; its floors shrink with it, as the sheet's lettering does)
+     a booklet picture is told the space it will fill on the page (pr.cells, in px of an A4 sheet 1123 px wide, so 0.75 pt a px),
      and its lettering is settled so the smallest prints at 11.2 px, a little over 8 pt, however big the site: the plant labels
      (names at 0.68 of the label size, an area's plant count at 0.62) and the edge figures (0.9 of fs) each on their own. The
      margin round the plot stays as drawn (printBox takes in any figure past it). The biggest cell wins: the page takes whichever way up draws it larger. */
@@ -433,7 +434,7 @@ function renderMap() {
     if (edgeLabels() && 2 * edgeEx(1, 0, false) * T * (pr.ls || 1) / minL > Math.max(...pr.cells.map(([cw]) => cw)) * 2 / 3) pr.noEdge = true;
     for (let i = 0; i < 5; i++) {
       const e = edgeEx(lfs, pad, false), pp = Math.min(...pr.cells.map(([cw, ch]) => Math.max((W + pad * 2 + e * 2) / cw, (D + pad * 2 + fs * 3) / ch)));
-      lfs = Math.max(fs0 * Math.min(1, pr.ls || 1), T * (pr.ls || 1) * pp / minL); fs = Math.max(fs1 * Math.min(1, pr.fz || 1), T * (pr.fz || 1) * pp / 0.9);   // the booklet's own name and figure sizes
+      lfs = Math.max(fs0 * (pr.tk || 1) * Math.min(1, pr.ls || 1), T * (pr.ls || 1) * pp / minL); fs = Math.max(fs1 * (pr.tk || 1) * Math.min(1, pr.fz || 1), T * (pr.fz || 1) * pp / 0.9);   // the booklet's own name and figure sizes
     }
   }
   const ex = edgeEx(lfs, pad, false), vw = (W + pad * 2 + ex * 2) / S.zoom, vh = (D + pad * 2) / S.zoom;

@@ -231,7 +231,7 @@ test('plant key on the plan: turned on from the Layers menu, lists each species 
 });
 
 test('presentation numbered plan: the full numbered list beside the plan, carried on to a page of its own when long', async open => {
-  const seed = sample(); seed['gardens/g1'].booklet = { planLabels: 'numbers' };
+  const seed = sample(); seed['gardens/g1'].booklet = { planLabels: 'numbers', textPt: 10 };   // sizes as measured at 10 pt
   const app = await open(seed, { hash: '#presentation' }), p = app.page;
   await p.waitForSelector('.bsheet .kr');
   const kn = await p.$$eval('.bsheet .kr .kn', ns => ns.map(n => n.textContent));
@@ -239,7 +239,7 @@ test('presentation numbered plan: the full numbered list beside the plan, carrie
   eq(await p.textContent('.bsheet .key .t'), 'Plant key', 'headed as the key');
   await app.presPage('plan'); eq(await p.inputValue('[data-bk=planLabels]'), 'numbers', 'the setting shows');
   // a long list
-  const big = sample(); big['gardens/g1'].booklet = { planLabels: 'numbers' };
+  const big = sample(); big['gardens/g1'].booklet = { planLabels: 'numbers', textPt: 10 };
   for (let i = 0; i < 70; i++) { big['plants/q' + i] = { common: 'Plant ' + i, botanical: 'Genus sp' + i, role: 'herbaceous', spread: 0.4, height: 0.4 }; big['gardens/g1'].palette.push('q' + i); big['gardens/g1'].plantings.push({ id: 'z' + i, plantId: 'q' + i, x: 0.5 + (i % 10), y: 6 + Math.floor(i / 10) * 0.3, qty: 1 }); }
   const app2 = await open(big, { hash: '#presentation' }), p2 = app2.page;
   await p2.waitForSelector('.bkey .kr');
@@ -249,7 +249,7 @@ test('presentation numbered plan: the full numbered list beside the plan, carrie
   // long names: never cut short, and the key stays inside its panel, carrying on to the next page when it must
   const names = [['Sweet Chestnut', 'Marigoule', 'Castanea sativa × crenata'], ['Elaeagnus', 'Pointella Amorosa', 'Elaeagnus × ebbingei'], ['Mirabelle', 'De Nancy', 'Prunus domestica subsp. syriaca'], ['Redcurrant', 'Jonkheer van Tets', 'Ribes rubrum'], ['Chinese Cedar', '', 'Toona sinensis']];
   for (const N of [15, 40]) {
-    const s3 = sample(); s3['gardens/g1'].booklet = { planLabels: 'numbers' }; s3['gardens/g1'].palette = []; s3['gardens/g1'].plantings = [];
+    const s3 = sample(); s3['gardens/g1'].booklet = { planLabels: 'numbers', textPt: 10 }; s3['gardens/g1'].palette = []; s3['gardens/g1'].plantings = [];
     for (let i = 0; i < N; i++) { const [c, cv, bo] = names[i % 5]; s3['plants/r' + i] = { common: c + ' ' + i, cultivar: cv, botanical: bo, role: 'shrub', spread: 0.4, height: 0.4 }; s3['gardens/g1'].palette.push('r' + i); s3['gardens/g1'].plantings.push({ id: 'y' + i, plantId: 'r' + i, x: 0.5 + (i % 10), y: 1 + Math.floor(i / 10) * 0.6, qty: 1 }); }
     const a3 = await open(s3, { hash: '#presentation' }), p3 = a3.page; await p3.waitForSelector('.bsheet .kr'); await p3.waitForTimeout(400);
     const k = await p3.evaluate(() => { const key = document.querySelector('.bsheet .key'), kts = [...key.querySelectorAll('.kt')];
@@ -612,7 +612,7 @@ test('booklet PDF: searchable text and a vector plan', async open => {
 });
 
 test('booklet: a tall plan can go on an A4 portrait page, chosen by hand or by whichever draws it larger; the PDF turns that page', async open => {
-  const seed = sample(), g = seed['gardens/g1']; Object.assign(g, { width: 6, depth: 24, underlay: null, booklet: { planLabels: 'numbers' } });
+  const seed = sample(), g = seed['gardens/g1']; Object.assign(g, { width: 6, depth: 24, underlay: null, booklet: { planLabels: 'numbers', textPt: 10 } });   // the A4 sheet at 10 pt, 794 px wide
   g.plantings = g.plantings.filter(q => q.x < 6).concat(Array.from({ length: 6 }, (_, i) => ({ id: 'n' + i, plantId: 'p' + (i % 5), x: 1 + (i % 3) * 1.8, y: 8 + Math.floor(i / 3) * 3, qty: 1 })));
   const app = await open(seed, { hash: '#presentation' }), p = app.page; await p.waitForSelector('.bpage.bsheet'); await p.waitForTimeout(300);
   const sheet = () => p.$eval('.bpage.bsheet', el => { const w = el.closest('.pwrap').getBoundingClientRect(), i = el.querySelector('.bplan img').getBoundingClientRect(); return { port: el.classList.contains('bport'), w: el.offsetWidth, h: el.offsetHeight, tall: w.height > w.width, imgH: i.height / w.height }; });
@@ -2956,7 +2956,8 @@ test('curved areas: points clicked round a circle make a round edge; four corner
 });
 
 test('plant lists: a planting order along the hedge, with gaps, repeated; shown in the schedule and presentation', async open => {
-  const seed = sample(); seed['gardens/g1'].beds = [{ id: 'h1', name: 'Foraging hedge', kind: 'hedge', straight: true, pts: [[0.5, 7.4], [10.5, 7.4], [10.5, 8], [0.5, 8]], list: [{ pid: 'p2', qty: 20, typed: true }, { pid: 'p4', qty: 10, typed: true }] }];
+  const seed = sample(); seed['gardens/g1'].booklet = { textPt: 10 };   // 48 steps a page, at 10 pt
+  seed['gardens/g1'].beds = [{ id: 'h1', name: 'Foraging hedge', kind: 'hedge', straight: true, pts: [[0.5, 7.4], [10.5, 7.4], [10.5, 8], [0.5, 8]], list: [{ pid: 'p2', qty: 20, typed: true }, { pid: 'p4', qty: 10, typed: true }] }];
   const app = await open(seed), p = app.page;
   await p.click('[data-tool=bed]'); await app.clickPlan(5, 7.7); await p.click('[data-act=bedList]'); await p.waitForTimeout(150);
   for (const v of ['p2', 'p2', 'p4']) { await p.selectOption('#seq-add', v); await p.waitForTimeout(80); }
@@ -2993,7 +2994,8 @@ test('plant lists: a planting order along the hedge, with gaps, repeated; shown 
 });
 
 test('presentation page strip: each part shows its own settings, switches off, and moves by drag or arrow keys, with Undo', async open => {
-  const app = await open(sample(), { hash: '#presentation' }), p = app.page;
+  const seed = sample(); seed['gardens/g1'].booklet = { textPt: 10 };   // its page counts are at 10 pt
+  const app = await open(seed, { hash: '#presentation' }), p = app.page;
   await p.waitForSelector('.pthumb .pthpage:not(.blank)');
   eq(await p.locator('.bpage').count(), 6, 'the strip pictures are not counted as pages');
   const secs = () => p.$$eval('#presPages .bpage', x => x.map(e => e.dataset.sec).join(','));
@@ -3014,7 +3016,7 @@ test('presentation page strip: each part shows its own settings, switches off, a
   await p.focus('.pthimg[data-pgsel=cover]'); await p.keyboard.press('ArrowRight'); await p.waitForTimeout(1500);
   eq(await secs(), 'pricing,cover,plan,palette,schedule,calendar', 'moved on by the arrow key');
   eq(await strip(), 'pricing,cover,plan,palette,guilds,schedule,calendar', 'the strip follows');
-  await p.click('.prestitle'); await p.keyboard.press('Control+z'); await p.waitForTimeout(1500);
+  await p.click('#presH'); await p.keyboard.press('Control+z'); await p.waitForTimeout(1500);
   eq(await secs(), 'cover,pricing,plan,palette,schedule,calendar', 'Undo puts it back');
   eq(await strip(), 'cover,pricing,plan,palette,guilds,schedule,calendar', 'in the strip too');
   // a switched-off page leaves the booklet but keeps its place in the strip
@@ -3360,7 +3362,7 @@ const bookletPlans = async app => {
 test('themed garden: the booklet plan keeps its scale when the label columns cannot fit beside it at 8 pt', async open => {
   const seed = themedGarden(), g = seed['gardens/g1']; let n = 0;   // its trees and ten bulb clumps, in one phase
   g.plantings = g.plantings.filter(q => { const r = seed['plants/' + q.plantId].role; return ['canopy', 'understory'].includes(r) || (r === 'tuber' && n++ < 10); });
-  g.phaseNames = ['All']; g.plantings.forEach(q => { q.phase = 1; });
+  g.phaseNames = ['All']; g.plantings.forEach(q => { q.phase = 1; }); g.booklet = { textPt: 10 };   // the scales below are for 10 pt
   const app = await open(seed), r = await bookletPlans(app);
   ok(r.cover > 0 && r.cover <= 200, 'a 30 m plot draws at about 1:110 to 1:200 on A4, got 1:' + r.cover);
   ok(r.frames.named && r.frames.named[0] < 30 * 1.6, 'the named plan picture is the plot and a margin, not columns of names far wider than it, got ' + JSON.stringify(r.frames.named));
@@ -3392,17 +3394,22 @@ test('booklet text size: 8 pt by default, a larger sheet fitted to A4 so pages h
   ok(Math.abs(b10[0] - b8[0]) < 0.005 && Math.abs(b10[1] - b8[1]) < 0.005, 'the text box stays where it was put, got ' + b10.map(v => v.toFixed(3)) + ' then ' + b8.map(v => v.toFixed(3)));
 });
 
-test('a tall orchard site: the booklet plan prints its lettering at 8 pt, as corrected', async open => {
-  const app = await open(require('./orchard-garden').orchardGarden()), p = app.page;
+test('a tall orchard site: the booklet plan prints its lettering at 8 pt at 10 pt text, and in step with a smaller text size', async open => {
+  for (const tp of [10, 8]) {
+  const seed = require('./orchard-garden').orchardGarden(); seed['gardens/g1'].booklet = { textPt: tp };
+  const app = await open(seed), p = app.page;
   await p.click('#navPres');
   await p.waitForFunction(() => document.querySelectorAll('#presPages .bpage').length > 0, null, { timeout: 20000 }); await p.waitForTimeout(2500);
   const pt = await p.evaluate(() => {
     const pg = document.querySelector('#presPages .bpage[data-sec="plan"]'), ib = pg.querySelector('img, svg').getBoundingClientRect(), k = pg.getBoundingClientRect().width / pg.offsetWidth;
     const d = new DOMParser().parseFromString(BK.plans.clean.svg, 'image/svg+xml'), vb = d.documentElement.getAttribute('viewBox').split(' ').map(Number);
     const upp = Math.max(vb[2] / (ib.width / k), vb[3] / (ib.height / k));
-    return Math.min(...[...d.querySelectorAll('text')].filter(t => t.textContent.trim()).map(t => +t.getAttribute('font-size')).filter(Boolean)) / upp * 0.75;
+    return Math.min(...[...d.querySelectorAll('text')].filter(t => t.textContent.trim()).map(t => +t.getAttribute('font-size')).filter(Boolean)) / upp * 0.75 * 1123 / pg.offsetWidth;   // points on the A4 sheet
   });
-  ok(pt > 7.6 && pt < 8.6, 'the smallest lettering on the plan page is near 8 pt, got ' + pt.toFixed(2));
+  const want = 8 * tp / 10;
+  ok(Math.abs(pt - want) < 0.5, `at ${tp} pt text the smallest lettering on the plan page is near ${want} pt, got ` + pt.toFixed(2));
+  await app.close();
+  }
 });
 
 test('themed garden: no booklet plan picture runs away, page by phase or all on one page', async open => {

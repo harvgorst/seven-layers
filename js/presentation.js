@@ -269,7 +269,7 @@ async function planImage(mode = 'named', phase = 0) {
   const C = (BK.plans ||= {});
   if (C[ck]?.img && C[ck].key === key) return C[ck].img;
   const save = { zoom: S.zoom, cx: S.cx, cy: S.cy, sel: S.sel, multi: S.multi, mode: S.prefs.labelMode, qty: S.prefs.labelQty, size: S.prefs.labelSize, cv: S.prefs.labelCultivar, show: S.prefs.showLabels, drag: S.drag, cal: S.cal };
-  S.zoom = 1; S.cx = null; S.cy = null; S.sel = null; S.multi = []; S.drag = null; S.cal = null; S.print = { font, img: true, phase, cells: planCells(mode), counts: bk().planCounts && bk().planLabels === 'numbers', ls: num(bk().planNameSize, 100) / 100, fz: num(bk().planFigSize, 100) / 100 };
+  S.zoom = 1; S.cx = null; S.cy = null; S.sel = null; S.multi = []; S.drag = null; S.cal = null; S.print = { font, img: true, phase, cells: planCells(mode), tk: bkPt() / 10, counts: bk().planCounts && bk().planLabels === 'numbers', ls: num(bk().planNameSize, 100) / 100, fz: num(bk().planFigSize, 100) / 100 };
   if (mode === 'clean') S.prefs.showLabels = false;
   else if (bk().planLabels === 'numbers') { S.prefs.showLabels = true; S.prefs.labelMode = 'number'; S.prefs.labelQty = false; S.prefs.labelSize = Math.max(num(save.size, 1), 1.6); }
   else { S.prefs.showLabels = true; S.prefs.labelMode = 'common'; S.prefs.labelCultivar = true; }
