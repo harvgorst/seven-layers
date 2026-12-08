@@ -288,10 +288,35 @@ test('changes are saved at once when the tab is hidden', async open => {
   eq((await app.store('gardens/g1')).plantings.length, 6, 'saved without waiting');
 });
 
+test('cover details: add a line, rename one, take one away; empty lines are left off; the usual lines can be put back', async open => {
+  const seed = sample(); seed['gardens/g1'].booklet = { designer: 'Fern & Co', site: '' };
+  const app = await open(seed, { hash: '#presentation' }), p = app.page; await p.waitForSelector('#presPages .bcover'); await app.presPage('cover');
+  const meta = () => p.$$eval('#presPages .bcover .meta > span', l => { const o = []; for (let i = 0; i < l.length; i += 2) o.push(l[i].textContent + ': ' + l[i + 1].textContent); return o; });
+  const before = await meta(); ok(before.includes('Designer: Fern & Co') && !before.some(x => x.startsWith('Site')), 'the usual lines, an empty Site left off: ' + before);
+  await p.fill('.metarow input[aria-label=Designer]', 'Fern & Co Studio'); await p.waitForTimeout(500);
+  const names = () => p.$$eval('.metarow [data-mf=l]', l => l.map(x => x.value));
+  const i = (await names()).indexOf('Designer'); await p.fill(`.metarow [data-meta="${i}"][data-mf=l]`, 'Designed by'); await p.waitForTimeout(600);
+  ok((await meta()).includes('Designed by: Fern & Co Studio'), 'renamed, and its value edited: ' + await meta());
+  await p.click('[data-metaadd]'); await p.waitForTimeout(200);
+  ok(await p.evaluate(() => document.activeElement?.dataset.mf === 'l'), 'the new line is ready to name');
+  await p.keyboard.type('Phone'); const n = (await names()).length - 1; await p.fill(`.metarow [data-meta="${n}"][data-mf=v]`, '01234 567890'); await p.waitForTimeout(600);
+  ok((await meta()).includes('Phone: 01234 567890'), 'a line of your own');
+  const ci = (await names()).indexOf('Client'); await p.click(`[data-metadel="${ci}"]`); await p.waitForTimeout(600);
+  ok(!(await meta()).some(x => x.startsWith('Client')), 'Client taken away');
+  await p.waitForTimeout(800); const st = (await app.store('gardens/g1')).booklet;
+  eq(st.meta.map(m => m.l), ['Site', 'Designed by', 'Date', 'Planting', 'Scale', 'Phone'], 'saved in order'); eq(st.designer, 'Fern & Co Studio', 'Designer still kept where the plan sheet reads it');
+  eq(await p.evaluate(() => cleanGarden({ ...S.g }).booklet.meta.map(m => m.k || m.v)), ['site', 'designer', 'date', 'planting', 'scale', '01234 567890'], 'and in a backup');
+  await p.keyboard.press('Escape'); await p.evaluate(() => document.activeElement?.blur()); await p.keyboard.press('Control+z'); await p.waitForTimeout(600);
+  ok((await meta()).some(x => x.startsWith('Client')), 'undo brings Client back');
+  await p.click('[data-metareset]'); await p.waitForTimeout(600);
+  eq(await names(), ['Client', 'Site', 'Designer', 'Date', 'Planting', 'Scale'], 'the usual lines put back');
+  eq(app.errors, [], 'no errors');
+});
+
 test('booklet settings survive a reload', async open => {
   const seed = sample(); seed['gardens/g1'].booklet = { designer: 'Fern & Co', lines: [{ label: 'Design fee', amount: 650 }] };
   const app = await open(seed, { hash: '#presentation' });
-  eq(await app.page.inputValue('[data-bk=designer]'), 'Fern & Co', 'designer kept');
+  eq(await app.page.inputValue('.metarow input[aria-label=Designer]'), 'Fern & Co', 'designer kept');
   await app.go('plan'); await app.clickPlan(8, 1.4); await app.page.keyboard.press('Delete'); await app.page.waitForTimeout(900);
   eq((await app.store('gardens/g1')).booklet.designer, 'Fern & Co', 'still stored after a plan edit');
 });
@@ -3059,7 +3084,7 @@ test('plant lists: a planting order along the hedge, with gaps, repeated; shown 
   await app.go('plan'); await p.click('[data-tool=bed]'); await app.clickPlan(5, 7.7); await p.click('[data-act=bedList]');
   for (let i = 0; i < 66; i++) { if (i % 9 === 8) await p.click('[data-sgapadd]'); else await p.selectOption('#seq-add', i % 2 ? 'p4' : 'p2'); }
   await p.keyboard.press('Escape'); await p.waitForTimeout(300);
-  await app.go('presentation'); await p.waitForSelector('.bpage');
+  await app.go('presentation'); await p.waitForFunction(() => document.querySelectorAll('.bpage .seqol').length > 1, null, { timeout: 15000 }).catch(() => {});
   const pages = await p.$$eval('.bpage', l => l.filter(pg => pg.querySelector('.seqol')).map(pg => { const f = pg.querySelector('.bf')?.getBoundingClientRect(), o = pg.querySelector('.seqol'), last = [...o.querySelectorAll('li')].pop().getBoundingClientRect();
     return { start: +o.getAttribute('start'), n: o.children.length, clear: !f || last.bottom <= f.top + 1, right: last.right <= pg.getBoundingClientRect().right + 1 }; }));
   eq(pages.map(x => [x.start, x.n]), [[1, 48], [49, 22]], 'two pages, the second numbered on from 49');
@@ -3078,9 +3103,9 @@ test('presentation page strip: each part shows its own settings, switches off, a
   const secs = () => p.$$eval('#presPages .bpage', x => x.map(e => e.dataset.sec).join(','));
   const strip = () => p.$$eval('.pthumb', x => x.map(e => e.dataset.pgsec).join(','));
   eq(await secs(), 'cover,plan,palette,schedule,calendar,pricing', 'the usual order');
-  ok(await p.isVisible('[data-bk=designer]') && !(await p.$('[data-bk=prices]')), 'the cover settings to begin with');
+  ok(await p.isVisible('.metarow input[aria-label=Designer]') && !(await p.$('[data-bk=prices]')), 'the cover settings to begin with');
   await app.presPage('pricing');
-  ok(await p.isVisible('[data-bk=prices]') && !(await p.$('[data-bk=designer]')), 'only the pricing settings once Pricing is chosen');
+  ok(await p.isVisible('[data-bk=prices]') && !(await p.$('.metarow input[aria-label=Designer]')), 'only the pricing settings once Pricing is chosen');
   await p.click('#presPages .bpage[data-sec=palette]'); await p.waitForTimeout(150);
   ok(await p.isVisible('#findMissing'), 'clicking a page shows its settings');
   // drag Pricing to just after the cover

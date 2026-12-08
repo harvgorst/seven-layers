@@ -262,6 +262,8 @@ function bookletInput(t) {
   if (!S.g) return;
   const b = bk();
   if (t.dataset.bk !== undefined) { const k = t.dataset.bk; b[k] = t.type === 'checkbox' ? t.checked : t.type === 'number' ? num(t.value, 0) : t.value; }
+  if (t.dataset.meta !== undefined) { const m = coverMeta(b).map(x => ({ ...x })), r = m[+t.dataset.meta];
+    if (r) { if (t.dataset.mf === 'l') r.l = t.value.slice(0, 60); else if (META_KEYS.includes(r.k)) b[r.k] = t.value.slice(0, 300); else r.v = t.value.slice(0, 300); b.meta = m; } }
   if (t.dataset.bkpage !== undefined) b.pages = { ...b.pages, [t.dataset.bkpage]: t.checked };
   if (t.dataset.bkline !== undefined) { const i = +t.dataset.bkline; b.lines = b.lines.map((l, j) => j === i ? { ...l, [t.dataset.bkfield]: t.dataset.bkfield === 'amount' ? num(t.value, 0) : t.value } : l); }
   if (t.dataset.phname !== undefined || t.dataset.phdate !== undefined) { const k = +(t.dataset.phname ?? t.dataset.phdate), ps = ensurePhases(); if (ps[k - 1]) { if (t.dataset.phname !== undefined) ps[k - 1].name = t.value.slice(0, 80); else ps[k - 1].date = t.value.slice(0, 40); } BK.plans = null; renderPhaseStrip(); }
@@ -350,7 +352,9 @@ function bookletPages(planImg, forExport) {
   const lc = p => `var(--r-${layerOf(p.role)})`, bands = LAYER_ORDER.map(k => `<div style="background:var(--r-${k})"></div>`).join('');
   SEC.cover = () => pages.push({ cls: 'bcover', html: `<div class="strata">${bands}</div><div class="cl"><div>${logoUrl() ? `<img class="blogo" src="${esc(logoUrl())}" alt="">` : ''}<div class="eb" data-bkset="subtitle">${esc(b.subtitle || 'Planting proposal')}</div><h1>${esc(title)}</h1></div>
       <div style="display:flex;flex-direction:column;gap:22px">${b.intro ? `<div class="intro" data-bkset="intro">${esc(b.intro)}</div>` : ''}
-      <div class="meta">${g.client ? `<span>Client</span><span>${esc(g.client)}</span>` : ''}${b.site ? `<span>Site</span><span>${esc(b.site)}</span>` : ''}${b.designer ? `<span>Designer</span><span>${esc(b.designer)}</span>` : ''}${b.date ? `<span>Date</span><span>${esc(b.date)}</span>` : ''}${pal.length ? `<span>Planting</span><span>${pal.reduce((t, r) => t + r.qty, 0)} new plants, ${pal.length} species</span>` : ''}{{scale}}</div></div></div>
+      <div class="meta">${coverMeta(b).map(m => { const l = esc(m.l || ''); if (m.k === 'scale') return `<span data-cs>${l}</span><span>{{scale}}</span>`;
+        const v = m.k === 'client' ? g.client : m.k === 'planting' ? (pal.length ? `${pal.reduce((t, r) => t + r.qty, 0)} new plants, ${pal.length} species` : '') : META_KEYS.includes(m.k) ? b[m.k] : m.v;
+        return String(v || '').trim() ? `<span>${l}</span><span>${esc(v)}</span>` : ''; }).join('')}</div></div></div>
       <div class="cr">${planImg.clean ? `<img data-plan="clean" src="${planImg.clean}" alt="">` : ''}</div>`, foot: false });
   const PHT = phaseTotals(); let planScale = 0;
   SEC.plan = () => { for (const ph of planPhases()) {
@@ -460,7 +464,7 @@ function bookletPages(planImg, forExport) {
   }
   /* the pages in the order the designer has put them in; each remembers which part of the booklet it belongs to */
   for (const k of pageOrder(b)) if (b.pages[k]) { const n0 = pages.length; SEC[k](); pages.slice(n0).forEach(pg => { pg.sec = k; }); }
-  const cov = pages.find(pg => pg.cls === 'bcover'); if (cov) cov.html = cov.html.replace('{{scale}}', (t => t ? `<span>Scale</span><span>${t}</span>` : '')(coverScaleText(b, b.pages.plan ? planScale : 0)));
+  const cov = pages.find(pg => pg.cls === 'bcover'); if (cov) cov.html = cov.html.replace(/<span data-cs>([^<]*)<\/span><span>\{\{scale\}\}<\/span>/, (_, l) => (t => t ? `<span>${l}</span><span>${t}</span>` : '')(coverScaleText(b, b.pages.plan ? planScale : 0)));
   return pages.map((pg, i) => `<div class="bpage ${pg.cls || ''}" data-sec="${pg.sec}">${pg.html.replace('{{sheet}}', `${i + 1} of ${pages.length}`)}${pg.foot === false ? '' : `<div class="bf"><span>${esc([b.designer, b.date].filter(Boolean).join(' · '))}</span><span>${i + 1} / ${pages.length}</span></div>`}</div>`);
 }
 function renderPresentation(full) {
@@ -522,14 +526,19 @@ function fillThumbs() {
   }
 }
 const presField = (label, ctl) => `<label class="field"><span>${label}</span>${ctl}</label>`;
+/* the details down the cover: a list you can add to, take from and rename. Client comes from Garden settings, Planting and
+   Scale are worked out, Site, Designer and Date are typed here (and kept where the plan sheet's title block reads them) */
+const META_AUTO = { client: 'From Garden settings', planting: 'Counted from the plan', scale: 'Set below' }, META_KEYS = ['client', 'site', 'designer', 'date', 'planting', 'scale'];
+const META_DEFAULT = () => [['client', 'Client'], ['site', 'Site'], ['designer', 'Designer'], ['date', 'Date'], ['planting', 'Planting'], ['scale', 'Scale']].map(([k, l]) => ({ k, l }));
+const coverMeta = b => Array.isArray(b.meta) ? b.meta : META_DEFAULT();
 const presChoice = (attr, label, opts, v) => `<select ${attr} aria-label="${label}">${opts.map(([o, l]) => `<option value="${o}"${String(v) === String(o) ? ' selected' : ''}>${l}</option>`).join('')}</select>`;
 function presPanel(k, b) {
   const grp = t => `<div class="pgrp">${t}</div>`;
   if (k === 'cover') return `      <p class="note">The garden name and client come from Garden settings.</p>
       ${presField('Heading', `<input type="text" data-bk="subtitle" value="${esc(b.subtitle)}">`)}
-      ${presField('Site', `<input type="text" data-bk="site" value="${esc(b.site)}" placeholder="Address or site name">`)}
-      ${presField('Designer', `<input type="text" data-bk="designer" value="${esc(b.designer)}" placeholder="Your name or studio">`)}
-      ${presField('Date', `<input type="text" data-bk="date" value="${esc(b.date)}">`)}
+      ${grp('Details')}<div class="metalist">${coverMeta(b).map((m, i) => `<div class="metarow"><input type="text" data-meta="${i}" data-mf="l" value="${esc(m.l || '')}" placeholder="Name" aria-label="Name of detail ${i + 1}">${META_AUTO[m.k] ? `<span class="metaauto">${m.k === 'client' && S.g.client ? esc(S.g.client) : META_AUTO[m.k]}</span>` : `<input type="text" data-meta="${i}" data-mf="v" value="${esc(META_KEYS.includes(m.k) ? b[m.k] || '' : m.v || '')}" placeholder="${m.k === 'site' ? 'Address or site name' : m.k === 'designer' ? 'Your name or studio' : 'Text'}" aria-label="${esc(m.l || 'Detail')}">`}<button class="btn sm" type="button" data-metadel="${i}" aria-label="Remove ${esc(m.l || 'this detail')}" title="Remove">×</button></div>`).join('')}</div>
+      <div class="row"><button class="btn sm" type="button" data-metaadd>Add line</button>${Array.isArray(b.meta) ? '<button class="btn sm" type="button" data-metareset>Put back the usual lines</button>' : ''}</div>
+      <p class="note">Lines left empty are not shown on the cover.</p>
       <div class="field"><span>Logo</span><div class="row" style="flex-wrap:nowrap;align-items:center">${logoUrl() ? `<img src="${esc(logoUrl())}" alt="Your logo" style="max-width:96px;max-height:40px;object-fit:contain">` : ''}<label class="btn sm" style="cursor:pointer">${logoUrl() ? 'Replace' : 'Add your logo'}<input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml,.svg" data-logo hidden></label>${logoUrl() ? '<button class="btn sm" type="button" data-logodel>Remove</button>' : ''}</div></div>
       ${presField('Scale', presChoice('data-bk="coverScale"', 'The plan scale named on the cover', [...['A1', 'A2', 'A3'].map(p => [p, paperScale(p) ? `1:${paperScale(p)} on ${p}` : `${p} (too small for this plot)`]), ['A4page', `This ${bkPaper()} page, about`], ['none', 'Not shown']], coverScaleOf(b)))}
       <p class="note">As the plan prints on its own sheet of that size, at 100%.</p>
@@ -614,6 +623,14 @@ $('presView').addEventListener('click', e => {
   const pg = t.closest('#presPages .bpage'); if (pg?.dataset.sec && (pg.dataset.sec !== presSel() || PRES.view)) { choosePage(pg.dataset.sec, false); return; }
   if (t.id === 'findMissing') { openPhotoPicker(paletteRows().filter(r => !photoUrl(r.p)).map(r => r.id)); return; }
   const b = bk();
+  if (t.closest('[data-metaadd]') || t.closest('[data-metadel]') || t.closest('[data-metareset]')) {
+    const d = t.closest('[data-metadel]'), m = coverMeta(b).map(x => ({ ...x }));
+    b.meta = t.closest('[data-metareset]') ? undefined : d ? m.filter((_, i) => i !== +d.dataset.metadel) : [...m, { l: '', v: '' }];
+    if (!b.meta) delete b.meta;
+    pushHistory(JSON.stringify(S.g)); S.g.booklet = b; saveGarden(); renderPresSettings(); renderPages();
+    if (t.closest('[data-metaadd]')) [...$('presSet').querySelectorAll('[data-mf=l]')].pop()?.focus();
+    return;
+  }
   if (t.closest('[data-bkadd]')) { b.lines = [...b.lines, { label: '', amount: 0 }]; S.g.booklet = b; saveGarden(); renderPresSettings(); renderPages(); return; }
   const del = t.closest('[data-bkdel]'); if (del) { b.lines = b.lines.filter((_, i) => i !== +del.dataset.bkdel); S.g.booklet = b; saveGarden(); renderPresSettings(); renderPages(); return; }
   if (t.closest('[data-logodel]')) { const old = S.prefs.logoId; delete S.prefs.logoId; savePrefs(); if (BK.localLogo) { URL.revokeObjectURL(BK.localLogo); BK.localLogo = null; } if (old && S.assets) S.assets.delete(old).catch(() => {}); renderPresSettings(); renderPages(); return; }

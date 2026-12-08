@@ -144,7 +144,7 @@ app.addEventListener('input', e => {
     setPref(k, v); return;
   }
   if (t.dataset.sheet) { sheetInput(t); return; }
-  if (t.dataset.bk !== undefined || t.dataset.bkline !== undefined || t.dataset.bkpage !== undefined || t.dataset.phname !== undefined) { bookletInput(t); return; }
+  if (t.dataset.bk !== undefined || t.dataset.bkline !== undefined || t.dataset.bkpage !== undefined || t.dataset.phname !== undefined || t.dataset.meta !== undefined) { bookletInput(t); return; }
   if (t.id === 'sp-kind' && S.editPlant) {
     const p = S.editPlant, k = t.value; setInterest(p, k);
     const r = p.pfaf && !p._touched?.months ? pfafFind(p.botanical) : null;
