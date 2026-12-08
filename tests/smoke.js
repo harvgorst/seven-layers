@@ -907,6 +907,19 @@ test('the root theme fills its main buttons, so their text shows', async open =>
   ok(b.bg !== b.fg, 'its text differs from its fill');
 });
 
+test('a trackpad pinch zooms the plan, never the whole page', async open => {
+  const app = await open(sample()), p = app.page;
+  const pinch = sel => p.evaluate(s => { const el = document.querySelector(s), r = el.getBoundingClientRect(), z0 = S.zoom;
+    const ev = new WheelEvent('wheel', { deltaY: -40, ctrlKey: true, bubbles: true, cancelable: true, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 });
+    el.dispatchEvent(ev); return { blocked: ev.defaultPrevented, zoomed: S.zoom !== z0 }; }, sel);
+  const lib = await pinch('#lib'), top = await pinch('.top'), plan = await pinch('#map');
+  ok(lib.blocked && top.blocked, 'a pinch over the plant list or the header does not magnify the page');
+  ok(plan.blocked && plan.zoomed, 'a pinch over the plan zooms the plan');
+  const plain = await p.evaluate(() => { const ev = new WheelEvent('wheel', { deltaY: 40, bubbles: true, cancelable: true }); document.querySelector('#lib').dispatchEvent(ev); return ev.defaultPrevented; });
+  ok(!plain, 'an ordinary scroll of the plant list is left alone');
+  eq(await p.evaluate(() => getComputedStyle(document.documentElement).touchAction), 'pan-x pan-y', 'no page pinch on a touchscreen');
+});
+
 test('a pinch that starts with the Plant tool leaves no stray plant', async open => {
   const seed = sample(); seed['gardens/g1'].plantings = []; seed['gardens/g1'].underlay = null;
   const app = await open(seed);

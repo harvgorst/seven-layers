@@ -9,6 +9,11 @@ function setSideWidth(w, save) {
   if (save) store.set('gpm.sidew', String(v));
   renderMapSoon();
 }
+/* a trackpad pinch anywhere but the plan (which zooms the drawing itself) would magnify the whole page, leaving the
+   app cut off on every side. Chrome and Firefox send a pinch as a ctrl-wheel, Safari as gesture events, a touchscreen
+   as touches (see touch-action on html). Ctrl with + and - still zoom the page for anyone who needs larger text */
+addEventListener('wheel', e => { if (e.ctrlKey) e.preventDefault(); }, { passive: false });
+for (const t of ['gesturestart', 'gesturechange']) addEventListener(t, e => e.preventDefault(), { passive: false });
 (() => { const w = num(store.get('gpm.sidew'), 0); if (w) document.querySelector('.work').style.setProperty('--side-w', w + 'px'); })();
 $('splitter').addEventListener('pointerdown', e => {
   if (e.button > 0) return;
