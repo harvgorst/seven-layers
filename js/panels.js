@@ -228,9 +228,11 @@ function renderInspectorBody() {
   if (txt) { INSP_SIDE = true;
     hint.hidden = true; el.hidden = false;
     el.innerHTML = `<span class="pk">Label</span>
-      <label class="pf"><span>Text</span><input id="txt-t" type="text" data-txt="t" maxlength="200" value="${esc(txt.t)}" placeholder="Type the label" style="width:240px"></label>
-      <label class="pf"><span>Size</span><select data-txt="s" aria-label="Label size">${TXT_SIZES.map(v => `<option value="${v}"${num(txt.s, 1) === v ? ' selected' : ''}>${Math.round(v * 100)}%</option>`).join('')}</select></label>
-      <span class="pv">Drag it to move it. Its size follows the plan's label size.</span>
+      <label class="pf"><span>Text</span><input id="txt-t" type="text" data-txt="t" maxlength="200" value="${esc(txt.t)}" placeholder="Type the label" style="width:clamp(120px, 16vw, 240px)"></label>
+      <label class="pf"><span>Size</span><span class="txtsz"><input type="number" data-txt="s" min="30" max="500" step="5" value="${Math.round(num(txt.s, 1) * 100)}" aria-label="Label size, per cent">%</span></label>
+      <span class="pf"><span class="txtcap">Style</span><span class="seg txtfmt" role="group" aria-label="Formatting">${(st => [['b', 'Bold', '<b>B</b>', st.bold], ['i', 'Italic', '<i>I</i>', st.italic], ['u', 'Underline', '<u>U</u>', st.under], ['k', 'Capitals', 'AA', st.caps]].map(([k, l, g, on]) => `<button type="button" data-txtf="${k}" aria-pressed="${on}" title="${l}" aria-label="${l}">${g}</button>`).join(''))(txtStyle(txt))}</span></span>
+      <span class="pf"><span class="txtcap">Align</span><span class="seg txtfmt" role="group" aria-label="Alignment">${[['start', 'Left', '⇤'], ['middle', 'Centre', '↔'], ['end', 'Right', '⇥']].map(([k, l, g]) => `<button type="button" data-txta="${k}" aria-pressed="${txtStyle(txt).align === k}" title="Align ${l.toLowerCase()} on the point" aria-label="${l}">${g}</button>`).join('')}</span></span>
+      <span class="pf"><span class="txtcap">Colour</span><span class="txtcols" role="group" aria-label="Colour">${TXT_COLS.map(([c, l]) => `<button type="button" data-txtc="${c}" aria-pressed="${txtStyle(txt).col === c}" title="${l}" aria-label="${l}"${c ? ` style="background:${c}"` : ' class="auto"'}>${c ? '' : 'A'}</button>`).join('')}</span></span>
       <span class="acts"><button class="btn sm danger" type="button" data-act="delete">Remove</button></span>`;
     return;
   }
@@ -675,7 +677,7 @@ function renderPrefs() {
       </fieldset>
       <fieldset class="pref"><legend>Plan labels</legend>
         ${chk('pf-show', 'showLabels', 'Show plant labels')}
-        <label class="field"><span>Label size</span><span class="row" style="flex-wrap:nowrap"><input type="range" id="pf-size" data-pref="labelSize" min="0.5" max="2" step="0.1" value="${P.labelSize}" style="flex:1;accent-color:var(--accent)"><output id="pf-size-v" style="min-width:3.5em;text-align:right">${Math.round(P.labelSize * 100)}%</output></span></label>
+        <label class="field"><span>Label size</span><span class="row" style="flex-wrap:nowrap"><input type="range" id="pf-size" data-pref="labelSize" min="0.5" max="2" step="0.05" value="${P.labelSize}" style="flex:1;accent-color:var(--accent)"><output id="pf-size-v" style="min-width:3.5em;text-align:right">${Math.round(P.labelSize * 100)}%</output></span></label>
         <label class="field"><span>Label placement</span>${sel('pf-place', 'labelPlace', [['edge', 'Around the edge, with leader lines'], ['plan', 'On the plan, beside each plant']])}</label>
         <label class="field"><span>Label text</span>${sel('pf-mode', 'labelMode', [['code', 'Short code (Lav ang H)'], ['common', 'Common name'], ['botanical', 'Botanical name'], ['number', 'Numbers, with a numbered list']])}</label>
         ${chk('pf-qty', 'labelQty', 'Show quantity before the name')}

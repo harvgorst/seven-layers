@@ -95,7 +95,7 @@ function cleanGarden(d) {
   if (typeof d.oudolf === 'boolean') g.oudolf = d.oudolf;
   if (d.areaInfo === true) g.areaInfo = true;
   if (d.planKey && typeof d.planKey === 'object') g.planKey = { x: xy(d.planKey.x), y: xy(d.planKey.y) };
-  if (Array.isArray(d.texts)) g.texts = d.texts.filter(x => x && typeof x === 'object' && String(x.t || '').trim()).slice(0, 500).map(x => ({ id: str(x.id, 40) || uid(), x: xy(x.x), y: xy(x.y), t: str(x.t, 200), ...(numOrNull(x.s) ? { s: clamp(numOrNull(x.s), 0.3, 5) } : {}) }));
+  if (Array.isArray(d.texts)) g.texts = d.texts.filter(x => x && typeof x === 'object' && String(x.t || '').trim()).slice(0, 500).map(x => ({ id: str(x.id, 40) || uid(), x: xy(x.x), y: xy(x.y), t: str(x.t, 200), ...(numOrNull(x.s) ? { s: clamp(numOrNull(x.s), 0.3, 5) } : {}), ...(x.b === false ? { b: false } : {}), ...(x.i ? { i: true } : {}), ...(x.u ? { u: true } : {}), ...(x.k ? { k: true } : {}), ...(['start', 'end'].includes(x.a) ? { a: x.a } : {}), ...(TXT_COLS.some(c => c[0] && c[0] === x.c) ? { c: x.c } : {}) }));
   /* labels moved or hidden by hand: where each species' label sits, in plan metres, and which are hidden */
   if (d.labelAt && typeof d.labelAt === 'object') { const o = {}; for (const [k, v] of Object.entries(d.labelAt)) if (safeId(k) && numOrNull(v?.x) != null && numOrNull(v?.y) != null) o[k] = { x: xy(v.x), y: xy(v.y) }; if (Object.keys(o).length) g.labelAt = o; }
   if (d.labelJoin && typeof d.labelJoin === 'object') { const o = {}; for (const [k, v] of Object.entries(d.labelJoin)) if (typeof v === 'string' && /^[sp]/.test(k) && /^[sp]/.test(v) && safeId(k.slice(1)) && safeId(v.slice(1))) o[k] = v; if (Object.keys(o).length) g.labelJoin = o; }

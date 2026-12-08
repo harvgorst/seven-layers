@@ -937,16 +937,24 @@ test('the Label tool puts your own words on the plan; the toolbar steps the labe
   await p.mouse.move(box.x + box.width / 2, box.y + box.height / 2); await p.mouse.down(); await p.mouse.move(to.x, to.y, { steps: 5 }); await p.mouse.up(); await p.waitForTimeout(200);
   ok(Math.abs((await p.evaluate(() => S.g.texts[0].x)) - 6) < 0.3, 'dragging it with Select moves it');
   const fs0 = (await lab()).fs; await p.click('#lszUp'); await p.waitForTimeout(150);
-  eq(await p.textContent('#lszVal'), '110%', 'A+ steps the label size'); eq(await p.evaluate(() => S.prefs.labelSize), 1.1, 'the same setting as Preferences');
+  eq(await p.textContent('#lszVal'), '105%', 'A+ steps the label size in fives'); eq(await p.evaluate(() => S.prefs.labelSize), 1.05, 'the same setting as Preferences');
   ok((await lab()).fs > fs0, 'and the label grows with it');
-  await p.click('#lszDown'); await p.click('#lszDown'); eq(await p.textContent('#lszVal'), '90%', 'A- steps it down');
+  await p.click('#lszDown'); await p.click('#lszDown'); eq(await p.textContent('#lszVal'), '95%', 'A- steps it down');
   await p.waitForTimeout(900); const st = await app.store('gardens/g1');
   eq(st.texts?.map(x => x.t), ['Pond'], 'the label is saved with the garden');
   eq(await p.evaluate(d => [normGarden('g1', d).texts?.length, cleanGarden({ ...d, id: 'g1' }).texts?.length], st), [1, 1], 'and read back when it loads or is restored from a backup');
   await p.locator('#map g[data-kind=txt] rect').click(); await p.keyboard.press('Delete'); await p.waitForTimeout(100);
   eq(await lab(), null, 'Delete removes the selected label');
   await p.keyboard.press('Control+z'); await p.waitForTimeout(150); eq((await lab())?.t, 'Pond', 'and undo brings it back');
-  await p.waitForTimeout(700); eq((await app.store('settings/prefs'))?.labelSize, 0.9, 'the label size is saved');
+  await p.waitForTimeout(700); eq((await app.store('settings/prefs'))?.labelSize, 0.95, 'the label size is saved');
+  await p.locator('#map g[data-kind=txt] rect').click();
+  await p.fill('[data-txt=s]', '135'); await p.waitForTimeout(100); eq(await p.evaluate(() => S.g.texts[0].s), 1.35, 'a label takes any size in per cent');
+  for (const k of ['b', 'i', 'u', 'k']) await p.click(`[data-txtf=${k}]`);
+  await p.click('[data-txta=start]'); await p.click('[data-txtc="#2f5d8a"]'); await p.waitForTimeout(100);
+  const f = await p.evaluate(() => { const t = document.querySelector('#map g[data-kind=txt] text'); return [t.textContent, t.getAttribute('font-weight'), t.getAttribute('font-style'), t.getAttribute('text-decoration'), t.getAttribute('text-anchor'), t.style.fill]; });
+  eq(f, ['POND', '400', 'italic', 'underline', 'start', 'rgb(47, 93, 138)'], 'plain weight, italic, underlined, capitals, left aligned, blue');
+  eq(await p.evaluate(() => cleanGarden({ ...S.g }).texts[0]).then(x => [x.b, x.i, x.u, x.k, x.a, x.c, x.s]), [false, true, true, true, 'start', '#2f5d8a', 1.35], 'the formatting survives a backup');
+  await p.keyboard.press('Control+z'); await p.waitForTimeout(100); eq(await p.evaluate(() => S.g.texts[0].c), undefined, 'undo takes a formatting step back');
 });
 
 test('a pinch that starts with the Plant tool leaves no stray plant', async open => {

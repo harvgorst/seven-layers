@@ -120,7 +120,7 @@ app.addEventListener('input', e => {
   if (t.id === 'pg-space') { setPref('pgridSpace', clamp(num(t.value, 0.3), 0.05, 2)); renderMapSoon(); return; }
   if (t.id === 'blk-h') { if (S.blk) S.blk.h = clamp(num(t.value, 1.8), 0.1, 100); return; }
   if (t.dataset.txt) { const x = (S.g?.texts || []).find(q => q.id === S.txtSel); if (!x) return; if (!fieldCheckpointed) { checkpoint(); fieldCheckpointed = true; }
-    if (t.dataset.txt === 't') x.t = t.value.slice(0, 200); else x.s = clamp(num(t.value, 1), 0.3, 5); saveGarden(); renderMapSoon(); return; }
+    if (t.dataset.txt === 't') x.t = t.value.slice(0, 200); else { const v = num(t.value, NaN); if (!Number.isFinite(v)) return; x.s = r2(clamp(v, 30, 500) / 100); } saveGarden(); renderMapSoon(); return; }
   if (t.dataset.blk === 'h') { const b = (S.g?.blocks || []).find(x => x.id === S.blockSel); if (!b) return; if (!fieldCheckpointed) { checkpoint(); fieldCheckpointed = true; } b.h = clamp(num(t.value, b.h), 0.1, 100); saveGarden(); renderMapSoon(); return; }
   if (t.id === 'g-loc') { setLocation(t.value, true); return; }
   if (t.id === 'row-gap') { S.rowGap = num(t.value, 0) > 0 ? clamp(num(t.value), 0.05, 20) : null; updateLive(); renderMapSoon(); return; }
@@ -234,6 +234,15 @@ app.addEventListener('click', e => {
   const c = $('sp-col'); if (c) c.value = sw.dataset.color.toLowerCase();
   if (!app.querySelector('[data-act=clearColour]')) renderLibrary(); else markSwatches();
 });
+app.addEventListener('click', e => {   // a label's formatting
+  const b = e.target.closest('[data-txtf],[data-txta],[data-txtc]'), x = b && (S.g?.texts || []).find(q => q.id === S.txtSel); if (!x) return;
+  checkpoint(); const f = b.dataset.txtf;
+  if (f === 'b') x.b = x.b === false; else if (f) { if (x[f]) delete x[f]; else x[f] = true; }
+  if (b.dataset.txta) { if (b.dataset.txta === 'middle') delete x.a; else x.a = b.dataset.txta; }
+  if (b.dataset.txtc != null) { if (b.dataset.txtc) x.c = b.dataset.txtc; else delete x.c; }
+  if (x.b !== false) delete x.b;
+  saveGarden(); renderInspector(); renderMap();
+});
 app.addEventListener('click', e => { const b = e.target.closest('[data-bedshape]'); if (!b) return; S.bedShape = b.dataset.bedshape; S.bedDraw = { pts: [] }; renderInspector(); renderMap(); });
 app.addEventListener('click', async e => {
   const b = e.target.closest('[data-act]'); if (!b) return;
@@ -344,7 +353,7 @@ $('redoBtn').addEventListener('click', redo);
 $('zIn').addEventListener('click', () => zoomBy(1.4));
 $('zOut').addEventListener('click', () => zoomBy(1 / 1.4));
 /* label size, beside the View menu: the same setting as in Preferences */
-const LSZ = [0.5, 0.6, 0.7, 0.8, 0.9, 1, 1.1, 1.25, 1.4, 1.6, 1.8, 2];
+const LSZ = Array.from({ length: 31 }, (_, i) => r2(0.5 + i * 0.05));   // 50% to 200% in fives
 function stepLabelSize(dir) { const v = num(S.prefs.labelSize, 1), n = dir > 0 ? LSZ.find(s => s > v + 1e-6) : [...LSZ].reverse().find(s => s < v - 1e-6); if (n != null) setPref('labelSize', n); }
 $('lszDown').addEventListener('click', () => stepLabelSize(-1));
 $('lszUp').addEventListener('click', () => stepLabelSize(1));
