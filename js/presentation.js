@@ -449,7 +449,7 @@ function bookletPages(planImg, forExport) {
   }
   /* the pages in the order the designer has put them in; each remembers which part of the booklet it belongs to */
   for (const k of pageOrder(b)) if (b.pages[k]) { const n0 = pages.length; SEC[k](); pages.slice(n0).forEach(pg => { pg.sec = k; }); }
-  const cov = pages.find(pg => pg.cls === 'bcover'); if (cov) cov.html = cov.html.replace('{{scale}}', b.pages.plan && planScale ? `, plan about 1:${planScale} at A4` : '');
+  const cov = pages.find(pg => pg.cls === 'bcover'); if (cov) cov.html = cov.html.replace('{{scale}}', coverScaleText(b, b.pages.plan ? planScale : 0));
   return pages.map((pg, i) => `<div class="bpage ${pg.cls || ''}" data-sec="${pg.sec}">${pg.html.replace('{{sheet}}', `${i + 1} of ${pages.length}`)}${pg.foot === false ? '' : `<div class="bf"><span>${esc([b.designer, b.date].filter(Boolean).join(' · '))}</span><span>${i + 1} / ${pages.length}</span></div>`}</div>`);
 }
 function renderPresentation(full) {
@@ -513,7 +513,9 @@ const presField = (label, ctl) => `<label class="field"><span>${label}</span>${c
 const presChoice = (attr, label, opts, v) => `<select ${attr} aria-label="${label}">${opts.map(([o, l]) => `<option value="${o}"${String(v) === String(o) ? ' selected' : ''}>${l}</option>`).join('')}</select>`;
 function presPanel(k, b) {
   const grp = t => `<div class="pgrp">${t}</div>`;
-  if (k === 'cover') return `<p class="note">The garden name and client come from Garden settings.</p>
+  if (k === 'cover') return `${presField('Scale', presChoice('data-bk="coverScale"', 'The plan scale named on the cover', [...['A1', 'A2', 'A3'].map(p => [p, paperScale(p) ? `1:${paperScale(p)} on ${p}` : `${p} (too small for this plot)`]), ['A4page', 'This A4 page, about'], ['none', 'Not shown']], coverScaleOf(b)))}
+      <p class="note">The standard scale the plan prints at on its own sheet of that size (Download plan sheet). Printed at 100%, the scale is true.</p>
+      <p class="note">The garden name and client come from Garden settings.</p>
       ${presField('Heading', `<input type="text" data-bk="subtitle" value="${esc(b.subtitle)}">`)}
       ${presField('Site', `<input type="text" data-bk="site" value="${esc(b.site)}" placeholder="Address or site name">`)}
       ${presField('Designer', `<input type="text" data-bk="designer" value="${esc(b.designer)}" placeholder="Your name or studio">`)}
@@ -944,6 +946,17 @@ async function drawPlanVector(pdf, v, x, y, w, h) {
   await pdf.svg(doc.documentElement, { x, y, width: w, height: h });
 }
 /* ----- scaled plan sheet ----- */
+/* the scale named on the cover: a standard scale on a paper size of your choosing (A1 unless you pick another), as the plan
+   would print on its own sheet; or the booklet's A4 page, which is never a round scale, so given to two figures */
+const COVER_SCALES = ['A1', 'A2', 'A3', 'A4page', 'none'];
+const coverScaleOf = b => COVER_SCALES.includes(b.coverScale) ? b.coverScale : 'A1';
+const paperScale = paper => S.g ? sheetLayout({ ...sheetOpts(), paper, scale: 0 }).fit?.scale || 0 : 0;
+const roughScale = v => { const k = 10 ** Math.max(0, Math.floor(Math.log10(v)) - 1); return Math.round(v / k) * k; };
+function coverScaleText(b, a4) {
+  const c = coverScaleOf(b); if (c === 'none') return '';
+  if (c !== 'A4page') { const s = paperScale(c); if (s) return `, plan 1:${s} on ${c}`; }
+  return a4 ? `, plan about 1:${roughScale(a4)} on this A4 page` : '';
+}
 function sheetOpts() { const s = S.g?.sheet || {}; return { paper: PAPER[s.paper] ? s.paper : 'A3', scale: SCALES.includes(+s.scale) ? +s.scale : 0, numbered: !!s.numbered, phase: +s.phase >= 1 && +s.phase <= phaseCount() ? Math.round(+s.phase) : 0, orient: ['landscape', 'portrait'].includes(s.orient) ? s.orient : 'auto' }; }
 function sheetLayout(o = sheetOpts()) {
   const g = S.g, [long, short] = PAPER[o.paper], tb = clamp(long * 0.2, 60, 100), m = 10, gap = 4;

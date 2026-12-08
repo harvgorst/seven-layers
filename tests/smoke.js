@@ -3431,11 +3431,25 @@ const bookletPlans = async app => {
 test('themed garden: the booklet plan keeps its scale when the label columns cannot fit beside it at 8 pt', async open => {
   const seed = themedGarden(), g = seed['gardens/g1']; let n = 0;   // its trees and ten bulb clumps, in one phase
   g.plantings = g.plantings.filter(q => { const r = seed['plants/' + q.plantId].role; return ['canopy', 'understory'].includes(r) || (r === 'tuber' && n++ < 10); });
-  g.phaseNames = ['All']; g.plantings.forEach(q => { q.phase = 1; }); g.booklet = { textPt: 10, planDraw: 'print' };   // the scales below are for 10 pt, laid out for print
+  g.phaseNames = ['All']; g.plantings.forEach(q => { q.phase = 1; }); g.booklet = { textPt: 10, planDraw: 'print', coverScale: 'A4page' };   // the scales below are for 10 pt, laid out for print, named for the A4 page
   const app = await open(seed), r = await bookletPlans(app);
   ok(r.cover > 0 && r.cover <= 200, 'a 30 m plot draws at about 1:110 to 1:200 on A4, got 1:' + r.cover);
   ok(r.frames.named && r.frames.named[0] < 30 * 1.6, 'the named plan picture is the plot and a margin, not columns of names far wider than it, got ' + JSON.stringify(r.frames.named));
   eq(app.errors, [], 'no page errors');
+});
+
+test('the cover names the plan scale as a standard scale on A1 by default; another sheet, the A4 page or none on request', async open => {
+  const app = await open(themedGarden(), { hash: '#presentation' }), p = app.page;
+  await p.waitForFunction(() => document.querySelectorAll('#presPages .bpage').length > 0, null, { timeout: 20000 }); await p.waitForTimeout(1500);
+  const plot = () => p.evaluate(() => [...document.querySelectorAll('#presPages .bcover .meta span')].find(x => x.previousElementSibling?.textContent === 'Plot')?.textContent);
+  eq(await plot(), `30 × 22 m, plan 1:${await p.evaluate(() => paperScale('A1'))} on A1`, 'A1 by default');
+  ok(await p.evaluate(() => [10, 20, 25, 50, 100, 200, 250, 500, 1000].includes(paperScale('A1'))), 'a standard scale');
+  await app.presPage('cover');
+  const set = async (v, re) => { await p.selectOption('[data-bk=coverScale]', v); await p.waitForFunction(r => new RegExp(r).test(document.querySelector('#presPages .bcover .meta')?.textContent || ''), re, { timeout: 10000 }).catch(() => {}); return plot(); };
+  ok(/^30 × 22 m, plan 1:\d+ on A3$/.test(await set('A3', 'on A3$')), 'A3 on request: ' + await plot());
+  ok(/^30 × 22 m, plan about 1:\d\d0? on this A4 page$/.test(await set('A4page', 'A4 page$')), 'the A4 page, to two figures: ' + await plot());
+  eq(await set('none', ' m$'), '30 × 22 m', 'or no scale');
+  eq((await app.store('gardens/g1')).booklet.coverScale, 'none', 'saved');
 });
 
 test('booklet text size: 8 pt by default, a larger sheet fitted to A4 so pages hold more; boxes stay put', async open => {
