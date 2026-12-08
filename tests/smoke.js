@@ -921,6 +921,34 @@ test('a trackpad pinch zooms the plan, never the whole page', async open => {
   eq(await p.evaluate(() => getComputedStyle(document.documentElement).touchAction), 'pan-x pan-y', 'no page pinch on a touchscreen');
 });
 
+test('the Label tool puts your own words on the plan; the toolbar steps the label size', async open => {
+  const app = await open(sample()), p = app.page;
+  await p.keyboard.press('l'); eq(await p.evaluate(() => S.tool), 'text', 'L picks the Label tool');
+  let pt = await app.planXY(4, 4); await p.mouse.click(pt.x, pt.y); await p.waitForTimeout(100);
+  ok(await p.evaluate(() => document.activeElement?.id === 'txt-t'), 'the text box is ready to type in');
+  await p.keyboard.type('Pond'); await p.waitForTimeout(200);
+  const lab = () => p.evaluate(() => { const g = document.querySelector('#map g[data-kind=txt]'); return g ? { t: g.querySelector('text').textContent, x: +g.querySelector('text').getAttribute('x'), fs: +g.querySelector('text').getAttribute('font-size') } : null; });
+  let l = await lab(); eq(l?.t, 'Pond', 'the label is drawn'); ok(Math.abs(l.x - 4) < 0.05, 'where you clicked');
+  pt = await app.planXY(9, 4); await p.mouse.click(pt.x, pt.y); await p.waitForTimeout(100);
+  eq(await p.evaluate(() => S.g.texts.map(x => x.t)), ['Pond', ''], 'another click starts another label');
+  await p.keyboard.press('Escape'); await p.waitForTimeout(100);
+  eq(await p.evaluate(() => S.g.texts.length), 1, 'one left empty is dropped when you move on');
+  const box = await p.locator('#map g[data-kind=txt] rect').boundingBox(), to = await app.planXY(6, 7);
+  await p.mouse.move(box.x + box.width / 2, box.y + box.height / 2); await p.mouse.down(); await p.mouse.move(to.x, to.y, { steps: 5 }); await p.mouse.up(); await p.waitForTimeout(200);
+  ok(Math.abs((await p.evaluate(() => S.g.texts[0].x)) - 6) < 0.3, 'dragging it with Select moves it');
+  const fs0 = (await lab()).fs; await p.click('#lszUp'); await p.waitForTimeout(150);
+  eq(await p.textContent('#lszVal'), '110%', 'A+ steps the label size'); eq(await p.evaluate(() => S.prefs.labelSize), 1.1, 'the same setting as Preferences');
+  ok((await lab()).fs > fs0, 'and the label grows with it');
+  await p.click('#lszDown'); await p.click('#lszDown'); eq(await p.textContent('#lszVal'), '90%', 'A- steps it down');
+  await p.waitForTimeout(900); const st = await app.store('gardens/g1');
+  eq(st.texts?.map(x => x.t), ['Pond'], 'the label is saved with the garden');
+  eq(await p.evaluate(d => [normGarden('g1', d).texts?.length, cleanGarden({ ...d, id: 'g1' }).texts?.length], st), [1, 1], 'and read back when it loads or is restored from a backup');
+  await p.locator('#map g[data-kind=txt] rect').click(); await p.keyboard.press('Delete'); await p.waitForTimeout(100);
+  eq(await lab(), null, 'Delete removes the selected label');
+  await p.keyboard.press('Control+z'); await p.waitForTimeout(150); eq((await lab())?.t, 'Pond', 'and undo brings it back');
+  await p.waitForTimeout(700); eq((await app.store('settings/prefs'))?.labelSize, 0.9, 'the label size is saved');
+});
+
 test('a pinch that starts with the Plant tool leaves no stray plant', async open => {
   const seed = sample(); seed['gardens/g1'].plantings = []; seed['gardens/g1'].underlay = null;
   const app = await open(seed);

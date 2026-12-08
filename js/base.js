@@ -24,6 +24,7 @@ const TOOLS = [
   { id: 'plant', label: 'Plant', key: 'P', sw: 'var(--r-shrub)', round: true },
   { id: 'row', label: 'Row', key: 'R', icon: 'row' },
   { id: 'measure', label: 'Measure', key: 'M', icon: 'measure' },
+  { id: 'text', label: 'Label', key: 'L', icon: 'text' },
   { id: 'bed', label: 'Area', key: 'A or B', icon: 'bed' },
   { id: 'tree', label: 'Existing', key: 'E', icon: 'tree' },
 ];
@@ -32,6 +33,7 @@ const HINTS = {
   select: 'Click to select, or double-click to pick whatever is under the pointer. Drag empty space to move around. Press ? for keys and shortcuts.',
   row: 'Click where the row starts, then where it ends: the plants are spaced evenly. Shift keeps it level, upright or at 45°.',
   measure: 'Click two points to measure the distance between them.',
+  text: 'Click on the plan to put a label there, then type it in the bar above. Drag a label to move it; Delete removes it.',
   tree: 'Choose the plant below, then drag from its trunk out to the edge of its spread. A click alone uses its usual spread.',
   bed: 'Click round the edge and then on the first point again, or choose Rectangle or Circle and drag. Click an area to change it.',
   block: 'Click each corner; click the first again to close a building. Enter finishes a fence, Esc cancels.',

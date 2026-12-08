@@ -4,6 +4,7 @@ function toolSwatch(t) {
   if (t.icon === 'row') return '<svg width="16" height="12" viewBox="0 0 16 12" aria-hidden="true"><path d="M2 6H14" style="stroke:var(--muted)" stroke-width="1"/><circle cx="2.5" cy="6" r="2" style="fill:var(--r-shrub)"/><circle cx="8" cy="6" r="2" style="fill:var(--r-shrub)"/><circle cx="13.5" cy="6" r="2" style="fill:var(--r-shrub)"/></svg>';
   if (t.icon === 'bed') return '<svg width="16" height="12" viewBox="0 0 16 12" aria-hidden="true"><path d="M2 9 C1 4 5 2 9 2.5 C13 3 15 6 13.5 9 C12 11 4 11.5 2 9 Z" fill="none" style="stroke:currentColor" stroke-width="1.4"/></svg>';
   if (t.icon === 'tree') return '<svg width="16" height="12" viewBox="0 0 16 12" aria-hidden="true"><circle cx="8" cy="6" r="5" fill="none" style="stroke:currentColor" stroke-width="1.3" stroke-dasharray="2.2 1.6"/><circle cx="8" cy="6" r="1.3" style="fill:currentColor"/></svg>';
+  if (t.icon === 'text') return '<span class="sw" style="border:0;background:none;line-height:12px;font:700 13px Georgia, serif">T</span>';
   if (t.icon === 'measure') return '<svg width="16" height="12" viewBox="0 0 16 12" aria-hidden="true"><path d="M1.5 6H14.5M1.5 2.5V9.5M14.5 2.5V9.5" fill="none" style="stroke:currentColor" stroke-width="1.3"/></svg>';
   if (!t.sw) return '<span class="sw" style="border:0;background:none;line-height:12px">↖</span>';
   if (t.blob) return `<svg width="14" height="12" viewBox="0 0 14 12" aria-hidden="true"><path d="M2 7 C1 3 5 1 8 2 C12 3 13 6 11 9 C9 11 4 11 2 7 Z" style="fill:${t.sw};stroke:var(--muted)" stroke-width="1" ${t.dashed ? 'stroke-dasharray="2 1.5"' : ''}/></svg>`;
@@ -221,6 +222,16 @@ function renderInspectorBody() {
       <label class="pf"><span>Height</span><input id="blk-h" class="n" type="number" min="0.1" max="100" step="0.1" value="${S.blk?.h ?? 1.8}"><span class="pv">m</span></label>
       <span class="pv">${n ? plural(n, 'corner') + '. ' : ''}Click each corner. Click the first corner again to close a building; Finish leaves it open, for a fence or wall.</span>
       <span class="acts"><button class="btn sm primary" type="button" data-act="blkDone"${n < 2 ? ' disabled' : ''}>Finish</button><button class="btn sm" type="button" data-act="blkCancel">Cancel</button></span>`;
+    return;
+  }
+  const txt = S.txtSel && S.g ? (S.g.texts || []).find(x => x.id === S.txtSel) : null;
+  if (txt) { INSP_SIDE = true;
+    hint.hidden = true; el.hidden = false;
+    el.innerHTML = `<span class="pk">Label</span>
+      <label class="pf"><span>Text</span><input id="txt-t" type="text" data-txt="t" maxlength="200" value="${esc(txt.t)}" placeholder="Type the label" style="width:240px"></label>
+      <label class="pf"><span>Size</span><select data-txt="s" aria-label="Label size">${TXT_SIZES.map(v => `<option value="${v}"${num(txt.s, 1) === v ? ' selected' : ''}>${Math.round(v * 100)}%</option>`).join('')}</select></label>
+      <span class="pv">Drag it to move it. Its size follows the plan's label size.</span>
+      <span class="acts"><button class="btn sm danger" type="button" data-act="delete">Remove</button></span>`;
     return;
   }
   const blkSel = S.blockSel && S.g ? (S.g.blocks || []).find(b => b.id === S.blockSel) : null;
@@ -713,13 +724,14 @@ function savePrefs() {
   clearTimeout(prefTimer);
   prefTimer = setTimeout(async () => { prefTimer = null; try { await S.db.doc('settings/prefs').set({ ...S.prefs }); } catch (e) { setStatus('Couldn’t save preferences: ' + (e?.message || ''), true); } }, 500);
 }
+function showLabelSize() { const v = num(S.prefs.labelSize, 1), o = $('lszVal'); if (!o) return; o.textContent = Math.round(v * 100) + '%'; $('lszDown').disabled = v <= 0.5 + 1e-6; $('lszUp').disabled = v >= 2 - 1e-6; }
 function setPref(k, v) {
   S.prefs[k] = v; savePrefs();
   if (k === 'theme') { applyTheme(v); return; }
   if (k === 'esriKey') { S.aerFail = false; if (S.loaded) { renderMap(); renderTools(); } return; }
   if (k === 'pgridSpace') { if (S.loaded) { renderLibrary(); renderLayers(); renderMap(); } return; }
   if (k === 'oudolf') { if (S.loaded) renderAll(); const c = $('pf-oudolf'); if (c) c.checked = !!v; return; }   // only the drawing and counts change; no plant is moved
-  if (k === 'labelSize') { const o = $('pf-size-v'); if (o) o.textContent = Math.round(v * 100) + '%'; }
+  if (k === 'labelSize') { const o = $('pf-size-v'); if (o) o.textContent = Math.round(v * 100) + '%'; const r = $('pf-size'); if (r && +r.value !== v) r.value = v; showLabelSize(); if (S.loaded) renderMap(); }
   if (k === 'snap') { const o = $('pf-snap-v'); if (o) o.textContent = snapText(v); }
   const smp = $('pf-sample');
   if (smp) { smp.style.fontSize = Math.round(13 * S.prefs.labelSize) + 'px'; smp.textContent = labelSample(S.prefs); }
@@ -783,7 +795,7 @@ function setOudolf(on) {   // only the drawing and counts change; no plant is mo
   saveGarden(); renderAll();
 }
 function paintOudolfBtn() { const ob = $('oudolfBtn'); if (!ob) return; const on = oudolfOn(), one = S.tool === 'bed' && !!pbeds().find(b => b.id === S.bedSel); ob.setAttribute('aria-pressed', String(on)); ob.classList.toggle('on', on); ob.disabled = !S.g; ob.title = `Oudolf drawing ${on ? 'on' : 'off'} for ${one ? 'this bed' : pbeds().length ? 'every bed' : 'the plan'}: draws the perennials as areas that share their borders (O)`; }
-function renderAll() { paintOudolfBtn(); renderLayers(); if (getPage() === 'presentation') renderPresentation(); if (getPage() === 'flowering') renderCalendar(); if (getPage() === 'database') renderDatabase(); renderGardenFields(); renderTools(); renderLibrary(); renderPicker(); renderMap(); renderInspector(); renderSchedule(); renderOverlay(); renderSunBar(); $('seasonSel').disabled = !S.g; $('vPlanted').setAttribute('aria-pressed', S.view === 'planted'); $('vPlanted').classList.toggle('on', S.view === 'planted'); }
+function renderAll() { paintOudolfBtn(); showLabelSize(); renderLayers(); if (getPage() === 'presentation') renderPresentation(); if (getPage() === 'flowering') renderCalendar(); if (getPage() === 'database') renderDatabase(); renderGardenFields(); renderTools(); renderLibrary(); renderPicker(); renderMap(); renderInspector(); renderSchedule(); renderOverlay(); renderSunBar(); $('seasonSel').disabled = !S.g; $('vPlanted').setAttribute('aria-pressed', S.view === 'planted'); $('vPlanted').classList.toggle('on', S.view === 'planted'); }
 function updateClear() { $('clearBtn').disabled = !S.g || !(S.g.plantings.length || S.g.areas.length); }
 function refreshDerived() { renderMap(); renderSchedule(); updateClear(); if (!S.editPlant) renderLibChips(); if (!S.editPlant && (LIBF.used || usedKey() !== S.libUsed)) renderLibrary(); }   // the library's On plan notes follow what's placed
 const usedKey = () => [...usedHere()].sort().join();

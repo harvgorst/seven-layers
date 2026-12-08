@@ -284,7 +284,10 @@ function findSel() {
   const list = S.sel.kind === 'area' ? S.g.areas : S.g.plantings;
   return list.find(x => x.id === S.sel.id) || null;
 }
-function select(kind, id) { S.sel = kind ? { kind, id } : null; S.multi = []; S.blockSel = null; S.lblSel = null; if (S.confirm === 'underlay') S.confirm = null; renderInspector(); renderMap(); }
+/* your own labels on the plan (the Label tool): a label left empty when you move on is dropped */
+const TXT_SIZES = [0.6, 0.8, 1, 1.3, 1.7, 2.2, 3];
+function setTxtSel(id) { const was = S.txtSel; S.txtSel = id || null; if (was && was !== id && S.g?.texts) { const x = S.g.texts.find(q => q.id === was); if (x && !String(x.t || '').trim()) { S.g.texts = S.g.texts.filter(q => q !== x); saveGarden(); } } }
+function select(kind, id) { setTxtSel(null); S.sel = kind ? { kind, id } : null; S.multi = []; S.blockSel = null; S.lblSel = null; if (S.confirm === 'underlay') S.confirm = null; renderInspector(); renderMap(); }
 function isSelected(kind, id) { return (S.sel?.kind === kind && S.sel.id === id) || S.multi.some(m => m.kind === kind && m.id === id); }
 function itemOf(m) { return (m.kind === 'area' ? S.g.areas : S.g.plantings).find(x => x.id === m.id) || null; }
 function selectedItems() { if (!S.g) return []; const list = S.multi.length ? S.multi : S.sel ? [S.sel] : []; return list.map(m => ({ ...m, it: itemOf(m) })).filter(m => m.it); }
@@ -299,6 +302,7 @@ function toggleSelect(kind, id) {
   selectMany(cur);
 }
 function removeSel() {
+  if (S.txtSel) { checkpoint(); S.g.texts = (S.g.texts || []).filter(x => x.id !== S.txtSel); S.txtSel = null; saveGarden(); renderInspector(); renderMap(); return; }
   if (S.bedSel && S.tool === 'bed') { removeBed(); return; }
   if (S.blockSel) { removeBlock(); return; }
   if (S.multi.length) {

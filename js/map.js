@@ -761,6 +761,12 @@ function renderMap() {
       ${rows.length ? rows.map((r, i) => { const y = ky + pk + rh * (i + 1), f = spFill(r.p); return `<circle cx="${kx + pk + sw / 2}" cy="${y + rh * 0.45}" r="${sw / 2}" style="fill:${f.fill};stroke:${f.edge}" fill-opacity="${f.op}" stroke-width="1" vector-effect="non-scaling-stroke"/>${tw ? `<text x="${kx + tx}" y="${y + rh * 0.68}" font-size="${sz}" font-weight="600" style="fill:var(--ink)">${esc(tagOf(r))}</text>` : ''}<text x="${kx + nx0}" y="${y + rh * 0.68}" font-size="${sz}" style="fill:var(--ink)">${esc(nm(r))}</text>`; }).join('')
         : `<text x="${kx + pk}" y="${ky + pk + rh * 1.68}" font-size="${sz}" style="fill:var(--muted)">No plants yet</text>`}</g>`);
   }
+  /* your own labels (the Label tool), in the plan's lettering at the label size; an empty one shows only while you type it */
+  if (!pr || S.prefs.showLabels !== false) for (const x of g.texts || []) {
+    const t = String(x.t || '').trim(), on = !pr && x.id === S.txtSel; if (!t && !on) continue;
+    const ts = NAME * 1.3 * num(x.s, 1), w = Math.max(t.length || 14, 2) * ts * 0.56, h = ts * 1.25;
+    parts.push(`<g data-kind="txt" data-id="${x.id}" style="cursor:${S.drag?.txt?.id === x.id ? 'grabbing' : 'grab'}">${pr ? '' : `<rect x="${x.x - w / 2 - ts * 0.3}" y="${x.y - h * 0.8}" width="${w + ts * 0.6}" height="${h * 1.1}" fill="transparent"${on ? ' style="stroke:var(--accent)" stroke-width="1.5" stroke-dasharray="4 3" vector-effect="non-scaling-stroke"' : ''}/>`}<text x="${x.x}" y="${x.y}" font-size="${ts}" font-weight="600" text-anchor="middle" style="fill:var(--label)${t ? '' : ';fill-opacity:0.45'}">${esc(t || 'Type the label')}</text></g>`);
+  }
   if (defs.size) parts.unshift(`<defs>${[...defs.values()].join('')}</defs>`);
   /* the bed being drawn, and the corners of the selected bed */
   if (S.tool === 'bed' && !pr) {

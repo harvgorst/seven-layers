@@ -229,6 +229,16 @@ svg.addEventListener('pointerdown', e => {
       plants: vert == null ? S.g.plantings.filter(pl => onGrid(plantById(pl.plantId)) && pointInPoly(pl.x, pl.y, P0)).map(pl => ({ pl, x: pl.x, y: pl.y })) : [] };
     return;
   }
+  /* your own labels: pick one up with Select or the Label tool; the Label tool puts a new one wherever else you click */
+  if (hit?.dataset.kind === 'txt' && (S.tool === 'select' || S.tool === 'text') && !e.shiftKey) {
+    const x = (S.g.texts || []).find(q => q.id === hit.dataset.id);
+    if (x) { S.sel = null; S.multi = []; S.blockSel = null; S.lblSel = null; setTxtSel(x.id); S.drag = { txt: x, start: p, orig: { x: x.x, y: x.y }, moved: false, before: JSON.stringify(S.g) }; renderInspector(); renderMap(); return; }
+  }
+  if (S.tool === 'text') {
+    checkpoint(); const x = { id: uid(), x: r2(p.x), y: r2(p.y), t: '' }; (S.g.texts ||= []).push(x);
+    S.sel = null; S.multi = []; setTxtSel(x.id); saveGarden(); renderInspector(); renderMap(); e.preventDefault(); $('txt-t')?.focus(); return;   // ready to type straight away
+  }
+  if (S.txtSel) { setTxtSel(null); renderInspector(); }
   /* a plant label: drag it anywhere, click it to select it (Delete hides it), double-click it to put it back */
   if (hit?.dataset.kind === 'lbl') {
     if (S.tool === 'select' && !e.shiftKey) { startLabelDrag(hit, p); return; }
@@ -320,6 +330,11 @@ svg.addEventListener('pointermove', e => {
     d.moved = true; d.cur = toM(e); renderMapSoon(); return;
   }
   const p = toM(e);
+  if (d.txt) {
+    if (!d.moved && Math.hypot(p.x - d.start.x, p.y - d.start.y) * pxPerM() < 3) return;
+    if (!d.moved) { pushHistory(d.before); d.moved = true; }
+    d.txt.x = r2(d.orig.x + p.x - d.start.x); d.txt.y = r2(d.orig.y + p.y - d.start.y); renderMapSoon(); return;
+  }
   if (d.pkey) {
     if (!d.moved && Math.hypot(p.x - d.start.x, p.y - d.start.y) * pxPerM() < 3) return;
     if (!d.moved) { pushHistory(d.before); d.moved = true; }
@@ -403,7 +418,7 @@ function endDrag() {
   }
   if (d.rowBend) { if (d.moved) { S.sel = null; S.multi = S.g.plantings.filter(p => p.row === d.rowBend).map(p => ({ kind: 'planting', id: p.id })); saveGarden(); refreshDerived(); } renderInspector(); renderMap(); return; }   // the whole bent row stays selected, plants added included   // S.drag is cleared first, so the areas are worked out afresh
   if (d.pan) { svg.classList.remove('panning'); renderMap(); return; }
-  if (d.north || d.pkey) { if (d.moved) saveGarden(); renderMap(); return; }
+  if (d.north || d.pkey || d.txt) { if (d.moved) saveGarden(); renderMap(); return; }
   if (d.lbl) {
     S.lblDrop = null;
     if (d.moved && d.drop) joinLabels(d.key, d.drop);
@@ -497,6 +512,7 @@ function setTool(t) {
   S.blk = t === 'block' ? { pts: [], h: S.blk?.h || 1.8 } : null; if (t !== 'select') S.blockSel = null;
   S.bedDraw = t === 'bed' ? { pts: [] } : null; if (t !== 'bed') S.bedSel = null;
   if (t === 'tree') { S.sel = null; S.multi = []; }   // the bar shows what to place next
+  if (t !== 'select' && t !== 'text') setTxtSel(null);
   S.tool = t; S.hover = null; renderTools(); renderInspector(); renderMap();
 }
 $('tools').addEventListener('click', e => { const b = e.target.closest('[data-tool]'); if (b) setTool(b.dataset.tool); });
