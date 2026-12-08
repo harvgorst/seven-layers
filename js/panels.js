@@ -464,16 +464,39 @@ function renderPlantEditor(el) {
   paintMonthSlider();
   const mo2 = $('sp-more'); if (mo2) mo2.addEventListener('toggle', () => { S.moreOpen = mo2.open; });
 }
-/* zone: left out for the whole garden; a zone, or null for what lies outside every zone */
-function scheduleRows(zone) {
+/* every new plant on the plan, with where it stands and the hedge or guild it belongs to: a hedge or guild keeps its
+   plants together, placed in the zone its middle lies in */
+const schedGroups = () => beds().filter(b => ['guild', 'hedge'].includes(areaKind(b)) || listItems(b).length);   // a hedge, a guild, or any area with its own plant list
+const schedGroupName = b => areaKind(b) === 'guild' ? guildName(b) : (b.name || '').trim() || areaDefault(b);
+function scheduleItems() {
+  const out = [], isEx = id => !!plantById(id)?.existing, gs = schedGroups().filter(b => ['guild', 'hedge'].includes(areaKind(b))).map(b => ({ b, P: bedPoly(b), a: bedAreaOf(b) })).sort((x, y) => x.a - y.a);   // plants placed one by one belong to the hedge or guild they stand in
+  const grpAt = (x, y) => gs.find(g => pointInPoly(x, y, g.P))?.b || null;
+  const add = (pid, qty, x, y, grp = grpAt(x, y)) => { if (qty && !isEx(pid)) out.push({ pid, qty, x, y, grp }); };
+  const od = S.g && anyOudolf(), o = od ? oudolfRegions() : null;   // in Oudolf beds the planting is counted from the size of its areas
+  for (const pl of S.g?.plantings || []) if (!(o && o.inc.has(pl.id))) add(pl.plantId, pl.qty || 1, pl.x, pl.y);
+  if (o) { for (const r of o.regions) add(r.pid, r.qty, r.lx, r.ly); for (const c of o.singles) add(c.pid, 1, c.x, c.y); }
+  for (const a of S.g?.areas || []) if (a.kind === 'drift' && a.plantId && a.pts?.length) add(a.plantId, driftQty(a), a.pts.reduce((t, q) => t + q[0], 0) / a.pts.length, a.pts.reduce((t, q) => t + q[1], 0) / a.pts.length);
+  for (const b of beds()) { const its = listItems(b); if (!its.length) continue; const [x, y] = innerPoint(bedPoly(b)), grp = b; for (const r of its) add(r.pid, r.qty, x, y, grp); }   // areas' plant lists, not placed one by one
+  const gz = new Map(schedGroups().map(b => [b, zoneAt(...innerPoint(bedPoly(b)))]));
+  for (const it of out) it.zone = it.grp ? gz.get(it.grp) : zoneAt(it.x, it.y);
+  return out;
+}
+/* zone: left out for the whole garden; a zone, or null for what lies outside every zone. grp: left out for any; a hedge or guild, or null for none */
+function scheduleRows(zone, grp, items = scheduleItems()) {
   const m = new Map();
-  const isEx = id => !!plantById(id)?.existing, here = zone === undefined ? () => true : (x, y) => zoneAt(x, y) === zone;
-  const od = S.g && anyOudolf(), inc = od ? oudolfRegions().inc : null;   // in Oudolf beds the planting is counted from the size of its areas
-  for (const pl of S.g?.plantings || []) if (!isEx(pl.plantId) && !(inc && inc.has(pl.id)) && here(pl.x, pl.y)) m.set(pl.plantId, (m.get(pl.plantId) || 0) + (pl.qty || 1));
-  if (od) { const o = oudolfRegions(); for (const r of o.regions) if (!isEx(r.pid) && here(r.lx, r.ly)) m.set(r.pid, (m.get(r.pid) || 0) + r.qty); for (const c of o.singles) if (!isEx(c.pid) && here(c.x, c.y)) m.set(c.pid, (m.get(c.pid) || 0) + 1); }
-  for (const a of S.g?.areas || []) if (a.kind === 'drift' && a.plantId && !isEx(a.plantId) && (zone === undefined || a.pts?.length && here(a.pts.reduce((t, q) => t + q[0], 0) / a.pts.length, a.pts.reduce((t, q) => t + q[1], 0) / a.pts.length))) m.set(a.plantId, (m.get(a.plantId) || 0) + driftQty(a));
-  for (const b of beds()) { if (zone !== undefined && !here(...innerPoint(bedPoly(b)))) continue; for (const r of listItems(b)) if (r.qty && !isEx(r.pid)) m.set(r.pid, (m.get(r.pid) || 0) + r.qty); }   // areas' plant lists, not placed one by one
+  for (const it of items) if ((zone === undefined || it.zone === zone) && (grp === undefined || it.grp === grp)) m.set(it.pid, (m.get(it.pid) || 0) + it.qty);
   return [...m.entries()].map(([id, qty]) => ({ p: plantById(id), id, qty })).sort((a, b) => (a.p?.common || '').localeCompare(b.p?.common || ''));
+}
+/* the schedule in parts: each zone, with its hedges and guilds under their own subheadings; then each hedge or guild that
+   lies outside every zone, as a part of its own; then the rest. null when the garden has no zones, hedges or guilds */
+function scheduleParts(pick = scheduleRows) {
+  const zs = zones(), items = scheduleItems(), gs = schedGroups().filter(g => items.some(it => it.grp === g)); if (!zs.length && !gs.length) return null;
+  const gz = g => items.find(it => it.grp === g)?.zone ?? null, sub = g => ({ name: schedGroupName(g), rows: pick(undefined, g, items) });
+  const parts = [...zs.map(z => ({ name: zoneName(z), rows: pick(z, null, items), subs: gs.filter(g => gz(g) === z).map(sub) })),
+    ...gs.filter(g => !gz(g)).map(g => ({ ...sub(g), subs: [] })),
+    { name: zs.length ? 'Outside any zone' : 'Elsewhere in the garden', rows: pick(null, null, items), subs: [] }];
+  for (const p of parts) { p.subs = p.subs.filter(q => q.rows.length); p.all = [...p.rows, ...p.subs.flatMap(q => q.rows)]; }
+  return parts.filter(p => p.all.length);
 }
 function existingRows() {
   const m = new Map();
@@ -498,9 +521,9 @@ function renderSchedule() {
   else {
     const rowHtml = r => { const each = num(r.p?.cost); return `<tr><td>${showCol(r.p) ? `<span class="fdot" style="background:${esc(showCol(r.p))}"></span>` : ''}${esc(r.p?.common || 'Missing species')}</td><td>${botHtml(r.p)}</td><td>${esc(ROLES[r.p?.role] || '')}</td><td>${esc(r.p?.supply || '')}</td><td>${esc(r.p?.supplier || '')}</td><td class="n">${r.qty}</td><td class="n">${priceOr(r.p, each)}</td><td class="n">${priceOr(r.p, each * r.qty)}</td></tr>`; };
     for (const r of rows) { total += num(r.p?.cost) * r.qty; count += r.qty; }
-    const zs = zones(), parts = zs.length ? [...zs.map(z => [zoneName(z), scheduleRows(z)]), ['Outside any zone', scheduleRows(null)]].filter(([, rs]) => rs.length) : null;   // split by zone, each with its own count and cost
+    const parts = scheduleParts();   // split by zone, hedge and guild, each zone with its own count and cost
     const zoneSum = rs => { const n = rs.reduce((t, r) => t + r.qty, 0), c = rs.reduce((t, r) => t + num(r.p?.cost) * r.qty, 0); return `<tr class="zsum"><td colspan="5"></td><td class="n">${n}</td><td></td><td class="n">${money(c)}</td></tr>`; };
-    t.innerHTML = `<thead><tr><th>Species</th><th>Botanical name</th><th>Layer</th><th>Supply</th><th>Supplier</th><th class="n">Qty</th><th class="n">Each</th><th class="n">Total</th></tr></thead><tbody>${parts ? parts.map(([nm, rs]) => `<tr class="zh"><th colspan="8">${esc(nm)}</th></tr>${rs.map(rowHtml).join('')}${zoneSum(rs)}`).join('') : rows.map(rowHtml).join('')}</tbody><tfoot><tr><td colspan="5">Plant supply${esc(unpricedNote(rows))}</td><td class="n">${count}</td><td></td><td class="n">${money(total)}</td></tr></tfoot>`;
+    t.innerHTML = `<thead><tr><th>Species</th><th>Botanical name</th><th>Layer</th><th>Supply</th><th>Supplier</th><th class="n">Qty</th><th class="n">Each</th><th class="n">Total</th></tr></thead><tbody>${parts ? parts.map(pt => `<tr class="zh"><th colspan="8">${esc(pt.name)}</th></tr>${pt.rows.map(rowHtml).join('')}${pt.subs.map(q => `<tr class="zsub"><th colspan="8">${esc(q.name)}</th></tr>${q.rows.map(rowHtml).join('')}`).join('')}${zoneSum(pt.all)}`).join('') : rows.map(rowHtml).join('')}</tbody><tfoot><tr><td colspan="5">Plant supply${esc(unpricedNote(rows))}</td><td class="n">${count}</td><td></td><td class="n">${money(total)}</td></tr></tfoot>`;
   }
   $('schedSum').textContent = rows.length ? `${rows.length} species · ${count} plants · ${money(total)}${unpricedNote(rows)}` : '';
   renderOrders(rows);

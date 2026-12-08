@@ -1182,8 +1182,9 @@ async function exportScheduleXlsx() {
     const line = r => [paletteNumber(r.id) || '', r.p.common || '', botText(r.p), ROLES[r.p.role] || '', r.p.supply || '', r.qty,
       r.p.cost == null || r.p.cost === '' ? '' : num(r.p.cost), r.p.cost == null || r.p.cost === '' ? '' : Math.round(num(r.p.cost) * r.qty * 100) / 100, r.p.supplier || ''];
     const sum = (rs, lbl) => ['', lbl, '', '', '', rs.reduce((t, r) => t + r.qty, 0), '', Math.round(rs.reduce((t, r) => t + num(r.p.cost) * r.qty, 0) * 100) / 100, ''];
-    const zs = zones(), body = !zs.length ? rows.map(line) : [...zs.map(z => [zoneName(z), pick(z)]), ['Outside any zone', pick(null)]].filter(([, rs]) => rs.length)   // split by zone, each with a subtotal
-      .flatMap(([nm, rs], i) => [...(i ? [[]] : []), ['', nm], ...rs.map(line), sum(rs, nm + ' total')]);
+    const parts = scheduleParts((z, g, its) => scheduleRows(z, g, its).filter(r => r.p).sort((a, b) => (paletteNumber(a.id) || 1e9) - (paletteNumber(b.id) || 1e9)));
+    const body = !parts ? rows.map(line) : parts   // split by zone, hedge and guild, each zone with a subtotal
+      .flatMap((pt, i) => [...(i ? [[]] : []), ['', pt.name], ...pt.rows.map(line), ...pt.subs.flatMap(q => [['', '  ' + q.name], ...q.rows.map(line)]), sum(pt.all, pt.name + ' total')]);
     const total = ['', 'Total', '', '', '', rows.reduce((t, r) => t + r.qty, 0), '', Math.round(rows.reduce((t, r) => t + num(r.p.cost) * r.qty, 0) * 100) / 100, ''];
     const ws = XLSX.utils.aoa_to_sheet([head, ...body, [], total]);
     ws['!cols'] = [5, 26, 34, 14, 14, 6, 10, 11, 20].map(w => ({ wch: w }));

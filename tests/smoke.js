@@ -3369,6 +3369,21 @@ test('zones: a dashed outline named on the plan; plants in it show their zone an
   ok(/Front garden/.test(await app.page.textContent('#inspector')), 'the selected plant shows its zone');
 });
 
+test('schedule: a hedge or guild is listed like a zone; one inside a zone sits under it with its own subheading', async open => {
+  const seed = sample();
+  seed['gardens/g1'].beds = [{ id: 'bZ', name: 'Front', kind: 'zone', pts: [[0.2, 0.2], [11.8, 0.2], [11.8, 3.6], [0.2, 3.6]] },
+    { id: 'gA', name: 'Apple guild', kind: 'guild', pts: [[3.4, 0.9], [4.6, 0.9], [4.6, 1.9], [3.4, 1.9]] },
+    { id: 'h1', name: 'Foraging hedge', kind: 'hedge', straight: true, pts: [[0.5, 7.4], [10.5, 7.4], [10.5, 8], [0.5, 8]], list: [{ pid: 'p2', qty: 20, typed: true }] }];
+  const app = await open(seed), p = app.page;
+  await app.go('schedule');
+  const rows = await p.$$eval('#sched tbody tr', l => l.map(r => (r.className ? r.className + ':' : '') + r.cells[0].textContent.trim()));
+  eq(rows, ['zh:Front', 'Rose', 'Salvia', 'Tulip', 'zsub:Apple guild', 'Lavender', 'zsum:', 'zh:Foraging hedge', 'Rose', 'zsum:', 'zh:Outside any zone', 'Apple', 'Geranium', 'zsum:'],
+    'the guild under its zone, the hedge as a part of its own, never "outside any zone"');
+  const sums = await p.$$eval('#sched tr.zsum', l => l.map(r => r.cells[1].textContent));
+  eq(sums, ['49', '20', '8'], 'the zone total counts its guild too');
+  ok(/^6 species · 77 plants/.test(await p.textContent('#schedSum')), 'whole garden: ' + await p.textContent('#schedSum'));
+});
+
 test('plan page key: a plant only in a hedge list shown beside the plan is not repeated under Not labelled', async open => {
   const mk = lx => { const seed = sample(); seed['gardens/g1'].underlay = null;
     seed['plants/q1'] = { common: 'Chokeberry', botanical: 'Aronia melanocarpa', role: 'shrub', spread: 1, height: 1.5 }; seed['gardens/g1'].palette.push('q1');
