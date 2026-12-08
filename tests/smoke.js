@@ -3424,7 +3424,7 @@ const bookletPlans = async app => {
   await app.page.click('#navPres');
   await app.page.waitForFunction(() => document.querySelectorAll('#presPages .bpage').length > 0, null, { timeout: 20000 });
   await app.page.waitForTimeout(2500);
-  return app.page.evaluate(() => ({ cover: +(document.querySelector('#presPages .bpage')?.innerText.match(/plan about 1:(\d+)/)?.[1] || 0),
+  return app.page.evaluate(() => ({ cover: +(document.querySelector('#presPages .bpage')?.innerText.match(/About 1:(\d+)/)?.[1] || 0),
     frames: Object.fromEntries(Object.entries(BK.plans || {}).map(([k, v]) => [k, v.vb])) }));
 };
 
@@ -3441,14 +3441,15 @@ test('themed garden: the booklet plan keeps its scale when the label columns can
 test('the cover names the plan scale as a standard scale on A1 by default; another sheet, the A4 page or none on request', async open => {
   const app = await open(themedGarden(), { hash: '#presentation' }), p = app.page;
   await p.waitForFunction(() => document.querySelectorAll('#presPages .bpage').length > 0, null, { timeout: 20000 }); await p.waitForTimeout(1500);
-  const plot = () => p.evaluate(() => [...document.querySelectorAll('#presPages .bcover .meta span')].find(x => x.previousElementSibling?.textContent === 'Plot')?.textContent);
-  eq(await plot(), `30 × 22 m, plan 1:${await p.evaluate(() => paperScale('A1'))} on A1`, 'A1 by default');
+  const plot = () => p.evaluate(() => [...document.querySelectorAll('#presPages .bcover .meta span')].find(x => x.previousElementSibling?.textContent === 'Scale')?.textContent);
+  eq(await plot(), `1:${await p.evaluate(() => paperScale('A1'))} on A1`, 'A1 by default, with no plot measurements');
   ok(await p.evaluate(() => [10, 20, 25, 50, 100, 200, 250, 500, 1000].includes(paperScale('A1'))), 'a standard scale');
   await app.presPage('cover');
   const set = async (v, re) => { await p.selectOption('[data-bk=coverScale]', v); await p.waitForFunction(r => new RegExp(r).test(document.querySelector('#presPages .bcover .meta')?.textContent || ''), re, { timeout: 10000 }).catch(() => {}); return plot(); };
-  ok(/^30 × 22 m, plan 1:\d+ on A3$/.test(await set('A3', 'on A3$')), 'A3 on request: ' + await plot());
-  ok(/^30 × 22 m, plan about 1:\d\d0? on this A4 page$/.test(await set('A4page', 'A4 page$')), 'the A4 page, to two figures: ' + await plot());
-  eq(await set('none', ' m$'), '30 × 22 m', 'or no scale');
+  ok(/^1:\d+ on A3$/.test(await set('A3', 'on A3$')), 'A3 on request: ' + await plot());
+  ok(/^About 1:\d\d0? on this A4 page$/.test(await set('A4page', 'A4 page$')), 'the A4 page, to two figures: ' + await plot());
+  await p.selectOption('[data-bk=coverScale]', 'none'); await p.waitForFunction(() => ![...document.querySelectorAll('#presPages .bcover .meta span')].some(x => x.textContent === 'Scale'), null, { timeout: 10000 }).catch(() => {});
+  eq(await plot(), undefined, 'or no scale row at all');
   eq((await app.store('gardens/g1')).booklet.coverScale, 'none', 'saved');
 });
 

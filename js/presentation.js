@@ -340,7 +340,7 @@ function bookletPages(planImg, forExport) {
   const lc = p => `var(--r-${layerOf(p.role)})`, bands = LAYER_ORDER.map(k => `<div style="background:var(--r-${k})"></div>`).join('');
   SEC.cover = () => pages.push({ cls: 'bcover', html: `<div class="strata">${bands}</div><div class="cl"><div>${logoUrl() ? `<img class="blogo" src="${esc(logoUrl())}" alt="">` : ''}<div class="eb" data-bkset="subtitle">${esc(b.subtitle || 'Planting proposal')}</div><h1>${esc(title)}</h1></div>
       <div style="display:flex;flex-direction:column;gap:22px">${b.intro ? `<div class="intro" data-bkset="intro">${esc(b.intro)}</div>` : ''}
-      <div class="meta">${g.client ? `<span>Client</span><span>${esc(g.client)}</span>` : ''}${b.site ? `<span>Site</span><span>${esc(b.site)}</span>` : ''}${b.designer ? `<span>Designer</span><span>${esc(b.designer)}</span>` : ''}${b.date ? `<span>Date</span><span>${esc(b.date)}</span>` : ''}${pal.length ? `<span>Planting</span><span>${pal.reduce((t, r) => t + r.qty, 0)} new plants, ${pal.length} species</span>` : ''}<span>Plot</span><span>${+num(g.width).toFixed(1)} × ${+num(g.depth).toFixed(1)} m{{scale}}</span></div></div></div>
+      <div class="meta">${g.client ? `<span>Client</span><span>${esc(g.client)}</span>` : ''}${b.site ? `<span>Site</span><span>${esc(b.site)}</span>` : ''}${b.designer ? `<span>Designer</span><span>${esc(b.designer)}</span>` : ''}${b.date ? `<span>Date</span><span>${esc(b.date)}</span>` : ''}${pal.length ? `<span>Planting</span><span>${pal.reduce((t, r) => t + r.qty, 0)} new plants, ${pal.length} species</span>` : ''}{{scale}}</div></div></div>
       <div class="cr">${planImg.clean ? `<img data-plan="clean" src="${planImg.clean}" alt="">` : ''}</div>`, foot: false });
   const PHT = phaseTotals(); let planScale = 0;
   SEC.plan = () => { for (const ph of planPhases()) {
@@ -449,7 +449,7 @@ function bookletPages(planImg, forExport) {
   }
   /* the pages in the order the designer has put them in; each remembers which part of the booklet it belongs to */
   for (const k of pageOrder(b)) if (b.pages[k]) { const n0 = pages.length; SEC[k](); pages.slice(n0).forEach(pg => { pg.sec = k; }); }
-  const cov = pages.find(pg => pg.cls === 'bcover'); if (cov) cov.html = cov.html.replace('{{scale}}', coverScaleText(b, b.pages.plan ? planScale : 0));
+  const cov = pages.find(pg => pg.cls === 'bcover'); if (cov) cov.html = cov.html.replace('{{scale}}', (t => t ? `<span>Scale</span><span>${t}</span>` : '')(coverScaleText(b, b.pages.plan ? planScale : 0)));
   return pages.map((pg, i) => `<div class="bpage ${pg.cls || ''}" data-sec="${pg.sec}">${pg.html.replace('{{sheet}}', `${i + 1} of ${pages.length}`)}${pg.foot === false ? '' : `<div class="bf"><span>${esc([b.designer, b.date].filter(Boolean).join(' · '))}</span><span>${i + 1} / ${pages.length}</span></div>`}</div>`);
 }
 function renderPresentation(full) {
@@ -954,8 +954,8 @@ const paperScale = paper => S.g ? sheetLayout({ ...sheetOpts(), paper, scale: 0 
 const roughScale = v => { const k = 10 ** Math.max(0, Math.floor(Math.log10(v)) - 1); return Math.round(v / k) * k; };
 function coverScaleText(b, a4) {
   const c = coverScaleOf(b); if (c === 'none') return '';
-  if (c !== 'A4page') { const s = paperScale(c); if (s) return `, plan 1:${s} on ${c}`; }
-  return a4 ? `, plan about 1:${roughScale(a4)} on this A4 page` : '';
+  if (c !== 'A4page') { const s = paperScale(c); if (s) return `1:${s} on ${c}`; }
+  return a4 ? `About 1:${roughScale(a4)} on this A4 page` : '';
 }
 function sheetOpts() { const s = S.g?.sheet || {}; return { paper: PAPER[s.paper] ? s.paper : 'A3', scale: SCALES.includes(+s.scale) ? +s.scale : 0, numbered: !!s.numbered, phase: +s.phase >= 1 && +s.phase <= phaseCount() ? Math.round(+s.phase) : 0, orient: ['landscape', 'portrait'].includes(s.orient) ? s.orient : 'auto' }; }
 function sheetLayout(o = sheetOpts()) {
