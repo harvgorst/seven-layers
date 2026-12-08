@@ -54,7 +54,7 @@ let PLAN_CSS = null, INK_CACHE = null;
 const MW = new Map(), MCTX = document.createElement('canvas').getContext('2d');
 function planFamily() { return S.print?.font || (PLAN_CSS ??= getComputedStyle(document.documentElement).getPropertyValue('--f-plan').trim() || GEORGIA); }
 /* the weights the plan uses: a sans face sets quantities in medium and names in semibold; the serif stays as it was */
-function planType() { const fam = planFamily(), sans = /sans/i.test(fam); return sans ? { fam, sans, num: 500, name: 600, bold: 600 } : { fam, sans, num: 400, name: 400, bold: 700 }; }
+function planType() { const fam = planFamily(), sans = /sans/i.test(fam); return sans ? { fam, sans, num: 500, name: 400, bold: 600 } : { fam, sans, num: 400, name: 400, bold: 700 }; }
 /* the width of txt at font-size 1, in the plan face */
 function textW(txt, weight = 400, fam = planFamily()) {
   const k = weight + '|' + fam + '|' + txt; let w = MW.get(k);

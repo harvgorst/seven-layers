@@ -928,7 +928,7 @@ test('the Label tool puts your own words on the plan; the toolbar steps the labe
   ok(await p.evaluate(() => document.activeElement?.id === 'txt-t'), 'the text box is ready to type in');
   await p.keyboard.type('Pond'); await p.waitForTimeout(200);
   const lab = () => p.evaluate(() => { const g = document.querySelector('#map g[data-kind=txt]'); return g ? { t: g.querySelector('text').textContent, x: +g.querySelector('text').getAttribute('x'), fs: +g.querySelector('text').getAttribute('font-size') } : null; });
-  let l = await lab(); eq(l?.t, 'Pond', 'the label is drawn'); ok(Math.abs(l.x - 4) < 0.05, 'where you clicked');
+  let l = await lab(); eq(l?.t, 'POND', 'the label is drawn, in capitals like an area\u2019s name'); ok(Math.abs(l.x - 4) < 0.05, 'where you clicked');
   pt = await app.planXY(9, 4); await p.mouse.click(pt.x, pt.y); await p.waitForTimeout(100);
   eq(await p.evaluate(() => S.g.texts.map(x => x.t)), ['Pond', ''], 'another click starts another label');
   await p.keyboard.press('Escape'); await p.waitForTimeout(100);
@@ -945,15 +945,15 @@ test('the Label tool puts your own words on the plan; the toolbar steps the labe
   eq(await p.evaluate(d => [normGarden('g1', d).texts?.length, cleanGarden({ ...d, id: 'g1' }).texts?.length], st), [1, 1], 'and read back when it loads or is restored from a backup');
   await p.locator('#map g[data-kind=txt] rect').click(); await p.keyboard.press('Delete'); await p.waitForTimeout(100);
   eq(await lab(), null, 'Delete removes the selected label');
-  await p.keyboard.press('Control+z'); await p.waitForTimeout(150); eq((await lab())?.t, 'Pond', 'and undo brings it back');
+  await p.keyboard.press('Control+z'); await p.waitForTimeout(150); eq((await lab())?.t, 'POND', 'and undo brings it back');
   await p.waitForTimeout(700); eq((await app.store('settings/prefs'))?.labelSize, 0.95, 'the label size is saved');
   await p.locator('#map g[data-kind=txt] rect').click();
   await p.fill('[data-txt=s]', '135'); await p.waitForTimeout(100); eq(await p.evaluate(() => S.g.texts[0].s), 1.35, 'a label takes any size in per cent');
   for (const k of ['b', 'i', 'u', 'k']) await p.click(`[data-txtf=${k}]`);
   await p.click('[data-txta=start]'); await p.click('[data-txtc="#2f5d8a"]'); await p.waitForTimeout(100);
   const f = await p.evaluate(() => { const t = document.querySelector('#map g[data-kind=txt] text'); return [t.textContent, t.getAttribute('font-weight'), t.getAttribute('font-style'), t.getAttribute('text-decoration'), t.getAttribute('text-anchor'), t.style.fill]; });
-  eq(f, ['POND', '400', 'italic', 'underline', 'start', 'rgb(47, 93, 138)'], 'plain weight, italic, underlined, capitals, left aligned, blue');
-  eq(await p.evaluate(() => cleanGarden({ ...S.g }).texts[0]).then(x => [x.b, x.i, x.u, x.k, x.a, x.c, x.s]), [false, true, true, true, 'start', '#2f5d8a', 1.35], 'the formatting survives a backup');
+  eq(f, ['Pond', '400', 'italic', 'underline', 'start', 'rgb(47, 93, 138)'], 'plain weight, italic, underlined, capitals off, left aligned, blue');
+  eq(await p.evaluate(() => cleanGarden({ ...S.g }).texts[0]).then(x => [x.b, x.i, x.u, x.k, x.a, x.c, x.s]), [false, true, true, false, 'start', '#2f5d8a', 1.35], 'the formatting survives a backup');
   await p.keyboard.press('Control+z'); await p.waitForTimeout(100); eq(await p.evaluate(() => S.g.texts[0].c), undefined, 'undo takes a formatting step back');
 });
 
@@ -1534,7 +1534,7 @@ test('plan lettering: Drafting table (the default) letters the plan in Plex Sans
   let app = await open(sample());
   const fam = () => app.page.$eval('#map text[pointer-events=auto]', t => getComputedStyle(t).fontFamily);
   ok(/IBM Plex Sans Condensed/.test(await fam()), 'Drafting table: Plex, got ' + await fam());
-  ok(await app.page.$$eval('#map text[pointer-events=auto]', ts => ts.some(t => t.querySelector('tspan')?.style.fontWeight === '500' && getComputedStyle(t).fontWeight === '600')), 'the count in medium, the code in semibold');
+  ok(await app.page.$$eval('#map text[pointer-events=auto]', ts => ts.some(t => t.querySelector('tspan')?.style.fontWeight === '500' && getComputedStyle(t).fontWeight === '400')), 'the count in medium, the code in regular, as a plant list\u2019s plants');
   await app.close();
   // a saved Eiderdown from before Drafting table existed was only ever the default, so it moves over; one chosen since stays
   app = await open({ ...sample(), 'settings/prefs': { theme: 'eiderdown' } });
@@ -3515,7 +3515,7 @@ test('a tall orchard site: the booklet plan prints its lettering at 8 pt at 10 p
 });
 
 test('themed garden: no booklet plan picture runs away, page by phase or all on one page', async open => {
-  const seed = themedGarden(); seed['gardens/g1'].booklet = { planDraw: 'print' };   // the print layout, which sizes its own lettering
+  const seed = themedGarden(); seed['gardens/g1'].booklet = { planDraw: 'print', coverScale: 'A4page' };   // the print layout, which sizes its own lettering
   const app = await open(seed);
   let r = await bookletPlans(app);
   for (const [k, vb] of Object.entries(r.frames)) ok(vb[0] < 30 * 6 && vb[1] < 22 * 6, `${k}: the picture stays within a few plot widths, got ${vb.map(v => v.toFixed(1)).join(' x ')} m`);

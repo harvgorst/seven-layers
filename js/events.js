@@ -237,10 +237,10 @@ app.addEventListener('click', e => {
 app.addEventListener('click', e => {   // a label's formatting
   const b = e.target.closest('[data-txtf],[data-txta],[data-txtc]'), x = b && (S.g?.texts || []).find(q => q.id === S.txtSel); if (!x) return;
   checkpoint(); const f = b.dataset.txtf;
-  if (f === 'b') x.b = x.b === false; else if (f) { if (x[f]) delete x[f]; else x[f] = true; }
+  if (f === 'b' || f === 'k') x[f] = x[f] === false; else if (f) { if (x[f]) delete x[f]; else x[f] = true; }
   if (b.dataset.txta) { if (b.dataset.txta === 'middle') delete x.a; else x.a = b.dataset.txta; }
   if (b.dataset.txtc != null) { if (b.dataset.txtc) x.c = b.dataset.txtc; else delete x.c; }
-  if (x.b !== false) delete x.b;
+  if (x.b !== false) delete x.b; if (x.k !== false) delete x.k;
   saveGarden(); renderInspector(); renderMap();
 });
 app.addEventListener('click', e => { const b = e.target.closest('[data-bedshape]'); if (!b) return; S.bedShape = b.dataset.bedshape; S.bedDraw = { pts: [] }; renderInspector(); renderMap(); });

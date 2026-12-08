@@ -286,7 +286,7 @@ function findSel() {
 }
 /* your own labels on the plan (the Label tool): a label left empty when you move on is dropped */
 const TXT_COLS = [['', 'Plan lettering'], ['#222222', 'Black'], ['#6f6f6f', 'Grey'], ['#2f6b3a', 'Green'], ['#2f5d8a', 'Blue'], ['#8a5a2b', 'Brown'], ['#a8322a', 'Red']];
-const txtStyle = x => ({ bold: x.b !== false, italic: !!x.i, under: !!x.u, caps: !!x.k, align: ['start', 'end'].includes(x.a) ? x.a : 'middle', col: TXT_COLS.some(c => c[0] && c[0] === x.c) ? x.c : '' });
+const txtStyle = x => ({ bold: x.b !== false, italic: !!x.i, under: !!x.u, caps: x.k !== false,   /* set by default like an area's name on the plan: capitals, spaced, semibold */ align: ['start', 'end'].includes(x.a) ? x.a : 'middle', col: TXT_COLS.some(c => c[0] && c[0] === x.c) ? x.c : '' });
 function setTxtSel(id) { const was = S.txtSel; S.txtSel = id || null; if (was && was !== id && S.g?.texts) { const x = S.g.texts.find(q => q.id === was); if (x && !String(x.t || '').trim()) { S.g.texts = S.g.texts.filter(q => q !== x); saveGarden(); } } }
 function select(kind, id) { setTxtSel(null); S.sel = kind ? { kind, id } : null; S.multi = []; S.blockSel = null; S.lblSel = null; if (S.confirm === 'underlay') S.confirm = null; renderInspector(); renderMap(); }
 function isSelected(kind, id) { return (S.sel?.kind === kind && S.sel.id === id) || S.multi.some(m => m.kind === kind && m.id === id); }
