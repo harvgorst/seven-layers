@@ -265,7 +265,7 @@ const RINGS = []; for (let r = 1; r <= 9; r++) for (let a = 0; a < 8 * r; a++) {
 function placeOnPlan(LBL, halo, ls, wires = []) {
   const out = new Array(LBL.length);
   if (!LBL.length) return out;
-  const PT = planType(), wk = planWk();
+  const PT = planType(), wk = planWk(), pW = num(S.g.width), pD = num(S.g.depth), reach = Math.max(pW, pD) * 0.08;
   const size = l => {
     if (l.w != null) return { w: l.w, h: l.h ?? l.size * 1.2 };
     if (l.len == null && !l.wk && l.txt) return { w: Math.max(textW(plainText(l.txt), l.o.bold ? PT.bold : PT.name), 0.3) * l.size * 1.04, h: l.size * 1.2 };
@@ -307,15 +307,18 @@ function placeOnPlan(LBL, halo, ls, wires = []) {
       }
     }
     const blocked = clash;
+    /* on a print a name moved aside stays near the plot: pushed far out by a crowd, it would widen the picture, shrink
+       every name in it, and the lettering correction would push it further still */
+    const nearPlot = c => !S.print || (c.x0 >= -reach && c.x1 <= pW + reach && c.y0 >= -reach && c.y1 <= pD + reach);
     if (!l.fixed && x === l.x && blocked(b)) {
       const tries = [], sx = d.w * 0.55 + d.h * 0.3, sy = d.h;
       for (const [s, c, r] of RINGS) tries.push([s * r * sx, -c * r * sy, (s * r * sx / d.w) ** 2 + (c * r * sy / d.h) ** 2]);
       tries.sort((p, q) => p[2] - q[2]);   // nearest first, measured in label widths and heights
       let found = false;
-      for (const [dx, dy] of tries) { const c = boxAt(l, l.x + dx, l.y + dy, d); if (!blocked(c)) { x = l.x + dx; y = l.y + dy; b = c; found = true; break; } }
+      for (const [dx, dy] of tries) { const c = boxAt(l, l.x + dx, l.y + dy, d); if (!blocked(c) && nearPlot(c)) { x = l.x + dx; y = l.y + dy; b = c; found = true; break; } }
       if (!found) {   // nowhere clear nearby: the spot (in the nearer half of the search) where it covers the least of the others
         let least = overlap(b);
-        for (const [dx, dy] of tries.slice(0, tries.length / 2)) { const c = boxAt(l, l.x + dx, l.y + dy, d), o = overlap(c); if (o < least - 1e-9) { least = o; x = l.x + dx; y = l.y + dy; b = c; } }
+        for (const [dx, dy] of tries.slice(0, tries.length / 2)) { const c = boxAt(l, l.x + dx, l.y + dy, d); if (!nearPlot(c)) continue; const o = overlap(c); if (o < least - 1e-9) { least = o; x = l.x + dx; y = l.y + dy; b = c; } }
       }
     }
     if (!(S.drag?.lbl && S.drag.moved && l.o?.key === S.drag.key)) keep(b);   // the label being dragged pushes no others aside, so the one it will join stays put

@@ -877,7 +877,7 @@ function printRender(font) {
     const px = mf * Math.max(...S.print.cells.map(([cw, ch]) => Math.min(cw / box[2], ch / box[3])));
     const want = 11.2 * Math.min(S.print.ls || 1, S.print.fz || 1);   // the smallest lettering at 8 pt, or the size picked for it
     if (!(px > 0) || Math.abs(px - want) < 0.4) break;
-    S.print.fix = clamp((S.print.fix || 1) * want / px, 0.5, 2); renderMap();   // a correction, never a runaway markup = svg.innerHTML; vb = svg.getAttribute('viewBox');
+    S.print.fix = clamp((S.print.fix || 1) * want / px, 0.5, 2); renderMap(); markup = svg.innerHTML; vb = svg.getAttribute('viewBox');   // a correction, never a runaway
   }
   return { markup, vb };
 }

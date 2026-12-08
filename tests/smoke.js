@@ -3367,6 +3367,19 @@ test('themed garden: the booklet plan keeps its scale when the label columns can
   eq(app.errors, [], 'no page errors');
 });
 
+test('a tall orchard site: the booklet plan prints its lettering at 8 pt, as corrected', async open => {
+  const app = await open(require('./orchard-garden').orchardGarden()), p = app.page;
+  await p.click('#navPres');
+  await p.waitForFunction(() => document.querySelectorAll('#presPages .bpage').length > 0, null, { timeout: 20000 }); await p.waitForTimeout(2500);
+  const pt = await p.evaluate(() => {
+    const pg = document.querySelector('#presPages .bpage[data-sec="plan"]'), ib = pg.querySelector('img, svg').getBoundingClientRect(), k = pg.getBoundingClientRect().width / pg.offsetWidth;
+    const d = new DOMParser().parseFromString(BK.plans.clean.svg, 'image/svg+xml'), vb = d.documentElement.getAttribute('viewBox').split(' ').map(Number);
+    const upp = Math.max(vb[2] / (ib.width / k), vb[3] / (ib.height / k));
+    return Math.min(...[...d.querySelectorAll('text')].filter(t => t.textContent.trim()).map(t => +t.getAttribute('font-size')).filter(Boolean)) / upp * 0.75;
+  });
+  ok(pt > 7.6 && pt < 8.6, 'the smallest lettering on the plan page is near 8 pt, got ' + pt.toFixed(2));
+});
+
 test('themed garden: no booklet plan picture runs away, page by phase or all on one page', async open => {
   const app = await open(themedGarden());
   let r = await bookletPlans(app);
