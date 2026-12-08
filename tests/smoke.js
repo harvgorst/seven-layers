@@ -313,6 +313,23 @@ test('cover details: add a line, rename one, take one away; empty lines are left
   eq(app.errors, [], 'no errors');
 });
 
+test('cover details: drag a line by its grip to move it, or use the arrow keys; Undo puts it back', async open => {
+  const seed = sample(); seed['gardens/g1'].booklet = { designer: 'Fern & Co', site: 'Elm Road' };
+  const app = await open(seed, { hash: '#presentation' }), p = app.page; await p.waitForSelector('#presPages .bcover'); await app.presPage('cover');
+  const names = () => p.$$eval('.metarow [data-mf=l]', l => l.map(x => x.value));
+  const cover = () => p.$$eval('#presPages .bcover .meta > span', l => l.filter((_, i) => i % 2 === 0).map(x => x.textContent));
+  const g = await p.locator('[data-mgrip="3"]').boundingBox(), t = await p.locator('[data-mgrip="0"]').boundingBox();
+  await p.mouse.move(g.x + g.width / 2, g.y + g.height / 2); await p.mouse.down(); await p.mouse.move(t.x + t.width / 2, t.y + 2, { steps: 8 }); await p.mouse.up(); await p.waitForTimeout(700);
+  eq(await names(), ['Date', 'Client', 'Site', 'Designer', 'Planting', 'Scale'], 'Date dragged to the top');
+  eq((await cover()).slice(0, 2), ['Date', 'Client'], 'and the cover follows');
+  await p.focus('[data-mgrip="0"]'); await p.keyboard.press('ArrowDown'); await p.keyboard.press('ArrowDown'); await p.waitForTimeout(400);
+  eq(await names(), ['Client', 'Site', 'Date', 'Designer', 'Planting', 'Scale'], 'two steps down with the arrow keys');
+  ok(await p.evaluate(() => document.activeElement?.dataset.mgrip === '2'), 'the grip keeps the focus as it moves');
+  await p.evaluate(() => document.activeElement?.blur()); await p.keyboard.press('Control+z'); await p.waitForTimeout(500);
+  eq(await names(), ['Client', 'Date', 'Site', 'Designer', 'Planting', 'Scale'], 'Undo takes back the last step');
+  eq(app.errors, [], 'no errors');
+});
+
 test('booklet settings survive a reload', async open => {
   const seed = sample(); seed['gardens/g1'].booklet = { designer: 'Fern & Co', lines: [{ label: 'Design fee', amount: 650 }] };
   const app = await open(seed, { hash: '#presentation' });

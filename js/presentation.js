@@ -531,12 +531,29 @@ const presField = (label, ctl) => `<label class="field"><span>${label}</span>${c
 const META_AUTO = { client: 'From Garden settings', planting: 'Counted from the plan', scale: 'Set below' }, META_KEYS = ['client', 'site', 'designer', 'date', 'planting', 'scale'];
 const META_DEFAULT = () => [['client', 'Client'], ['site', 'Site'], ['designer', 'Designer'], ['date', 'Date'], ['planting', 'Planting'], ['scale', 'Scale']].map(([k, l]) => ({ k, l }));
 const coverMeta = b => Array.isArray(b.meta) ? b.meta : META_DEFAULT();
+/* a cover line moved from one place in the list to another; Undo puts it back */
+function moveMeta(from, to) {
+  const b = bk(), m = coverMeta(b).map(x => ({ ...x })); to = clamp(to, 0, m.length - 1); if (from === to || !m[from]) return;
+  pushHistory(JSON.stringify(S.g)); m.splice(to, 0, m.splice(from, 1)[0]); b.meta = m; S.g.booklet = b; saveGarden(); renderPresSettings(); renderPages();
+  $('presSet').querySelector(`[data-mgrip="${to}"]`)?.focus();
+}
+/* drag a line by its grip: the row follows the pointer and the others make room; it settles where it is let go */
+$('presSet').addEventListener('pointerdown', e => {
+  const g = e.target.closest('[data-mgrip]'); if (!g || e.button) return; e.preventDefault();
+  const list = g.closest('.metalist'), row = g.closest('.metarow'), rows = [...list.children], from = +g.dataset.mgrip, y0 = e.clientY, h = row.offsetHeight + 6;
+  let to = from; g.setPointerCapture(e.pointerId); row.classList.add('dragging');
+  const move = ev => { const dy = ev.clientY - y0; to = clamp(from + Math.round(dy / h), 0, rows.length - 1); row.style.transform = `translateY(${dy}px)`;
+    rows.forEach((r, i) => { if (r === row) return; const sh = from < to && i > from && i <= to ? -h : from > to && i < from && i >= to ? h : 0; r.style.transform = sh ? `translateY(${sh}px)` : ''; }); };
+  const up = () => { g.removeEventListener('pointermove', move); g.removeEventListener('pointerup', up); g.removeEventListener('pointercancel', up); rows.forEach(r => { r.style.transform = ''; }); row.classList.remove('dragging'); if (to !== from) moveMeta(from, to); };
+  g.addEventListener('pointermove', move); g.addEventListener('pointerup', up); g.addEventListener('pointercancel', up);
+});
+$('presSet').addEventListener('keydown', e => { const g = e.target.closest('[data-mgrip]'); if (!g || !['ArrowUp', 'ArrowDown'].includes(e.key)) return; e.preventDefault(); moveMeta(+g.dataset.mgrip, +g.dataset.mgrip + (e.key === 'ArrowUp' ? -1 : 1)); });
 const presChoice = (attr, label, opts, v) => `<select ${attr} aria-label="${label}">${opts.map(([o, l]) => `<option value="${o}"${String(v) === String(o) ? ' selected' : ''}>${l}</option>`).join('')}</select>`;
 function presPanel(k, b) {
   const grp = t => `<div class="pgrp">${t}</div>`;
   if (k === 'cover') return `      <p class="note">The garden name and client come from Garden settings.</p>
       ${presField('Heading', `<input type="text" data-bk="subtitle" value="${esc(b.subtitle)}">`)}
-      ${grp('Details')}<div class="metalist">${coverMeta(b).map((m, i) => `<div class="metarow"><input type="text" data-meta="${i}" data-mf="l" value="${esc(m.l || '')}" placeholder="Name" aria-label="Name of detail ${i + 1}">${META_AUTO[m.k] ? `<span class="metaauto">${m.k === 'client' && S.g.client ? esc(S.g.client) : META_AUTO[m.k]}</span>` : `<input type="text" data-meta="${i}" data-mf="v" value="${esc(META_KEYS.includes(m.k) ? b[m.k] || '' : m.v || '')}" placeholder="${m.k === 'site' ? 'Address or site name' : m.k === 'designer' ? 'Your name or studio' : 'Text'}" aria-label="${esc(m.l || 'Detail')}">`}<button class="btn sm" type="button" data-metadel="${i}" aria-label="Remove ${esc(m.l || 'this detail')}" title="Remove">×</button></div>`).join('')}</div>
+      ${grp('Details')}<div class="metalist">${coverMeta(b).map((m, i) => `<div class="metarow" data-mrow="${i}"><button type="button" class="metagrip" data-mgrip="${i}" aria-label="Move ${esc(m.l || 'this line')}: drag, or use the up and down arrow keys" title="Drag to move">⠿</button><input type="text" data-meta="${i}" data-mf="l" value="${esc(m.l || '')}" placeholder="Name" aria-label="Name of detail ${i + 1}">${META_AUTO[m.k] ? `<span class="metaauto">${m.k === 'client' && S.g.client ? esc(S.g.client) : META_AUTO[m.k]}</span>` : `<input type="text" data-meta="${i}" data-mf="v" value="${esc(META_KEYS.includes(m.k) ? b[m.k] || '' : m.v || '')}" placeholder="${m.k === 'site' ? 'Address or site name' : m.k === 'designer' ? 'Your name or studio' : 'Text'}" aria-label="${esc(m.l || 'Detail')}">`}<button class="btn sm" type="button" data-metadel="${i}" aria-label="Remove ${esc(m.l || 'this detail')}" title="Remove">×</button></div>`).join('')}</div>
       <div class="row"><button class="btn sm" type="button" data-metaadd>Add line</button>${Array.isArray(b.meta) ? '<button class="btn sm" type="button" data-metareset>Put back the usual lines</button>' : ''}</div>
       <p class="note">Lines left empty are not shown on the cover.</p>
       <div class="field"><span>Logo</span><div class="row" style="flex-wrap:nowrap;align-items:center">${logoUrl() ? `<img src="${esc(logoUrl())}" alt="Your logo" style="max-width:96px;max-height:40px;object-fit:contain">` : ''}<label class="btn sm" style="cursor:pointer">${logoUrl() ? 'Replace' : 'Add your logo'}<input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml,.svg" data-logo hidden></label>${logoUrl() ? '<button class="btn sm" type="button" data-logodel>Remove</button>' : ''}</div></div>

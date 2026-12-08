@@ -432,7 +432,12 @@ input.sw:disabled, .presset label.checks > input[type=checkbox]:disabled { opaci
   .psetgrip::before { content: ""; position: absolute; left: 50%; top: 8px; width: 40px; height: 4px; margin-left: -20px; border-radius: 2px; background: var(--line); }
 }
 .metalist { display: flex; flex-direction: column; gap: 6px; }
-.metarow { display: grid; grid-template-columns: 6.2em minmax(0, 1fr) 26px; gap: 6px; align-items: center; }
+.metarow { display: grid; grid-template-columns: 18px 6.2em minmax(0, 1fr) 26px; transition: transform .15s; }
+.metarow.dragging { transition: none; position: relative; z-index: 2; background: var(--bg); box-shadow: 0 4px 12px rgba(20, 18, 15, 0.18); border-radius: 6px; }
+.metagrip { all: unset; cursor: grab; color: var(--muted); font-size: 15px; line-height: 1; text-align: center; touch-action: none; padding: 6px 0; border-radius: 4px; }
+.metagrip:focus-visible { outline: 2px solid var(--accent); }
+.metarow.dragging .metagrip { cursor: grabbing; }
+.metarow { gap: 6px; align-items: center; }
 .metarow input { min-width: 0; }
 .metaauto { font-size: 12.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-left: 2px; }
 .bkline { display: grid; grid-template-columns: 1fr 88px 28px; gap: 6px; align-items: center; }

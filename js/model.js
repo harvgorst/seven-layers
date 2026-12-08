@@ -123,7 +123,7 @@ function pushHistory(entry) { S.history.push(entry); if (S.history.length > 60) 
 function clearHistory() { S.history = S.history.filter(e => typeof e !== 'string'); S.future = S.future.filter(e => typeof e !== 'string'); updateUndo(); }
 function updateUndo() { for (const id of ['undoBtn', 'dbUndo']) { const b = $(id); if (b) b.disabled = !S.history.length; } for (const id of ['redoBtn', 'dbRedo']) { const b = $(id); if (b) b.disabled = !S.future.length; } }
 function checkpoint() { if (S.g) pushHistory(JSON.stringify(S.g)); }
-function restoreGarden(json) { S.g = JSON.parse(json); S.multi = []; if (S.sel && !findSel()) S.sel = null; if (S.bedSel && !beds().some(b => b.id === S.bedSel)) S.bedSel = null; if (S.blockSel && !(S.g.blocks || []).some(b => b.id === S.blockSel)) S.blockSel = null;   /* nothing left selected that undo took away */ saveGarden(); renderAll(); }
+function restoreGarden(json) { S.g = JSON.parse(json); S.multi = []; if (S.sel && !findSel()) S.sel = null; if (S.bedSel && !beds().some(b => b.id === S.bedSel)) S.bedSel = null; if (S.blockSel && !(S.g.blocks || []).some(b => b.id === S.blockSel)) S.blockSel = null;   /* nothing left selected that undo took away */ const ps = $('presSet'); if (ps) delete ps.dataset.for;   /* the booklet settings shown afresh too */ saveGarden(); renderAll(); }
 /* species edits are kept in the same undo list as { plants: [{ id, before, after }] } */
 async function applyPlantChange(entry, side) {
   let failed = 0;
