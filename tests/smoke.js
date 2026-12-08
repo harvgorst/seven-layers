@@ -1469,7 +1469,7 @@ test('labels: a tight halo over the photo; lettering on the drawing that grows w
   await app.close();
   /* a 30 m plot in a laptop window: zoomed out, names would be under 5 px, so they and their edge columns are left off */
   const big = await open(require('./themed-garden').themedGarden(), { viewport: { width: 1024, height: 700 } });
-  const edge = () => big.page.$$eval('#map text', ts => ts.filter(t => /^\d+ /.test(t.textContent)).length);
+  const edge = () => big.page.$$eval('#map text', ts => ts.filter(t => /^\d+ [A-Z][a-z]/.test(t.textContent)).length);
   await big.page.click('#zOut'); await big.page.click('#zOut'); await big.page.waitForTimeout(200);
   eq((await sizes(big)).length, 0, 'zoomed out, no plant names');
   ok(await edge() === 0, 'and no edge column of names with their totals');

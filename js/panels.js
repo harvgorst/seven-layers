@@ -495,7 +495,7 @@ function renderSchedule() {
 /* a botanical name as it is written: the Latin in italics, the cultivar upright in single quotes, so two cultivars of one
    species are never listed as the same plant (on an order a nursery would otherwise read three "Tulipa" lines as one) */
 const cvOf = p => withCultivar('', p).replace(/^ ‘|’$/g, '');
-const botText = p => { const l = latinOf(p) || p?.botanical || '', c = cvOf(p); return c ? `${l} ‘${c}’` : l; };
+const botText = p => withCultivar(p?.botanical || '', p);   // as written, with the cultivar added only when the name lacks it
 const botHtml = p => { const l = latinOf(p) || p?.botanical || '', c = cvOf(p); return `<i>${esc(l)}</i>${c ? ` ‘${esc(c)}’` : ''}`; };
 function orderGroups(rows = scheduleRows()) {
   const m = new Map();

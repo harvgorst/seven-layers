@@ -421,17 +421,16 @@ function renderMap() {
   /* a booklet picture is told the space it will fill on the page (pr.cells, in px of an A4 sheet 1123 px wide, so 0.75 pt a px),
      and its lettering is settled so the smallest prints at 11.2 px, a little over 8 pt, however big the site: the plant labels
      (names at 0.68 of the label size, an area's plant count at 0.62) and the edge figures (0.9 of fs) each on their own. The
-     margin round the plot grows to hold the figures. The biggest cell wins: the page takes whichever way up draws it larger. */
+     margin round the plot stays as drawn (printBox takes in any figure past it). The biggest cell wins: the page takes whichever way up draws it larger. */
   if (pr?.cells) {
     const T = 11.2 * (pr.fix || 1), lsz = num(S.prefs.labelSize, 1), minL = (beds().some(b => listTotal(b)) ? 0.62 : 0.68) * lsz, fs1 = fs, pad1 = pad;
     /* names in a column down each side print at 8 pt whatever the scale, so each column takes a fixed width of the page.
-       When the two would take more than half the widest cell, there's no scale at which plan and columns both fit (the sizes
-       would only grow and the plan shrink to nothing), so the names go on the plan instead, as on a scaled sheet */
-    if (edgeLabels() && 2 * edgeEx(1, 0, false) * T * (pr.ls || 1) / minL > Math.max(...pr.cells.map(([cw]) => cw)) / 2) pr.noEdge = true;
+       As the two near the cell's whole width the plan shrinks towards nothing (past it, no size fits and the sizes run away), so
+       once they would take more than two thirds of the widest cell the names go on the plan instead, as on a scaled sheet */
+    if (edgeLabels() && 2 * edgeEx(1, 0, false) * T * (pr.ls || 1) / minL > Math.max(...pr.cells.map(([cw]) => cw)) * 2 / 3) pr.noEdge = true;
     for (let i = 0; i < 5; i++) {
       const e = edgeEx(lfs, pad, false), pp = Math.min(...pr.cells.map(([cw, ch]) => Math.max((W + pad * 2 + e * 2) / cw, (D + pad * 2 + fs * 3) / ch)));
       lfs = Math.max(fs0 * Math.min(1, pr.ls || 1), T * (pr.ls || 1) * pp / minL); fs = Math.max(fs1 * Math.min(1, pr.fz || 1), T * (pr.fz || 1) * pp / 0.9);   // the booklet's own name and figure sizes
-      pad = Math.max(pad1, fs * 2.8);
     }
   }
   const ex = edgeEx(lfs, pad, false), vw = (W + pad * 2 + ex * 2) / S.zoom, vh = (D + pad * 2) / S.zoom;
