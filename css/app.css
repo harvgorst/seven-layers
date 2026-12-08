@@ -16,7 +16,7 @@
 
 :root { color-scheme: light; }
 html, body { height: 100%; }
-body { background: var(--paper); color: var(--ink); font-family: var(--f-body); font-size: 14px; line-height: 1.45; }
+body { margin: 0; background: var(--paper); color: var(--ink); font-family: var(--f-body); font-size: 14px; line-height: 1.45; }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 button, input, select, output { font: inherit; color: inherit; }
@@ -374,7 +374,7 @@ input.sw:checked { background: var(--accent); }
 input.sw:checked::after { left: 13px; }
 input.sw:disabled { opacity: 0.5; cursor: default; }
 .prespages { grid-area: pages; }
-.presset { grid-area: set; overflow: auto; min-height: 0; display: flex; flex-direction: column; gap: 14px; padding: 0 4px 24px; }
+.presset { grid-area: set; overflow: auto; scrollbar-gutter: stable; min-height: 0; display: flex; flex-direction: column; gap: 14px; padding: 0 8px 24px 4px; }   /* the gutter keeps a scrollbar, overlay or not, off the inputs */
 .psethead h3 { font-family: var(--f-display); font-size: 19px; font-weight: 600; margin: 3px 0 0; }
 .psethead .note { margin: 6px 0 0; }
 .psetgrip { display: none; }
@@ -399,14 +399,14 @@ input.sw:disabled { opacity: 0.5; cursor: default; }
   .pthumb { min-width: 96px; } .pthimg { width: 96px; height: 70px; }
   .pthpage { transform: scale(0.78); }
   .pthimg:hover .pthpage { transform: scale(0.78); }
-  .presset { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; max-height: 84px; overflow: hidden; gap: 12px; padding: 0 16px 16px; background: var(--panel); border-top: 1px solid var(--line); border-radius: 14px 14px 0 0; box-shadow: 0 -6px 20px rgba(20, 18, 15, 0.15); transition: max-height .25s; }
+  .presset { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; max-height: 84px; overflow: hidden; gap: 12px; padding: 0 16px 16px; scrollbar-gutter: auto; background: var(--panel); border-top: 1px solid var(--line); border-radius: 14px 14px 0 0; box-shadow: 0 -6px 20px rgba(20, 18, 15, 0.15); transition: max-height .25s; }
   .presset.open { max-height: 75vh; overflow: auto; }
   .psethead { cursor: pointer; }
   .psetgrip { display: block; width: 100%; height: 20px; border: 0; padding: 0; background: none; cursor: pointer; position: relative; }
   .psetgrip::before { content: ""; position: absolute; left: 50%; top: 8px; width: 40px; height: 4px; margin-left: -20px; border-radius: 2px; background: var(--line); }
 }
 .bkline { display: grid; grid-template-columns: 1fr 88px 28px; gap: 6px; align-items: center; }
-.prespages { overflow: auto; min-height: 0; display: flex; flex-direction: column; align-items: center; gap: 18px; padding: 4px 4px 24px; }
+.prespages { overflow: auto; scrollbar-gutter: stable; min-height: 0; display: flex; flex-direction: column; align-items: center; gap: 18px; padding: 4px 4px 24px; }
 .pwrap { flex: none; box-shadow: 0 6px 24px rgba(20, 18, 15, 0.14); border-radius: 2px; overflow: hidden; }
 .pwrap > .bpage { transform-origin: 0 0; }
 /* booklet page: A4 landscape at 96 dpi */

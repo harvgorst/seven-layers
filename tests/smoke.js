@@ -2722,7 +2722,7 @@ test('a boundary line: an area that is just its outline, picked on its line, wit
   const seed = sample(); seed['gardens/g1'].underlay = null; seed['gardens/g1'].plantings = [];
   seed['gardens/g1'].beds = [{ id: 'bL', pts: [[1, 1], [11, 1], [11, 7.5], [1, 7.5]], straight: true, name: 'Site' }];
   const app = await open(seed), p = app.page;
-  await p.keyboard.press('b'); await app.clickPlan(1, 4); await p.waitForTimeout(100);
+  await p.keyboard.press('b'); await app.clickPlan(1.2, 4); await p.waitForTimeout(100);   // just inside: until it is a line it is picked from within
   await p.selectOption('#bed-type', 'line'); await p.waitForTimeout(900);
   eq((await app.store('gardens/g1')).beds[0].kind, 'line', 'saved as a boundary line');
   const look = await p.evaluate(() => { const g = document.querySelector('[data-kind=bed][data-id=bL]'); return { fills: [...g.querySelectorAll('path')].map(x => getComputedStyle(x).fill), text: document.querySelector('#map').textContent.includes('SITE') }; });
