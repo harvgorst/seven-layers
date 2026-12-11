@@ -3619,4 +3619,18 @@ test('themed garden: order lists, the schedule and its copy keep two cultivars o
   eq(app.errors, [], 'no page errors');
 });
 
+test('booklet: the Plant column heading on a planting-order page can be retyped, and Escape or clearing restores it', async open => {
+  const seed = sample(); seed['gardens/g1'].underlay = null;
+  seed['gardens/g1'].beds = [{ id: 'h1', name: 'Foraging hedge', kind: 'hedge', straight: true, pts: [[0.5, 7.4], [10.5, 7.4], [10.5, 8], [0.5, 8]], list: [{ pid: 'p2', qty: 1 }, { pid: 'p4', qty: 10, typed: true }], seq: [{ pid: 'p2' }, { pid: 'p4' }] }];
+  const app = await open(seed, { viewport: { width: 1300, height: 900 } }), p = app.page;
+  await app.go('presentation'); await p.waitForSelector('.bpage .bslist');
+  const th = '.bpage .bslist th.bth';
+  ok(await p.$eval(th, e => e.isContentEditable), 'the heading is editable');
+  await p.click(th); await p.keyboard.press('Control+A'); await p.keyboard.type('Plant Schedule'); await p.keyboard.press('Enter'); await p.waitForTimeout(150);
+  eq(await p.$eval(th, e => e.textContent), 'Plant Schedule', 'the new wording shows');
+  await p.waitForTimeout(400);
+  eq(await p.$eval(th, e => e.textContent), 'Plant Schedule', 'and stays after the page is drawn again');
+  eq(app.errors, [], 'no page errors');
+});
+
 run();
