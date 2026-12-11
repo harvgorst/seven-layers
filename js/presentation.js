@@ -409,12 +409,12 @@ function bookletPages(planImg, forExport) {
     // a guild carried over onto the next page gets its name again there
     const owner = gr.flatMap(gd => gd.items.map(() => gd.name)), cont = (part, i) => part.map((r, j) => i && !j && r.startsWith('<tr>') ? r.replace('<td></td>', `<td><b>${esc(owner[i * perPage(16)])}</b> <span class="cmn">cont.</span></td>`) : r);
     chunk(rows, perPage(16)).map((part, i) => cont(part, i)).forEach((part, i, all) => pages.push({ html: `${head(groupsTitle())}<h3>${groupsTitle()}${all.length > 1 ? ` <span class="pg">${i + 1} / ${all.length}</span>` : ''}</h3><p class="bsub">${hasList() ? 'Plants grouped together, from the tallest layer down' : 'Groups of plants that support each other, from the tallest layer down'}</p>
-      <table class="btable"><thead><tr><th>${hasList() ? 'Group' : 'Guild'}</th><th>Layer</th><th>Plant</th><th class="n">Qty</th></tr></thead><tbody>${part.join('')}</tbody></table>` }));
+      <table class="btable"><thead><tr><th>${hasList() ? 'Group' : 'Guild'}</th><th>Layer</th><th class="bth">Plant</th><th class="n">Qty</th></tr></thead><tbody>${part.join('')}</tbody></table>` }));
     for (const gd of sq) {
       const st = seqSteps(gd.b), items = chunk(gd.items, perPage(16)), steps = chunk(st, perPage(48)), n = Math.max(items.length, steps.length), tot = gd.items.reduce((t, r) => t + r.qty, 0);
       const len = areaLength(gd.b), sub = [areaKind(gd.b) === 'hedge' ? `Hedge about ${len.toFixed(1)} m long` : `About ${len.toFixed(1)} m long`, plural(tot, 'plant'), gd.b.seqRepeat ? 'the order repeated along its length' : ''].filter(Boolean).join(', ');
       for (let i = 0; i < n; i++) pages.push({ html: `${head(groupsTitle())}<h3>${esc(gd.name)}${n > 1 ? ` <span class="pg">${i + 1} / ${n}</span>` : ''}</h3><p class="bsub">${esc(sub[0].toUpperCase() + sub.slice(1))}</p>
-        <div class="bseq"><div>${items[i] ? `<table class="btable bslist"><thead><tr><th>Plant</th><th class="n">Qty</th></tr></thead><tbody>${items[i].map(r => `<tr><td>${plantSwatch(r.p, 10)}${paletteNumber(r.p.id) ? `<span class="lnum">${paletteNumber(r.p.id)}</span>` : ''}${presName(r.p)}</td><td class="n">${r.qty}</td></tr>`).join('')}</tbody>
+        <div class="bseq"><div>${items[i] ? `<table class="btable bslist"><thead><tr><th class="bth">Plant</th><th class="n">Qty</th></tr></thead><tbody>${items[i].map(r => `<tr><td>${plantSwatch(r.p, 10)}${paletteNumber(r.p.id) ? `<span class="lnum">${paletteNumber(r.p.id)}</span>` : ''}${presName(r.p)}</td><td class="n">${r.qty}</td></tr>`).join('')}</tbody>
           ${i === items.length - 1 ? `<tfoot><tr><td>Plants in all</td><td class="n">${tot}</td></tr></tfoot>` : ''}</table>` : ''}</div>
         <div>${steps[i] ? `<p class="bsub" style="margin:0 0 6px">Planting order${steps.length > 1 ? (i ? ', continued' : ', continued over the page') : ''}</p>${seqList(gd.b, steps[i], i * perPage(48))}` : ''}</div></div>` });
     }
@@ -426,10 +426,10 @@ function bookletPages(planImg, forExport) {
     const total = pal.reduce((t, r) => t + num(r.p.cost) * r.qty, 0), count = pal.reduce((t, r) => t + r.qty, 0);
     const per = perPage(15), parts = chunk(rows, per); if (!parts.length) parts.push([]);
     { const fr = (phased() ? PHT.size : 0) + 1, last = parts[parts.length - 1]; if (last.length + fr > per && last.length > 1) parts.push(last.splice(Math.max(1, per - fr))); }   // room under the last rows for the totals
-    const exN = exRows.length || woods.length ? existingRows().length + woods.length : 0, exTable = exN ? `<p class="bsub" style="margin:22px 0 8px">Existing plants</p><table class="btable"><thead><tr><th>Plant</th><th class="n">Retain</th><th class="n">Prune</th><th class="n">Remove</th></tr></thead><tbody>${existingRows().map(r => `<tr><td>${presName(r.p)}</td><td class="n">${r.retain || '–'}</td><td class="n">${r.prune || '–'}</td><td class="n">${r.remove || '–'}</td></tr>`).join('')}${woods.map(w => `<tr><td><i>Existing woodland</i> <span class="cmn">${esc(w.name)}, ${esc(w.desc)}</span></td><td class="n">${Math.round(w.area)} m²</td><td class="n">–</td><td class="n">–</td></tr>`).join('')}</tbody></table>` : '';
+    const exN = exRows.length || woods.length ? existingRows().length + woods.length : 0, exTable = exN ? `<p class="bsub" style="margin:22px 0 8px">Existing plants</p><table class="btable"><thead><tr><th class="bth">Plant</th><th class="n">Retain</th><th class="n">Prune</th><th class="n">Remove</th></tr></thead><tbody>${existingRows().map(r => `<tr><td>${presName(r.p)}</td><td class="n">${r.retain || '–'}</td><td class="n">${r.prune || '–'}</td><td class="n">${r.remove || '–'}</td></tr>`).join('')}${woods.map(w => `<tr><td><i>Existing woodland</i> <span class="cmn">${esc(w.name)}, ${esc(w.desc)}</span></td><td class="n">${Math.round(w.area)} m²</td><td class="n">–</td><td class="n">–</td></tr>`).join('')}</tbody></table>` : '';
     const exFits = exN && parts[parts.length - 1].length + exN + 4 <= perPage(16);
     parts.forEach((part, i) => pages.push({ html: `${head('Plant schedule')}<h3>Plant schedule${parts.length > 1 ? ` <span class="pg">${i + 1} / ${parts.length}</span>` : ''}</h3><p class="bsub">New planting</p>
-      <table class="btable"><thead><tr><th class="no">No.</th><th>Plant</th><th>Layer</th><th>Supply</th><th class="n">Qty</th>${itemised ? '<th class="n">Each</th><th class="n">Total</th>' : ''}</tr></thead><tbody>${part.join('')}</tbody>
+      <table class="btable"><thead><tr><th class="no">No.</th><th class="bth">Plant</th><th>Layer</th><th>Supply</th><th class="n">Qty</th>${itemised ? '<th class="n">Each</th><th class="n">Total</th>' : ''}</tr></thead><tbody>${part.join('')}</tbody>
       ${i === parts.length - 1 && pal.length ? `<tfoot>${phased() ? [...PHT].sort((x, y) => x[0] - y[0]).map(([k, r]) => `<tr class="phs"><td></td><td colspan="3">${esc(phaseTitle(k))}</td><td class="n">${r.qty}</td>${itemised ? `<td></td><td class="n">${money(r.cost)}</td>` : ''}</tr>`).join('') : ''}<tr><td></td><td colspan="3">${itemised ? 'Plant supply' + esc(unpricedNote(pal)) : 'Plants in all'}</td><td class="n">${count}</td>${itemised ? `<td></td><td class="n">${money(total)}</td>` : ''}</tr></tfoot>` : ''}</table>
       ${i === parts.length - 1 && exFits ? exTable : ''}` }));
     // the existing plants go under the last part of the schedule when they fit there, or on a page of their own
@@ -727,8 +727,8 @@ function bookText(root, live) {
   const edits = S.g?.booklet?.edits || {}, seen = {}, pseen = {};
   for (const pg of root.querySelectorAll('.bpage')) {
     const sec = pageSec(pg); pg.dataset.pk = sec + '|' + (pseen[sec] = (pseen[sec] ?? -1) + 1);
-    for (const el of pg.querySelectorAll('h1, h3, .eb, .bsub, .intro, .bnotes')) {
-      if (el.closest('table')) continue;
+    for (const el of pg.querySelectorAll('h1, h3, .eb, .bsub, .intro, .bnotes, th.bth')) {
+      if (el.closest('table') && !el.classList.contains('bth')) continue;
       let t = el;
       if (el.children.length) {   // a heading with its page count after it: only the words before it are yours
         if (![...el.children].every(c => c.classList.contains('pg'))) continue;
