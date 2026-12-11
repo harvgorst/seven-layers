@@ -331,6 +331,7 @@ fieldset.pref { border: 1px solid var(--line); border-radius: 12px; padding: 14p
 .lrow { display: grid; grid-template-columns: auto 14px 1fr auto; align-items: center; gap: 9px; padding: 6px 10px; border-radius: 7px; cursor: pointer; font-size: 14px; }
 .lrow:hover { background: var(--paper); }
 .lrow .n { color: var(--muted); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.lrow.plain { grid-template-columns: auto 1fr; }
 .subtabs { align-self: end; }
 .avbar { position: sticky; bottom: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: 10px 14px; background: var(--accent-soft); border: 1px solid var(--accent); border-radius: 10px; }
 .dbt td.ck, .dbt th.ck { width: 28px; }
