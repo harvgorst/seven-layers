@@ -47,6 +47,7 @@ root, the crop planner for vegetable plots and allotments, is built on the same 
 - `index.html`: the page itself, which loads the rest.
 - `css/app.css`: the look, all themes included.
 - `js/`: the app in plain scripts, loaded in order: `base` (layers, helpers, state), `pfaf` and `pfaf-data` (the built-in plant list), `oudolf-aerial`, `model` (curves, undo, storage, selection, labels), `map` (drawing the plan), `panels`, `import`, `rows-controls`, `presentation` (booklet and PDFs), `events`, `database`, `sun`, `backup` and `start`.
+- `tools/stamp.js`: keeps the `?v=` stamp on every script and stylesheet in `index.html` equal to a hash of that file, so browsers never serve an old cached copy. Run `npm run stamp` after changing anything in `js/` or `css/`; `npm test` fails if a stamp is out of date.
 - `tools/bundle.js`: builds the one-file version (`node tools/bundle.js`, written to `dist/sevenlayers.html`), attached to each release.
 - `CHANGELOG.md`: what changed in each release.
 - `example/example-site-plan.svg`: a made-up site plan used by the tests.
