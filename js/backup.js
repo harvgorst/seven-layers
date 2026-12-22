@@ -67,9 +67,10 @@ function cleanGarden(d) {
   const b = d.booklet;
   if (b && typeof b === 'object') g.booklet = { subtitle: str(b.subtitle, 200), designer: str(b.designer, 200), site: str(b.site, 300), date: str(b.date, 80), intro: str(b.intro, 2000), notes: str(b.notes, 4000),
     numberPlan: !!b.numberPlan, ...(b.planDraw === 'print' ? { planDraw: 'print' } : {}), ...(b.palSplit === 'zone' ? { palSplit: 'zone' } : {}), ...(Array.isArray(b.meta) ? { meta: b.meta.filter(m => m && typeof m === 'object').slice(0, 30).map(m => ({ ...(META_KEYS.includes(m.k) ? { k: m.k } : { v: str(m.v, 300) }), l: str(m.l, 60) })) } : {}), ...(BK_PAPERS.includes(b.paper) && b.paper !== 'A4' ? { paper: b.paper } : {}), ...(['A1', 'A2', 'A3', 'A4page', 'none'].includes(b.coverScale) ? { coverScale: b.coverScale } : {}), ...(TEXT_PTS.includes(numOrNull(b.textPt)) ? { textPt: numOrNull(b.textPt) } : {}), phasePages: b.phasePages !== false, planCounts: !!b.planCounts, ...Object.fromEntries(['planNameSize', 'planFigSize', 'planKeySize'].filter(k => numOrNull(b[k]) != null).map(k => [k, clamp(numOrNull(b[k]), 50, 250)])), ...(b.fmt && typeof b.fmt === 'object' ? { fmt: Object.fromEntries(Object.entries(b.fmt).filter(([k, f]) => k.length < 200 && f && typeof f === 'object').slice(0, 500).map(([k, f]) => [k, {
-      ...(numOrNull(f.s) ? { s: clamp(numOrNull(f.s), 0.5, 3) } : {}), ...(typeof f.b === 'boolean' ? { b: f.b } : {}), ...(f.i ? { i: true } : {}),
-      ...(['left', 'center', 'right'].includes(f.a) ? { a: f.a } : {}), ...(/^#[0-9a-f]{6}$/i.test(f.c || '') ? { c: f.c } : {}) }])) } : {}), ...(Array.isArray(b.boxes) ? { boxes: b.boxes.filter(n => n && typeof n.pk === 'string').slice(0, 200).map((n, i) => ({ id: str(n.id, 40) || 'n' + i, pk: str(n.pk, 200), style: ['plain', 'boxed', 'heading'].includes(n.style) ? n.style : 'plain',
-      x: clamp(numOrNull(n.x) ?? 60, 0, 1123), y: clamp(numOrNull(n.y) ?? 60, 0, 1123), w: clamp(numOrNull(n.w) ?? 280, 80, 1123), head: str(n.head, 2000), text: str(n.text, 2000),
+      ...(numOrNull(f.s) ? { s: clamp(numOrNull(f.s), 0.3, 8) } : {}), ...(typeof f.b === 'boolean' ? { b: f.b } : {}), ...(f.i ? { i: true } : {}),
+      ...(['left', 'center', 'right'].includes(f.a) ? { a: f.a } : {}), ...(/^#[0-9a-f]{6}$/i.test(f.c || '') ? { c: f.c } : {}) }])) } : {}), ...(Array.isArray(b.boxes) ? { boxes: b.boxes.filter(n => n && typeof n.pk === 'string').slice(0, 200).map((n, i) => ({ id: str(n.id, 40) || 'n' + i, pk: str(n.pk, 200), ...(n.t === 'img' ? { t: 'img', img: safeId(n.img) || '', r: clamp(numOrNull(n.r) || 0.6, 0.02, 50), ...(typeof n.cap === 'string' ? { cap: str(n.cap, 300) } : {}) } : { style: ['plain', 'sub', 'boxed', 'heading'].includes(n.style) ? n.style : 'plain', head: str(n.head, 2000), text: str(n.text, 4000),
+        ...(Array.isArray(n.runs) ? { runs: n.runs.filter(r => Array.isArray(r) && typeof r[0] === 'string').slice(0, 500).map(r => [r[0].slice(0, 4000), String(r[1] || '').replace(/[^bir]/g, '').slice(0, 3)]) } : {}) }),
+      x: clamp(numOrNull(n.x) ?? 60, 0, 1123), y: clamp(numOrNull(n.y) ?? 60, 0, 1123), w: clamp(numOrNull(n.w) ?? 280, 30, 1123),
       ...(numOrNull(n.ax) != null ? { ax: clamp(numOrNull(n.ax), 0, 1123), ay: clamp(numOrNull(n.ay) ?? 0, 0, 1123) } : {}) })) } : {}), ...(b.edits && typeof b.edits === 'object' ? { edits: Object.fromEntries(Object.entries(b.edits).filter(([k, v]) => typeof v === 'string' && k.length < 200).slice(0, 500).map(([k, v]) => [k, v.slice(0, 2000)])) } : {}), planLabels: b.planLabels === 'numbers' ? 'numbers' : 'names', planOrient: ['portrait', 'auto'].includes(b.planOrient) ? b.planOrient : 'landscape', includeSupply: !!b.includeSupply, vat: clamp(numOrNull(b.vat) ?? 0, 0, 50),
     prices: ['none', 'rough', 'itemised'].includes(b.prices) ? b.prices : 'rough', band: clamp(numOrNull(b.band) ?? 15, 0, 50),
     pages: Object.fromEntries([...Object.keys(BK_DEFAULT().pages), ...(Array.isArray(b.extra) ? b.extra.map(x => x?.id) : [])].filter(safeId).map(k => [k, b.pages?.[k] !== false])),
@@ -116,7 +117,7 @@ async function buildBackup(kind) {
   if (kind === 'garden') { const used = new Set(); for (const g of gardens) { for (const x of g.plantings) used.add(x.plantId); for (const a of g.areas) used.add(a.plantId); for (const id of g.palette || []) used.add(id); for (const it of g.unplaced || []) used.add(it.pid); } plants = plants.filter(p => used.has(p.id)); }
   const ids = new Set();
   for (const g of gardens) if (g.underlay?.assetId) ids.add(g.underlay.assetId);
-  for (const g of gardens) for (const x of g.booklet?.extra || []) for (const q of x.blocks || []) if (q.img) ids.add(q.img);
+  for (const g of gardens) for (const q of [...(g.booklet?.extra || []).flatMap(x => x.blocks || []), ...(g.booklet?.boxes || [])]) if (q.img) ids.add(q.img);
   for (const p of plants) if (p.photoId) ids.add(p.photoId);
   if (kind === 'all' && S.prefs.logoId) ids.add(S.prefs.logoId);
   const files = {}; let missing = 0, n = 0;
@@ -179,7 +180,7 @@ async function restoreBackup(file) {
       const old = S.gardens.find(x => x.id === g.id);
       if (old && !replace) { g.id = uid(); g.name += ' (restored)'; }
       if (g.underlay) { g.underlay.assetId = await asset(g.underlay.assetId); if (!g.underlay.assetId) g.underlay = null; }
-      for (const x of g.booklet?.extra || []) for (const q of x.blocks || []) if (q.img) q.img = (await asset(q.img)) || '';
+      for (const q of [...(g.booklet?.extra || []).flatMap(x => x.blocks || []), ...(g.booklet?.boxes || [])]) if (q.img) q.img = (await asset(q.img)) || '';
       const before = old && replace ? JSON.parse(JSON.stringify(S.g?.id === g.id ? S.g : old)) : null;
       if (before && S.g?.id === g.id) { clearTimeout(saveTimer); saveTimer = null; unsaved.delete(g.id); first = g.id; }   /* the open garden is being replaced: drop its pending save */
       const body = { ...g }; delete body.id;

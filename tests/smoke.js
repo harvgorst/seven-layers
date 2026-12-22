@@ -3227,22 +3227,22 @@ test('booklet wording: click a heading or line on a page and type; kept with the
 test('booklet text boxes: add one to a page, type, pick plain, boxed with a pointer or heading, move it, and it is in the PDF', async open => {
   const app = await open(sample(), { hash: '#presentation' }), p = app.page;
   await p.setViewportSize({ width: 1400, height: 900 });
-  await p.waitForSelector('[data-nadd^="Plant schedule"]');
-  await p.hover('[data-nadd^="Plant schedule"]'); await p.click('[data-nadd^="Plant schedule"]');
+  await p.waitForSelector('.bpage[data-sec=schedule]'); await app.presPage('schedule'); await p.waitForTimeout(700);
+  await p.click('[data-nb=plain]');
   await p.waitForFunction(() => document.activeElement?.dataset?.nf === 'text');
   await p.keyboard.type('Plant in October.'); await p.keyboard.press('Escape');
   let n = await p.evaluate(() => S.g.booklet.boxes);
   eq([n.length, n[0].text, n[0].style, n[0].pk], [1, 'Plant in October.', 'plain', 'Plant schedule|0'], 'a plain box, kept with the garden');
-  await p.hover('.bnote'); await p.click('.bnote [data-nstyle="heading"]');
-  await p.waitForSelector('.bnote.heading .bnh');
-  await p.click('.bnote .bnh'); await p.keyboard.type('Timing'); await p.keyboard.press('Enter');
+  await p.selectOption('[data-nstyle]', 'heading');
+  await p.waitForSelector('.bnote.heading .bnh'); await p.waitForFunction(() => document.activeElement?.dataset?.nf === 'head');
+  await p.keyboard.type('Timing'); await p.keyboard.press('Enter');
   eq(await p.evaluate(() => S.g.booklet.boxes[0].head), 'Timing', 'a heading');
-  await p.hover('.bnote'); await p.click('.bnote [data-nstyle="boxed"]');
+  await p.selectOption('[data-nstyle]', 'boxed');
   await p.waitForSelector('.bnote.boxed');
   n = (await p.evaluate(() => S.g.booklet.boxes))[0];
   ok(n.ax != null && n.head === 'Timing', 'boxed, with a pointer; the heading is kept in case');
   ok(await p.evaluate(() => document.querySelectorAll('.bnlead line').length === 1), 'a pointer line is drawn');
-  await p.hover('.bnote'); const g = await (await p.$('.bnote .bngrip')).boundingBox();
+  const g = await (await p.$('.bnote')).boundingBox();
   await p.mouse.move(g.x + 5, g.y + 5); await p.mouse.down(); await p.mouse.move(g.x + 60, g.y + 40, { steps: 4 }); await p.mouse.up();
   const m = (await p.evaluate(() => S.g.booklet.boxes))[0];
   ok(m.x > n.x + 20 && m.y > n.y + 10 && m.ax === n.ax, 'moved, the pointer stays where it points');
@@ -3253,7 +3253,7 @@ test('booklet text boxes: add one to a page, type, pick plain, boxed with a poin
   let plain = null;
   try { const fs = require('fs'), os = require('os'), path = require('path'), f = path.join(os.tmpdir(), 'sl-box-' + process.pid + '.pdf'); fs.writeFileSync(f, await app.savedBytes(0)); plain = require('child_process').execFileSync('pdftotext', [f, '-'], { encoding: 'utf8' }); fs.unlinkSync(f); } catch {}
   if (plain) ok(plain.includes('Plant in October.'), 'in the PDF');
-  await p.waitForSelector('.bnote'); await p.hover('.bnote'); await p.click('.bnote [data-ndel]');
+  await p.waitForSelector('.bnote'); await p.click('.bnote'); await p.click('[data-nb=del]');
   await p.waitForFunction(() => !document.querySelector('.bnote'));
   ok(!(await p.evaluate(() => S.g.booklet.boxes)), 'removed');
   eq(app.errors, [], 'no errors');
@@ -3329,7 +3329,7 @@ test('several species selected: height, spread and pattern given to all of them,
   eq(app.errors, [], 'no errors');
 });
 
-test('booklet text style: a bar over the text being edited makes it larger, smaller, bold, italic, centred or coloured; kept, undoable, in the PDF', async open => {
+test('booklet text style: the bar above the pages makes it larger, smaller, bold, italic, centred or coloured; kept, undoable, in the PDF', async open => {
   const app = await open(sample(), { hash: '#presentation' }), p = app.page;
   await p.setViewportSize({ width: 1400, height: 900 });
   const h = '.bpage h3[data-fk^="Plant schedule|h3"]';
@@ -3350,7 +3350,7 @@ test('booklet text style: a bar over the text being edited makes it larger, smal
   await p.waitForSelector(h);
   ok(await fs() > f0 * 1.2, 'still larger after the pages are drawn again');
   // a text box takes a style too
-  await p.hover('[data-nadd^="Plant schedule"]'); await p.click('[data-nadd^="Plant schedule"]');
+  await p.click('[data-nb=plain]');
   await p.waitForFunction(() => document.activeElement?.dataset?.nf === 'text'); await p.keyboard.type('Note');
   await p.click('.fmtbar [data-fm="s+"]');
   ok(await p.evaluate(() => Object.keys(S.g.booklet.fmt).some(k => k.startsWith('note:'))), 'a text box too');
@@ -3552,7 +3552,7 @@ test('booklet text size: 8 pt by default, a larger sheet fitted to A4 so pages h
   ok(Math.abs(a.shown - b.shown) < 2, 'the page preview is the same size on screen either way');
   eq((await app.store('gardens/g1')).booklet.textPt, '10', 'saved with the garden');
   // a text box keeps its place on the page, as a share of the page, whatever the size
-  await p.hover('[data-nadd^="Plant schedule"]'); await p.click('[data-nadd^="Plant schedule"]'); await p.waitForFunction(() => document.activeElement?.dataset?.nf === 'text'); await p.keyboard.type('Plant in October.'); await p.keyboard.press('Escape'); await p.waitForTimeout(800);
+  await app.presPage('schedule'); await p.waitForTimeout(700); await p.click('[data-nb=plain]'); await p.waitForFunction(() => document.activeElement?.dataset?.nf === 'text'); await p.keyboard.type('Plant in October.'); await p.keyboard.press('Escape'); await p.waitForTimeout(800);
   const at = () => p.evaluate(() => { const n = document.querySelector('#presPages .bnote'), pg = n.closest('.bpage'), r = n.getBoundingClientRect(), q = pg.getBoundingClientRect(); return [(r.left - q.left) / q.width, (r.top - q.top) / q.height]; });
   const b10 = await at();
   await p.selectOption('[data-bk="textPt"]', '8'); await p.waitForTimeout(3000);
@@ -3633,8 +3633,12 @@ test('booklet: the Plant column heading on a planting-order page can be retyped,
   eq(app.errors, [], 'no page errors');
 });
 
-test('booklet pages of your own: add one, type a heading and text, add sub-headings and a picture, reorder, in the PDF, undoable, kept', async open => {
+const PNG1 = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+const pdfWords = async app => { try { const fs = require('fs'), f = require('path').join(require('os').tmpdir(), 'sl-pg-' + process.pid + '.pdf'); fs.writeFileSync(f, await app.savedBytes(0)); const s = require('child_process').execFileSync('pdftotext', [f, '-'], { encoding: 'utf8' }); fs.unlinkSync(f); return s; } catch { return null; } };
+
+test('booklet pages of your own: add one, type, add a heading and a picture with a caption, in the PDF, undoable, copied, kept', async open => {
   const app = await open(sample(), { hash: '#presentation' }), p = app.page;
+  await p.setViewportSize({ width: 1400, height: 900 });
   await p.waitForSelector('.pthumb .pthpage:not(.blank)');
   const n0 = await p.locator('#presPages .bpage').count();
   await p.click('.pthimg[data-pgsel=plan]'); await p.waitForTimeout(150);
@@ -3642,61 +3646,89 @@ test('booklet pages of your own: add one, type a heading and text, add sub-headi
   eq(await p.locator('#presPages .bpage').count(), n0 + 1, 'one more page');
   eq(await p.$$eval('.pthumb', x => x.map(e => e.dataset.pgsec).slice(0, 3).map((k, i) => i === 2 ? 'x' : k).join()), 'cover,plan,x', 'put in after the page that was showing');
   ok(await p.isVisible('[data-xf=title]'), 'its settings are showing');
-  // the new text block has the cursor
-  await p.waitForFunction(() => document.activeElement?.classList.contains('xp'));
-  await p.keyboard.type('Water weekly.'); await p.keyboard.press('Enter'); await p.keyboard.type('Mulch in spring.'); await p.keyboard.press('Escape'); await p.waitForTimeout(200);
-  const ex = () => p.evaluate(() => S.g.booklet.extra[0]);
-  eq((await ex()).blocks[0].text, 'Water weekly.\nMulch in spring.', 'two lines kept as typed');
+  await p.waitForFunction(() => document.activeElement?.dataset?.nf === 'text');
+  await p.keyboard.type('Water weekly.'); await p.keyboard.press('Enter'); await p.keyboard.type('Mulch in spring.'); await p.keyboard.press('Escape'); await p.waitForTimeout(150);
+  const boxes = () => p.evaluate(() => S.g.booklet.boxes);
+  eq((await boxes())[0].text, 'Water weekly.\nMulch in spring.', 'two lines kept as typed');
   await p.click('.bpage.bextra h3'); await p.keyboard.press('Control+A'); await p.keyboard.type('Aftercare'); await p.keyboard.press('Enter'); await p.waitForTimeout(200);
-  eq((await ex()).title, 'Aftercare', 'the heading');
+  const title = () => p.evaluate(() => S.g.booklet.extra[0].title);
+  eq(await title(), 'Aftercare', 'the heading');
   eq(await p.textContent('.bpage.bextra .bh span:last-child'), 'Aftercare', 'the running head follows it');
   eq(await p.textContent('.pthumb[data-pgsec] .pthlab span >> nth=2'), 'Aftercare', 'and the strip names it');
-  // Escape keeps what was there
   await p.click('.bpage.bextra h3'); await p.keyboard.press('Control+A'); await p.keyboard.type('Oops'); await p.keyboard.press('Escape'); await p.waitForTimeout(150);
-  eq((await ex()).title, 'Aftercare', 'Esc puts the heading back');
-  // a sub-heading and a picture
-  await p.click('[data-xaddb=h]'); await p.waitForFunction(() => document.activeElement?.classList.contains('xh'));
-  await p.keyboard.type('Year one'); await p.keyboard.press('Enter'); await p.waitForTimeout(200);
-  const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
-  await p.setInputFiles('[data-ximg=add]', { name: 'bed.png', mimeType: 'image/png', buffer: PNG });
-  await p.waitForSelector('.bpage.bextra .xfig img');
-  await p.selectOption('[data-xw]', 'half'); await p.waitForSelector('.bpage.bextra .xfig.half');
-  await p.fill('[data-xcap]', 'The border in June'); await p.press('[data-xcap]', 'Tab'); await p.waitForSelector('.bpage.bextra .xcap');
-  eq((await p.textContent('.bpage.bextra .xcap')).trim(), 'The border in June', 'the caption shows under the picture');
-  const kinds = () => p.evaluate(() => S.g.booklet.extra[0].blocks.map(b => b.t).join());
-  eq(await kinds(), 'p,h,img', 'text, sub-heading, picture in order');
-  await p.click('[data-xb]:nth-child(3) [data-xmv="-1"]'); await p.waitForTimeout(200);
-  eq(await kinds(), 'p,img,h', 'the picture moved up');
-  eq(await p.$$eval('.bpage.bextra .xbody > *', x => x.map(e => e.tagName).join()), 'DIV,FIGURE,H4', 'and so did the page');
-  // the same look as the other pages: the running head, heading and footer
+  eq(await title(), 'Aftercare', 'Esc puts the heading back');
+  await p.click('[data-nb=sub]'); await p.waitForFunction(() => document.activeElement?.classList.contains('bnh'));
+  await p.keyboard.type('Year one'); await p.keyboard.press('Escape');
+  await p.setInputFiles('#presPic', { name: 'x.png', mimeType: 'image/png', buffer: PNG1 }).catch(() => {});
+  await p.evaluate(() => { BK.pic = { pk: document.querySelector('.bpage.bextra').dataset.pk }; });
+  await p.setInputFiles('#presPic', { name: 'bed.png', mimeType: 'image/png', buffer: PNG1 }); await p.waitForSelector('.bpage.bextra .bnote.pic.sel img');
+  await p.click('[data-nb=cap]'); await p.waitForFunction(() => document.activeElement?.dataset?.nf === 'cap');
+  await p.keyboard.type('The border in June'); await p.keyboard.press('Enter'); await p.waitForTimeout(150);
+  const B = await boxes(); eq(B.map(b => b.t || b.style), ['plain', 'sub', 'img'], 'text, heading, picture'); eq(B[2].cap, 'The border in June', 'its caption');
+  ok(B[1].y > B[0].y, 'the heading went under the text');
   ok(await p.$eval('.bpage.bextra', e => !!e.querySelector('.bh') && !!e.querySelector('h3') && !!e.querySelector('.bf')), 'header, heading and footer as on the other pages');
-  const fonts = await p.$$eval('.bpage.bextra h3, .bpage.bextra .xp', x => x.map(e => getComputedStyle(e).fontFamily));
-  ok(fonts.every(f => /Plex|Arial Narrow|sans/i.test(f)), 'in the booklet’s own type');
-  // a page that is too full says so
-  await p.evaluate(() => { const b = bk(); b.extra = extraList(b).map(x => ({ ...x, blocks: [...x.blocks, ...Array.from({ length: 40 }, (_, i) => ({ id: 'z' + i, t: 'p', text: 'A long line of text for the page, to fill it right up and then some more. '.repeat(3) }))] })); S.g.booklet = b; saveGarden(); renderPresSettings(); renderPages(); });
-  await p.waitForSelector('.bpage.bextra.xover'); ok(await p.isVisible('#xover'), 'the settings say it is too full');
-  await p.evaluate(() => { const b = bk(); b.extra = extraList(b).map(x => ({ ...x, blocks: x.blocks.filter(q => !/^z/.test(q.id)) })); S.g.booklet = b; saveGarden(); renderPresSettings(); renderPages(); });
-  await p.waitForFunction(() => !document.querySelector('.bpage.bextra.xover'));
-  // it is in the PDF
-  await p.click('#presPdf');
-  await p.waitForFunction(() => /PDF saved|Couldn/.test(document.getElementById('presMsg').textContent), null, { timeout: 60000 });
-  ok(/PDF saved/.test(await p.textContent('#presMsg')), 'the PDF is made');
-  let plain = null;
-  try { const fs = require('fs'), os = require('os'), path = require('path'), f = path.join(os.tmpdir(), 'sl-extra-' + process.pid + '.pdf'); fs.writeFileSync(f, await app.savedBytes(0)); plain = require('child_process').execFileSync('pdftotext', [f, '-'], { encoding: 'utf8' }); fs.unlinkSync(f); } catch { /* no pdftotext here */ }
-  if (plain) ok(plain.includes('Aftercare') && plain.includes('Mulch in spring.') && plain.includes('Year one') && plain.includes('The border in June'), 'heading, text, sub-heading and caption are in the PDF');
-  // switch off, keep, back
+  // something off the bottom says so
+  await p.evaluate(() => { noteEdit(l => { l[0].text = Array(80).fill('A long line.').join('\n'); }); refreshNotes(); });
+  await p.waitForSelector('.bpage.bextra.xover'); ok(await p.isVisible('#xover'), 'the settings say it runs off');
+  await p.keyboard.press('Control+z'); await p.waitForFunction(() => document.querySelector('.bpage.bextra') && !document.querySelector('.bpage.bextra.xover'));
+  await p.click('#presPdf'); await p.waitForFunction(() => /PDF saved|Couldn/.test(document.getElementById('presMsg').textContent), null, { timeout: 60000 });
+  eq(await p.textContent('#presMsg'), 'PDF saved.', 'the PDF is made');
+  const plain = await pdfWords(app); if (plain) ok(['Aftercare', 'Mulch in spring.', 'Year one', 'The border in June'].every(w => plain.includes(w)), 'heading, text and caption are in the PDF');
   await p.click('.pthumb:nth-child(3) .pthlab input'); await p.waitForTimeout(1500);
   eq(await p.locator('#presPages .bpage.bextra').count(), 0, 'switched off, it is left out');
-  await p.click('.pthumb:nth-child(3) .pthlab input'); await p.waitForSelector('.bpage.bextra');
+  await p.click('.pthumb:nth-child(3) .pthlab input'); await p.waitForSelector('.bpage.bextra'); await p.waitForTimeout(800);
   const saved = (await app.store('gardens/g1')).booklet;
   eq(saved.extra[0].title, 'Aftercare', 'kept with the garden'); ok(saved.order.includes(saved.extra[0].id), 'with its place');
-  const clean = await p.evaluate(() => { const c = cleanGarden(JSON.parse(JSON.stringify(S.g))).booklet; return { t: c.extra[0].title, n: c.extra[0].blocks.length, img: !!c.extra[0].blocks.find(b => b.t === 'img')?.img, o: c.order.length, on: c.pages[c.extra[0].id] }; });
-  eq(clean, { t: 'Aftercare', n: 3, img: true, o: saved.order.length, on: true }, 'a backup keeps the page, its picture and its place');
-  // delete and undo
-  await p.click('[data-xdelpage]'); await p.waitForFunction(() => !document.querySelector('.bpage.bextra'));
-  eq(await p.evaluate(() => (S.g.booklet.extra || []).length), 0, 'deleted');
-  await p.keyboard.press('Control+z'); await p.waitForSelector('.bpage.bextra');
+  const clean = await p.evaluate(() => { const c = cleanGarden(JSON.parse(JSON.stringify(S.g))).booklet; const s = l => JSON.stringify(l.map(b => Object.entries(b).sort())); return s(c.boxes) === s(S.g.booklet.boxes); });
+  eq(clean, true, 'a backup keeps every box and picture');
+  await p.click('[data-xduppage]'); await p.waitForFunction(() => document.querySelectorAll('.bpage.bextra').length === 2);
+  eq(await p.evaluate(() => [S.g.booklet.boxes.length, new Set(S.g.booklet.boxes.map(b => b.id)).size, new Set(S.g.booklet.boxes.map(b => b.pk)).size]), [6, 6, 2], 'a copy of the page has its own boxes');
+  await p.click('[data-xdelpage]'); await p.waitForFunction(() => document.querySelectorAll('.bpage.bextra').length === 1); eq((await boxes()).length, 3, 'and they go with it');
+  await p.click('.pthumb:nth-child(3) .pthimg'); await p.click('[data-xdelpage]'); await p.waitForFunction(() => !document.querySelector('.bpage.bextra'));
+  await p.keyboard.press('Control+z'); await p.waitForSelector('.bpage.bextra .bnote.pic');
   eq(await p.textContent('.bpage.bextra h3'), 'Aftercare', 'Undo brings it back');
+  eq(app.errors, [], 'no page errors');
+});
+
+test('booklet pages like slides: drag, catch on the margin, resize, a few words in bold, bullets, copy, delete, and pages made before are converted', async open => {
+  const seed = sample();
+  seed['gardens/g1'].booklet = { extra: [{ id: 'xo', title: 'Old page', sub: '', blocks: [{ id: 'b1', t: 'p', text: 'First words here.' }, { id: 'b2', t: 'h', text: 'Then a heading' }] }], pages: { cover: true, plan: true, palette: true, guilds: true, schedule: true, calendar: true, pricing: true, xo: true }, order: ['cover', 'xo'], fmt: { 'set:x:xo:b1': { i: true } } };
+  const app = await open(seed, { hash: '#presentation' }), p = app.page, boxes = () => p.evaluate(() => S.g.booklet.boxes || []);
+  await p.setViewportSize({ width: 1400, height: 900 }); await p.waitForSelector('.bextra .bnote.sub');
+  let B = await boxes();
+  eq([B.map(b => b.text), B.map(b => b.style)], [['First words here.', 'Then a heading'], ['plain', 'sub']], 'an old page’s pieces are boxes now'); ok(B[1].y > B[0].y + 10, 'where they stood');
+  eq(await p.$eval('.bextra .bnote .bnt', e => getComputedStyle(e).fontStyle), 'italic', 'with their style');
+  await app.presPage('xo'); await p.waitForTimeout(1800);   // the scroll to it has to finish
+  const bb = async s => (await p.$(s)).boundingBox(), A = '.bextra .bnote.plain', H = '.bextra .bnote.sub';
+  const drag = async (x, y, dx, dy) => { await p.mouse.move(x, y); await p.mouse.down(); await p.mouse.move(x + dx / 2, y + dy / 2, { steps: 4 }); await p.mouse.move(x + dx, y + dy, { steps: 4 }); };
+  let r = await bb(H); await drag(r.x + 30, r.y + 10, 200, 150); ok(await p.$eval(H, e => e.classList.contains('sel')), 'pressing on it selects it'); await p.mouse.up();
+  let r2 = await bb(H); ok(Math.abs(r2.x - r.x - 200) < 8 && Math.abs(r2.y - r.y - 150) < 8, 'it follows the mouse: ' + [r2.x - r.x, r2.y - r.y]);
+  eq(await p.evaluate(() => document.activeElement?.dataset?.nf), undefined, 'dragging does not start typing');
+  await drag(r2.x + 30, r2.y + 10, r.x - r2.x + 4, 0); ok(await p.isVisible('.bng.v'), 'a line shows where it catches'); await p.mouse.up();
+  ok(Math.abs((await bb(H)).x - r.x) < 1, 'back on the margin exactly'); eq(await p.locator('.bng').count(), 0, 'the line goes');
+  await p.keyboard.press('ArrowRight'); await p.keyboard.press('Shift+ArrowRight'); const x1 = (await boxes())[1].x; await p.keyboard.press('Control+z'); await p.waitForTimeout(500);
+  ok(Math.abs(x1 - (await boxes())[1].x - 11) < 0.2, 'arrow keys move it, one Undo step');
+  // width
+  await p.click(A); await p.keyboard.press('Escape'); r = await bb(A + ' .bnhd.e'); const w0 = (await boxes())[0].w; await drag(r.x + 5, r.y + 8, -150, 0); await p.mouse.up(); ok((await boxes())[0].w < w0 - 100, 'narrower');
+  // a few words in bold, then a list
+  await p.click(A + ' .bnt'); await p.waitForFunction(() => document.activeElement?.dataset?.nf === 'text'); await p.keyboard.press('Control+Home'); for (let i = 0; i < 5; i++) await p.keyboard.press('Shift+ArrowRight');
+  await p.click('.fmtbar [data-fm=b]'); await p.keyboard.press('Escape'); await p.waitForTimeout(100);
+  B = await boxes(); eq(B[0].runs, [['First', 'b'], [' words here.', '']], 'only those words are bold');
+  await p.click('.fmtbar [data-fm=ul]'); eq((await boxes())[0].text, '• First words here.', 'a bullet');
+  await p.click(A + ' .bnt'); await p.keyboard.press('Control+End'); await p.keyboard.press('Enter'); await p.keyboard.type('Second point'); await p.keyboard.press('Escape');
+  eq((await boxes())[0].text, '• First words here.\n• Second point', 'the next line has one too');
+  await p.click('.fmtbar [data-fm=b]'); eq([(await boxes())[0].runs, await p.$eval(A + ' .bnt', e => getComputedStyle(e).fontWeight)], [undefined, '700'], 'with the box chosen, all of it is bold');
+  // a picture keeps its shape
+  await p.evaluate(() => { BK.pic = { pk: document.querySelector('.bpage.bextra').dataset.pk }; });
+  const png = await p.evaluate(() => { const c = document.createElement('canvas'); c.width = 300; c.height = 200; c.getContext('2d').fillRect(0, 0, 300, 200); return c.toDataURL('image/png').split(',')[1]; });
+  await p.setInputFiles('#presPic', { name: 'a.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') }); await p.waitForSelector('.bnote.pic.sel img');
+  await p.$eval('.bnote.pic', e => e.scrollIntoView({ block: 'center' })); await p.waitForTimeout(200);
+  r = await bb('.bnote.pic .bnhd.se'); await drag(r.x + 7, r.y + 7, -90, -10); await p.mouse.up(); r = await bb('.bnote.pic .bnpic'); ok(Math.abs(r.height / r.width - 2 / 3) < 0.01, 'its shape is kept');
+  // copy, paste on another page, delete
+  await p.keyboard.press('Control+d'); await p.waitForTimeout(100); eq((await boxes()).length, 4, 'duplicated'); await p.keyboard.press('Delete'); eq((await boxes()).length, 3, 'deleted');
+  await p.click('[data-nb=undo]'); await p.waitForTimeout(500); eq((await boxes()).length, 4, 'the Undo button');
+  await p.click('#presPdf'); await p.waitForFunction(() => /PDF saved|Couldn/.test(document.getElementById('presMsg').textContent), null, { timeout: 60000 }); eq(await p.textContent('#presMsg'), 'PDF saved.', 'the PDF is made');
+  const plain = await pdfWords(app); if (plain) ok(/Second\s+point/.test(plain) && plain.includes('Then a heading'), 'in the PDF');
   eq(app.errors, [], 'no page errors');
 });
 
