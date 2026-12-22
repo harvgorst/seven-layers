@@ -45,7 +45,7 @@ const LIBF = (() => { try { const v = JSON.parse(store.get('gpm.libfilter') || '
 const saveLibF = () => store.set('gpm.libfilter', JSON.stringify({ layers: [...LIBF.layers], used: LIBF.used }));
 /* each garden has its own plant library: the species chosen for that design (and anything already on its plan).
    Gardens from before this kept no list, so theirs is simply what's on the plan. */
-function libIds(g = S.g) { const ids = new Set(g?.palette || []); if (g) { for (const x of g.plantings) ids.add(x.plantId); for (const a of g.areas) ids.add(a.plantId); } return ids; }
+function libIds(g = S.g) { const ids = new Set(g?.palette || []); if (g) { for (const x of g.plantings) ids.add(x.plantId); for (const a of g.areas) ids.add(a.plantId); for (const it of g.unplaced || []) ids.add(it.pid); } return ids; }
 function addToLibrary(ids) {
   if (!S.g || !ids.length) return 0;
   const have = libIds(), add = ids.filter(id => !have.has(id) && plantById(id)); if (!add.length) return 0;
@@ -53,7 +53,7 @@ function addToLibrary(ids) {
 }
 function removeFromLibrary(id) {
   if (!S.g) return false;
-  const used = usedHere(); if (used.has(id)) return false;
+  const used = usedHere(); if (used.has(id) || offList().some(it => it.pid === id)) return false;
   checkpoint(); S.g.palette = [...libIds()].filter(x => x !== id); if (S.activePlant === id) S.activePlant = null; saveGarden(); return true;
 }
 function usedHere() { const u = new Set(); if (S.g) { for (const x of S.g.plantings) u.add(x.plantId); for (const a of S.g.areas) u.add(a.plantId); } return u; }
@@ -456,7 +456,7 @@ function renderPlantEditor(el) {
     ${p.existing ? '' : `<h3 class="fgrp">Supply</h3><label class="field"><span>Supplier</span><input id="sp-supp" type="text" data-p="supplier" value="${esc(p.supplier)}"></label>`}
     </div></details>
     <p class="note" style="margin:0">${p.existing ? 'Measure the plant’s current height and spread in metres. Existing trees and shrubs are drawn dashed at that size; existing perennials, ground cover and bulbs are painted on the grid like new ones. Existing plants are left out of the plant cost.' : 'Heights and spreads are in metres. Mature spread sets the plant’s size on the plan and the starting spacing for a row.'}</p>
-    <div class="row"><button class="btn primary" type="button" data-act="savePlant">Save species</button><button class="btn" type="button" data-act="cancelPlant">Cancel</button>${!p._new && S.g && getPage() !== 'database' && libIds().has(p.id) ? `<button class="btn" type="button" data-act="unLibrary"${usedHere().has(p.id) ? ' disabled title="It’s on the plan: take it off the plan first"' : ''}>Remove from this garden</button>` : ''}${!p._new ? `<span class="spacer"></span><button class="btn danger" type="button" data-act="askDeletePlant">Delete</button>` : ''}</div>
+    <div class="row"><button class="btn primary" type="button" data-act="savePlant">Save species</button><button class="btn" type="button" data-act="cancelPlant">Cancel</button>${!p._new && S.g && getPage() !== 'database' && libIds().has(p.id) ? `<button class="btn" type="button" data-act="unLibrary"${usedHere().has(p.id) ? ' disabled title="It’s on the plan: take it off the plan first"' : offList().some(it => it.pid === p.id) ? ' disabled title="It’s in the schedule’s Not on the plan list: take it off that first"' : ''}>Remove from this garden</button>` : ''}${!p._new ? `<span class="spacer"></span><button class="btn danger" type="button" data-act="askDeletePlant">Delete</button>` : ''}</div>
     ${S.confirm === 'plant' ? `<div class="confirm">${used ? (u => `${esc(p.common)} is on the plan in ${u.map(g => '“' + esc(g.name) + '”').join(', ')}. Take it off ${u.length === 1 ? 'that plan' : 'those plans'} first, or tick it in the Plant database and use Remove from gardens too.`)(gardensUsing(p.id)) : `Delete ${esc(p.common)} from the plant database? It goes from every garden’s library. You can undo this.`}<div class="row">${used ? '' : '<button class="btn danger sm" type="button" data-act="deletePlant">Delete species</button>'}<button class="btn sm" type="button" data-act="cancelConfirm">Keep it</button></div></div>` : ''}
 `;
   { const card = el.closest('.card'), lh = card?.querySelector(':scope > .card-h:not(.sphead)'), pt = card ? parseFloat(getComputedStyle(card).paddingTop) || 0 : 0;   // pinned just under the library's own pinned header, or at the top of the window
@@ -477,15 +477,43 @@ function scheduleItems() {
   if (o) { for (const r of o.regions) add(r.pid, r.qty, r.lx, r.ly); for (const c of o.singles) add(c.pid, 1, c.x, c.y); }
   for (const a of S.g?.areas || []) if (a.kind === 'drift' && a.plantId && a.pts?.length) add(a.plantId, driftQty(a), a.pts.reduce((t, q) => t + q[0], 0) / a.pts.length, a.pts.reduce((t, q) => t + q[1], 0) / a.pts.length);
   for (const b of beds()) { const its = listItems(b); if (!its.length) continue; const [x, y] = innerPoint(bedPoly(b)), grp = b; for (const r of its) add(r.pid, r.qty, x, y, grp); }   // areas' plant lists, not placed one by one
+  for (const it of offList()) out.push({ pid: it.pid, qty: it.qty || 0, tbc: !it.qty, off: true });   // in the schedule, but not on the plan: in no zone, hedge or guild
   const gz = new Map(schedGroups().map(b => [b, zoneAt(...innerPoint(bedPoly(b)))]));
-  for (const it of out) it.zone = it.grp ? gz.get(it.grp) : zoneAt(it.x, it.y);
+  for (const it of out) if (!it.off) it.zone = it.grp ? gz.get(it.grp) : zoneAt(it.x, it.y);
   return out;
 }
+/* plants in the schedule and booklet that are not placed on the plan: garden.unplaced, a quantity for each, or null while it is to be confirmed */
+const offList = () => (S.g?.unplaced || []).filter(it => { const p = plantById(it.pid); return p && !p.existing; });
+function addOff(ids) {
+  const have = new Set(offList().map(it => it.pid)), add = ids.filter(id => !have.has(id) && plantById(id)); if (!S.g || !add.length) return 0;
+  checkpoint(); S.g.unplaced = [...offList(), ...add.map(pid => ({ pid, qty: null }))];
+  const lib = libIds(); S.g.palette = [...new Set([...(S.g.palette || []), ...lib])]; offChanged(); return add.length;
+}
+function offChanged() { if (!S.g.unplaced?.length) delete S.g.unplaced; BK.plans = null; saveGarden(); renderAll(); if (getPage() === 'presentation') renderPresSettings(); }   // the plants' numbers may have moved, on the plan too
+const offQty = v => { const n = Math.round(num(String(v).trim(), 0)); return n > 0 ? Math.min(n, 100000) : null; };   // anything but a number is TBC
+function offHtml() {
+  const L = offList();
+  return `${L.length ? `<div class="offrows">${L.map(it => { const p = plantById(it.pid), nm = withCultivar(p.common || p.botanical || 'Plant', p); return `<div class="offrow">${plantSwatch(p, 12)}<span class="offn">${esc(nm)}</span><input type="text" inputmode="text" class="n" data-offqty="${esc(it.pid)}" value="${it.qty || 'TBC'}" aria-label="How many ${esc(nm)}: a number, or TBC" title="A number, or TBC"><button class="btn sm quiet" type="button" data-offdel="${esc(it.pid)}" aria-label="Take ${esc(nm)} off this list">×</button></div>`; }).join('')}</div>` : ''}
+    <div class="row"><button class="btn sm" type="button" data-offadd>Add a plant not on the plan…</button></div>`;
+}
+document.addEventListener('click', e => {
+  if (!S.g) return;
+  if (e.target.closest('[data-offadd]')) { openAddPlants(OFF); return; }
+  const d = e.target.closest('[data-offdel]'); if (d) { checkpoint(); S.g.unplaced = offList().filter(it => it.pid !== d.dataset.offdel); offChanged(); }
+});
+document.addEventListener('focusin', e => { if (e.target.dataset?.offqty) e.target.select(); });
+document.addEventListener('change', e => {
+  const id = e.target.dataset?.offqty; if (!id || !S.g) return;
+  const q = offQty(e.target.value), it = offList().find(x => x.pid === id); e.target.value = q || 'TBC'; if (!it || (it.qty || null) === q) return;
+  checkpoint(); S.g.unplaced = offList().map(x => x.pid === id ? { ...x, qty: q } : x);
+  setTimeout(() => { const f = document.activeElement?.dataset || {}, k = f.offqty ? `[data-offqty="${f.offqty}"]` : f.offdel ? `[data-offdel="${f.offdel}"]` : 'offadd' in f ? '[data-offadd]' : '';   // the list is drawn again: keep the cursor where Tab took it
+    offChanged(); if (k) [...document.querySelectorAll(k)].find(x => x.offsetParent)?.focus(); }, 0);
+});
 /* zone: left out for the whole garden; a zone, or null for what lies outside every zone. grp: left out for any; a hedge or guild, or null for none */
 function scheduleRows(zone, grp, items = scheduleItems()) {
-  const m = new Map();
-  for (const it of items) if ((zone === undefined || it.zone === zone) && (grp === undefined || it.grp === grp)) m.set(it.pid, (m.get(it.pid) || 0) + it.qty);
-  return [...m.entries()].map(([id, qty]) => ({ p: plantById(id), id, qty })).sort((a, b) => (a.p?.common || '').localeCompare(b.p?.common || ''));
+  const m = new Map(), tbc = new Set();
+  for (const it of items) if ((zone === undefined || it.zone === zone) && (grp === undefined || it.grp === grp)) { m.set(it.pid, (m.get(it.pid) || 0) + it.qty); if (it.tbc) tbc.add(it.pid); }
+  return [...m.entries()].map(([id, qty]) => ({ p: plantById(id), id, qty, ...(tbc.has(id) ? { tbc: true } : {}) })).sort((a, b) => (a.p?.common || '').localeCompare(b.p?.common || ''));
 }
 /* the schedule in parts: each zone, with its hedges and guilds under their own subheadings; then each hedge or guild that
    lies outside every zone, as a part of its own; then the rest. null when the garden has no zones, hedges or guilds */
@@ -494,7 +522,8 @@ function scheduleParts(pick = scheduleRows) {
   const gz = g => items.find(it => it.grp === g)?.zone ?? null, sub = g => ({ name: schedGroupName(g), rows: pick(undefined, g, items) });
   const parts = [...zs.map(z => ({ name: zoneName(z), rows: pick(z, null, items), subs: gs.filter(g => gz(g) === z).map(sub) })),
     ...gs.filter(g => !gz(g)).map(g => ({ ...sub(g), subs: [] })),
-    { name: zs.length ? 'Outside any zone' : 'Elsewhere in the garden', rows: pick(null, null, items), subs: [] }];
+    { name: zs.length ? 'Outside any zone' : 'Elsewhere in the garden', rows: pick(null, null, items), subs: [] },
+    { name: 'Not on the plan', rows: pick(undefined, undefined, items.filter(it => it.off)), subs: [] }];
   for (const p of parts) { p.subs = p.subs.filter(q => q.rows.length); p.all = [...p.rows, ...p.subs.flatMap(q => q.rows)]; }
   return parts.filter(p => p.all.length);
 }
@@ -509,6 +538,7 @@ function renderSchedule() {
   const rows = scheduleRows(), exRows = existingRows();
   $('schedH').textContent = S.g ? S.g.name + (S.g.client ? ' · ' + S.g.client : '') : 'Plant schedule';
   const woods = woodRows(), guilds = guildRows();
+  $('offBody').innerHTML = S.g ? offHtml() : ''; $('offWrap').hidden = !S.g;
   $('guildWrap').hidden = !guilds.length;
   $('guildH').textContent = groupsTitle();
   const seqRow = gd => seqSteps(gd.b).length ? `<tr><td></td><td colspan="3"><b>${seqHead(gd.b)}</b>${seqList(gd.b)}</td></tr>` : '';
@@ -519,7 +549,7 @@ function renderSchedule() {
   let total = 0, count = 0;
   if (!rows.length) t.innerHTML = `<tbody><tr><td class="empty">${exRows.length ? 'No new plants yet.' : 'The schedule fills in as you place plants on the plan.'}</td></tr></tbody>`;
   else {
-    const rowHtml = r => { const each = num(r.p?.cost); return `<tr><td>${showCol(r.p) ? `<span class="fdot" style="background:${esc(showCol(r.p))}"></span>` : ''}${esc(r.p?.common || 'Missing species')}</td><td>${botHtml(r.p)}</td><td>${esc(ROLES[r.p?.role] || '')}</td><td>${esc(r.p?.supply || '')}</td><td>${esc(r.p?.supplier || '')}</td><td class="n">${r.qty}</td><td class="n">${priceOr(r.p, each)}</td><td class="n">${priceOr(r.p, each * r.qty)}</td></tr>`; };
+    const rowHtml = r => { const each = num(r.p?.cost); return `<tr><td>${showCol(r.p) ? `<span class="fdot" style="background:${esc(showCol(r.p))}"></span>` : ''}${esc(r.p?.common || 'Missing species')}</td><td>${botHtml(r.p)}</td><td>${esc(ROLES[r.p?.role] || '')}</td><td>${esc(r.p?.supply || '')}</td><td>${esc(r.p?.supplier || '')}</td><td class="n">${qtyText(r)}</td><td class="n">${priceOr(r.p, each)}</td><td class="n">${lineText(r)}</td></tr>`; };
     for (const r of rows) { total += num(r.p?.cost) * r.qty; count += r.qty; }
     const parts = scheduleParts();   // split by zone, hedge and guild, each zone with its own count and cost
     const zoneSum = rs => { const n = rs.reduce((t, r) => t + r.qty, 0), c = rs.reduce((t, r) => t + num(r.p?.cost) * r.qty, 0); return `<tr class="zsum"><td colspan="5"></td><td class="n">${n}</td><td></td><td class="n">${money(c)}</td></tr>`; };
@@ -545,8 +575,8 @@ function renderOrders(rows) {
   $('orderLists').innerHTML = groups.map((g, gi) => {
     const total = g.rows.reduce((t, r) => t + num(r.p.cost) * r.qty, 0), count = g.rows.reduce((t, r) => t + r.qty, 0);
     const short = g.rows.filter(r => { const s = stockNum(r.p.source?.stock); return s != null && r.qty > s; }), checked = Math.max(0, ...g.rows.map(r => num(r.p.source?.checkedAt)));
-    return `<section class="order"><div class="row"><h3>${esc(g.supplier || 'No supplier set')}</h3><span class="note">${count} plants · ${money(total)}${checked ? ` · stock as listed on ${new Date(checked).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}` : ''}</span><span class="spacer"></span>${short.length ? `<span class="shortn">${plural(short.length, 'line')} short of stock</span>` : ''}<button class="btn sm" type="button" data-copyorder="${gi}">Copy order</button></div>
-      <table class="sched wide"><thead><tr><th>Plant</th><th>Supply</th><th>Code</th><th class="n">Qty</th><th class="n">Each</th><th class="n">Total</th><th class="n">Stock</th></tr></thead><tbody>${g.rows.map(r => { const s = stockNum(r.p.source?.stock), sh = s != null && r.qty > s; return `<tr><td>${botHtml(r.p)} <span class="cn">${esc(r.p.common || '')}</span></td><td>${esc(r.p.supply || '')}</td><td>${esc(r.p.source?.code || '')}</td><td class="n">${r.qty}</td><td class="n">${priceOr(r.p, num(r.p.cost))}</td><td class="n">${priceOr(r.p, num(r.p.cost) * r.qty)}</td><td class="n"${sh ? ' style="color:var(--crit);font-weight:600"' : ''}>${r.p.source?.stock ? esc(r.p.source.stock) + (sh ? ` · short by ${r.qty - s}` : '') : '–'}</td></tr>`; }).join('')}</tbody></table></section>`;
+    return `<section class="order"><div class="row"><h3>${esc(g.supplier || 'No supplier set')}</h3><span class="note">${count} plants · ${money(total)}${tbcNote(g.rows)}${checked ? ` · stock as listed on ${new Date(checked).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}` : ''}</span><span class="spacer"></span>${short.length ? `<span class="shortn">${plural(short.length, 'line')} short of stock</span>` : ''}<button class="btn sm" type="button" data-copyorder="${gi}">Copy order</button></div>
+      <table class="sched wide"><thead><tr><th>Plant</th><th>Supply</th><th>Code</th><th class="n">Qty</th><th class="n">Each</th><th class="n">Total</th><th class="n">Stock</th></tr></thead><tbody>${g.rows.map(r => { const s = stockNum(r.p.source?.stock), sh = s != null && r.qty > s; return `<tr><td>${botHtml(r.p)} <span class="cn">${esc(r.p.common || '')}</span></td><td>${esc(r.p.supply || '')}</td><td>${esc(r.p.source?.code || '')}</td><td class="n">${qtyText(r)}</td><td class="n">${priceOr(r.p, num(r.p.cost))}</td><td class="n">${lineText(r)}</td><td class="n"${sh ? ' style="color:var(--crit);font-weight:600"' : ''}>${r.p.source?.stock ? esc(r.p.source.stock) + (sh ? ` · short by ${r.qty - s}` : '') : '–'}</td></tr>`; }).join('')}</tbody></table></section>`;
   }).join('');
 }
 async function copyText(text, b, label) {
@@ -558,7 +588,7 @@ function orderText(g) {
   const clean = v => String(v ?? '').replace(/[\t\n]/g, ' '), total = g.rows.reduce((t, r) => t + num(r.p.cost) * r.qty, 0);
   return [`Order for ${g.supplier || 'supplier not set'}`, `${S.g?.name || ''}${S.g?.client ? ' · ' + S.g.client : ''} · ${new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}`, '',
     ['Code', 'Botanical name', 'Common name', 'Supply', 'Qty', 'Each', 'Total'].join('\t'),
-    ...g.rows.map(r => [r.p.source?.code, botText(r.p), r.p.common, r.p.supply, r.qty, num(r.p.cost).toFixed(2), (num(r.p.cost) * r.qty).toFixed(2)].map(clean).join('\t')),
+    ...g.rows.map(r => [r.p.source?.code, botText(r.p), r.p.common, r.p.supply, qtyText(r), num(r.p.cost).toFixed(2), r.tbc && !r.qty ? 'TBC' : (num(r.p.cost) * r.qty).toFixed(2)].map(clean).join('\t')),
     ['', '', '', 'Total', g.rows.reduce((t, r) => t + r.qty, 0), '', total.toFixed(2)].join('\t')].join('\n');
 }
 function renderPicker() {
@@ -640,7 +670,7 @@ function renderCalendar() {
     let bars = runs(ms).map(([a, b]) => `<div class="cbar${col ? (isPale(col) ? ' pale' : '') : ' unset'}" style="grid-row:1;grid-column:${a} / ${b + 1};${col ? `background:${esc(col)}` : ''}" title="${esc(r.p.common)} ${esc(seasonWord(r.p))}:${spanText(ms)}${col ? ', ' + esc(showColName(r.p) || 'custom colour') : ''}"></div>`).join('');
     its.forEach((x, i) => { const span = monthSpan(x.from, x.to); bars += runs(span).map(([a, b]) => `<div class="cbar sm${isPale(x.color) ? ' pale' : ''}" style="grid-row:${i + 2 + o};grid-column:${a} / ${b + 1};background:${esc(x.color)}" title="${esc(r.p.common)}: ${esc(INTEREST[x.kind][0].toLowerCase())}, ${spanText(span)}"></div>`).join(''); });
     if (false) bars += `<div class="cbar ev" style="grid-row:${its.length + 2 + o};grid-column:1 / 13;background:${EVERGREEN}" title="${esc(r.p.common)}: evergreen"></div>`;
-    return `<div class="cname"><b>${esc(withCultivar(r.p.common || '', r.p))}</b> <span class="q">× ${r.qty}</span>${r.ex ? '<span class="ex exist">Existing</span>' : ''}${r.p.crop ? '<span class="ex crop">Crop</span>' : interestOf(r.p) !== 'flowers' ? `<span class="ex">${esc(interestName(r.p))}</span>` : ''}<i>${esc(r.p.botanical)}</i></div><div class="ctrack${CAL.drag?.pid === r.p.id ? ' drag' : ''}" data-cpid="${esc(r.p.id)}" title="Drag the bar to move it, its ends to change the months">${bars || '<span class="cnone">No interest months set: drag along here to set them</span>'}</div>`;
+    return `<div class="cname"><b>${esc(withCultivar(r.p.common || '', r.p))}</b> <span class="q">${r.tbc && !r.qty ? 'TBC' : `× ${qtyText(r)}`}</span>${r.ex ? '<span class="ex exist">Existing</span>' : ''}${r.p.crop ? '<span class="ex crop">Crop</span>' : interestOf(r.p) !== 'flowers' ? `<span class="ex">${esc(interestName(r.p))}</span>` : ''}<i>${esc(r.p.botanical)}</i></div><div class="ctrack${CAL.drag?.pid === r.p.id ? ' drag' : ''}" data-cpid="${esc(r.p.id)}" title="Drag the bar to move it, its ends to change the months">${bars || '<span class="cnone">No interest months set: drag along here to set them</span>'}</div>`;
   };
   el.innerHTML = `<div class="calhead"><div><span class="lbl">Interest calendar</span><h2>${esc(S.g.name)}</h2></div>
       <p class="note" style="margin:0;max-width:64ch">${!list.length ? 'Place plants on the plan and they’ll appear here.' : `${withI.length} of ${list.length} species have interest months set. ${peak ? `Most in season in ${peakM.join(', ')}, with ${peak} at once.` : ''} ${gaps.length && gaps.length < 12 ? `Nothing in season in ${gaps.join(', ')}.` : gaps.length ? '' : 'Something in season every month.'}`}</p></div>
@@ -771,7 +801,7 @@ function usageByPlant() {
 function gardensUsing(id) {
   const gs = S.gardens.map(g => (S.g && g.id === S.g.id) ? S.g : g);
   if (S.g && !gs.some(g => g.id === S.g.id)) gs.push(S.g);
-  return gs.filter(g => g.plantings.some(x => x.plantId === id) || g.areas.some(x => x.plantId === id));
+  return gs.filter(g => g.plantings.some(x => x.plantId === id) || g.areas.some(x => x.plantId === id) || (g.unplaced || []).some(x => x.pid === id));
 }
 const DB = { q: '', layer: '', sort: 'common', dir: 1, view: 'mine', sel: new Set(), arm: false };
 function renderDatabase() {

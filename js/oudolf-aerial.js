@@ -383,13 +383,17 @@ $('mapModal').addEventListener('submit', async e => {
 /* Add plants: tick species from your plant database to bring into this garden's library, or make a new one.
    Plants recorded as existing on another site are never offered: they belong to that garden. */
 const AP = { q: '', sel: new Set(), bed: null, sels: {} };
-const apBed = () => AP.bed ? beds().find(b => b.id === AP.bed) : null;
+const OFF = '@off';   // the window's third use: plants for the schedule that are not on the plan
+/* a species made from that window: on to its list, and back to the page it was asked for on */
+function backToOff(id) { S.editPlant = null; S.activePlant = null; S.tool = 'select'; addOff([id]); location.hash = '#' + (AP.back || 'schedule'); }
+const apBed = () => AP.bed === OFF ? { id: OFF, list: offList(), name: 'Not on the plan' } : AP.bed ? beds().find(b => b.id === AP.bed) : null;
 function openAddPlants(bedId = null) {   /* ticks made earlier come back if the window was closed before adding them; kept apart for the garden and for each area's list */
   AP.bed = bedId; const key = (S.g?.id || '') + '|' + (bedId || ''); AP.sel = AP.sels[key] ||= new Set();
   AP.q = ''; $('addModal').hidden = false; renderAddPlants(); setTimeout(() => $('ap-q')?.focus(), 0); }
 function closeAddPlants() { $('addModal').hidden = true; if (AP.bed) { const id = AP.bed; AP.bed = null; if (beds().some(b => b.id === id)) openList(id, true); } }
 /* an area's plant list takes the ticked species; they join this garden's library too */
 function addToList(b, ids) {
+  if (b.id === OFF) return addOff(ids);
   const L = (b.list || []).filter(it => plantById(it.pid)), have = new Set(L.map(it => it.pid)), add = ids.filter(id => !have.has(id) && plantById(id)); if (!add.length) return 0;
   if (!(LST.cp && LST.sid === b.id)) { checkpoint(); LST.cp = true; LST.sid = b.id; } const mixed = num(b.listPer, 0) > 0;
   for (const id of add) L.push({ pid: id, qty: null, pct: mixed ? Math.max(1, Math.round(100 / (L.length + 1))) : null });
@@ -407,8 +411,8 @@ function renderAddPlants() {
   const rows = list.map((p, i) => (i === 0 || layerOf(list[i - 1].role) !== layerOf(p.role) ? `<div class="lh" style="--lc:var(--r-${layerOf(p.role)})">${esc(ROLES[layerOf(p.role)])}</div>` : '')
     + `<label${onList.has(p.id) ? ' class="onlist" title="Already on this list"' : ''}><input type="checkbox" data-ap="${p.id}"${AP.sel.has(p.id) || onList.has(p.id) ? ' checked' : ''}${onList.has(p.id) ? ' disabled' : ''}>${plantSwatch(p)}<span><b>${esc(p.common ? withCultivar(p.common, p) : 'Unnamed')}</b> <i>${esc(p.botanical || '')}</i>${apFacts(p)}</span><span class="pv">${num(p.spread).toFixed(1)} m</span></label>`).join('');
   const tn = tb ? ((tb.name || '').trim() || (areaKind(tb) === 'guild' ? guildName(tb) : areaDefault(tb))) : '';
-  $('addBody').innerHTML = `<div class="card-h"><h2 id="addH">Add plants to ${esc(tb ? tn + '’s plant list' : S.g?.name || 'this garden')}</h2><button class="btn sm" type="button" data-apx="close">${tb ? 'Back to the list' : 'Close'}</button></div>
-    <p class="note" style="margin:0">${tb ? `Tick species from your plant database to put on the list, or make a new one. Any not yet in this garden’s library join it too. Plants already on the list are ticked and greyed.` : `Tick species from your plant database to use in this design, or make a new one. Plants already in this garden aren’t listed, and plants recorded as existing on another site stay with that garden.`}</p>
+  $('addBody').innerHTML = `<div class="card-h"><h2 id="addH">${tb?.id === OFF ? 'Add plants not on the plan' : `Add plants to ${esc(tb ? tn + '’s plant list' : S.g?.name || 'this garden')}`}</h2><button class="btn sm" type="button" data-apx="close">${tb && tb.id !== OFF ? 'Back to the list' : 'Close'}</button></div>
+    <p class="note" style="margin:0">${tb?.id === OFF ? 'Tick species to show in the schedule and the booklet’s plant pictures without placing them on the plan. Each starts as TBC: type a number once you know how many.' : tb ? `Tick species from your plant database to put on the list, or make a new one. Any not yet in this garden’s library join it too. Plants already on the list are ticked and greyed.` : `Tick species from your plant database to use in this design, or make a new one. Plants already in this garden aren’t listed, and plants recorded as existing on another site stay with that garden.`}</p>
     <input type="text" id="ap-q" value="${esc(AP.q)}" placeholder="Search your plant database" autocomplete="off">
     <div class="addlist" id="ap-list">${rows || `<p class="empty" style="margin:8px">${all.length ? 'Nothing in your database matches. Try Search Plants For A Future below.' : !S.plants.some(p => !p.existing) ? 'Your plant database is empty. Make a New species below, or search Plants For A Future.' : (tb ? 'Every species in your database is already on the list.' : 'Every species in your database is already in this garden.')}</p>`}</div>
     <div class="row" style="justify-content:space-between"><span class="row" style="gap:6px"><button class="btn sm" type="button" data-apx="new">New species…</button>${tb ? '' : '<button class="btn sm" type="button" data-apx="pfaf" title="Search the whole Plants For A Future list and add from it">Search Plants For A Future…</button>'}</span>
@@ -419,7 +423,7 @@ $('addModal').addEventListener('click', e => {
   const b = e.target.closest('[data-apx]'); if (!b) return;
   if (b.dataset.apx === 'close') closeAddPlants();
   if (b.dataset.apx === 'pfaf') { closeAddPlants(); openPfaf(AP.q); }
-  if (b.dataset.apx === 'new') { const tb = AP.bed; AP.bed = null; closeAddPlants(); openPlantEditor(null); if (S.editPlant) { S.editPlant._toGarden = true; if (tb) S.editPlant._toList = tb; } }
+  if (b.dataset.apx === 'new') { const tb = AP.bed; AP.bed = null; closeAddPlants(); if (tb === OFF) { AP.back = getPage(); if (AP.back !== 'plan') { history.pushState(null, '', '#plan'); applyPage(); } } openPlantEditor(null); if (S.editPlant) { S.editPlant._toGarden = true; if (tb) S.editPlant._toList = tb; } }
   if (b.dataset.apx === 'add') {
     const tb = apBed(), n = tb ? addToList(tb, [...AP.sel]) : addToLibrary([...AP.sel]); AP.sel.clear(); closeAddPlants(); renderLibrary();
     setStatus(n ? `Added ${plural(n, 'plant')} to ${tb ? 'the list' : 'this garden'}` : 'Saved');

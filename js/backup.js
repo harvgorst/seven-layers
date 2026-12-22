@@ -95,6 +95,7 @@ function cleanGarden(d) {
   if (d.aerial && Number.isFinite(+d.aerial.lat) && Number.isFinite(+d.aerial.lon) && Math.abs(d.aerial.lat) < 85 && Math.abs(d.aerial.lon) <= 180) g.aerial = { lat: +d.aerial.lat, lon: +d.aerial.lon, opacity: clamp(numOrNull(d.aerial.opacity) ?? 0.9, 0.1, 1) };
   if (Array.isArray(d.rows)) { const pt = v => Array.isArray(v) ? [r2(clamp(numOrNull(v[0]) ?? 0, -1000, 2000)), r2(clamp(numOrNull(v[1]) ?? 0, -1000, 2000))] : null;
     const rows = d.rows.slice(0, 500).map(r => ({ id: safeId(r?.id), a: pt(r?.a), b: pt(r?.b), c: pt(r?.c), gap: clamp(numOrNull(r?.gap) ?? 0.3, 0.05, 20) })).filter(r => r.id && r.a && r.b && r.c); if (rows.length) g.rows = rows; }
+  if (Array.isArray(d.unplaced)) { const u = d.unplaced.filter(it => safeId(it?.pid)).slice(0, 500).map(it => ({ pid: it.pid, qty: numOrNull(it.qty) > 0 ? clamp(Math.round(it.qty), 1, 100000) : null })); if (u.length) g.unplaced = u; }
   if (Array.isArray(d.palette)) g.palette = [...new Set(d.palette.map(safeId).filter(Boolean))].slice(0, 2000);
   if (typeof d.oudolf === 'boolean') g.oudolf = d.oudolf;
   if (d.areaInfo === true) g.areaInfo = true;
@@ -112,7 +113,7 @@ async function buildBackup(kind) {
   if (saveTimer) { clearTimeout(saveTimer); await flushSave(); }
   const gardens = kind === 'library' ? [] : kind === 'garden' ? (S.g ? [S.g] : []) : S.gardens.map(g => (S.g && g.id === S.g.id ? S.g : g));
   let plants = S.plants;
-  if (kind === 'garden') { const used = new Set(); for (const g of gardens) { for (const x of g.plantings) used.add(x.plantId); for (const a of g.areas) used.add(a.plantId); for (const id of g.palette || []) used.add(id); } plants = plants.filter(p => used.has(p.id)); }
+  if (kind === 'garden') { const used = new Set(); for (const g of gardens) { for (const x of g.plantings) used.add(x.plantId); for (const a of g.areas) used.add(a.plantId); for (const id of g.palette || []) used.add(id); for (const it of g.unplaced || []) used.add(it.pid); } plants = plants.filter(p => used.has(p.id)); }
   const ids = new Set();
   for (const g of gardens) if (g.underlay?.assetId) ids.add(g.underlay.assetId);
   for (const g of gardens) for (const x of g.booklet?.extra || []) for (const q of x.blocks || []) if (q.img) ids.add(q.img);

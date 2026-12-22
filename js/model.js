@@ -99,7 +99,8 @@ function ensurePhases(g = S.g) {
 }
 function phaseName(k, g = S.g) { return String((Array.isArray(g?.phases) ? g.phases[k - 1]?.name : g?.phaseNames?.[k - 1]) || '').trim(); }
 function phaseDate(k, g = S.g) { return String((Array.isArray(g?.phases) && g.phases[k - 1]?.date) || '').trim(); }
-function phaseTitle(k, g = S.g) { const n = phaseName(k, g), d = phaseDate(k, g); return 'Phase ' + k + (n ? ': ' + n : '') + (d ? ' (' + d + ')' : ''); }
+const OFF_PH = Infinity;
+function phaseTitle(k, g = S.g) { if (k === OFF_PH) return 'Not on the plan'; const n = phaseName(k, g), d = phaseDate(k, g); return 'Phase ' + k + (n ? ': ' + n : '') + (d ? ' (' + d + ')' : ''); }
 function planPhases(g = S.g) { return phased(g) && bk().phasePages !== false ? [...new Set([...g.plantings, ...g.areas.filter(a => a.plantId)].map(phaseOf))].sort((a, b) => a - b) : [0]; }
 function phaseView() { return S.print ? (S.print.phase || 0) : (S.phaseView || 0); }
 function phaseState(x, v = phaseView()) { if (!v || x?.plantId && plantById(x.plantId)?.existing) return '';   /* existing plants are there from the start */ return phaseOf(x) === v ? '' : 'faint'; }
@@ -112,6 +113,7 @@ function phaseTotals() {
   const add = (p, k, q) => { if (!p || p.existing) return; if (!m.has(k)) m.set(k, { qty: 0, cost: 0, sp: new Set() }); const r = m.get(k); r.qty += q; r.cost += num(p.cost) * q; r.sp.add(p.id); };
   for (const pl of S.g?.plantings || []) add(plantById(pl.plantId), phaseOf(pl), Math.max(1, pl.qty || 1));
   for (const a of S.g?.areas || []) if (a.kind === 'drift') add(plantById(a.plantId), phaseOf(a), driftQty(a));
+  for (const it of offList()) if (it.qty) add(plantById(it.pid), OFF_PH, it.qty);   // not on the plan, so in no phase: a subtotal of their own, last
   return m;
 }
 function isVisible(p) { if (!p) return true; if (p.existing && !S.showExisting) return false; return S.layers.has(layerOf(p.role)); }

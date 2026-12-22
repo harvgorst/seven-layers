@@ -67,7 +67,8 @@ function paletteParts(pal = paletteRows()) {
   const of = test => { const ids = new Set(items.filter(test).map(it => it.pid)); return pal.filter(r => ids.has(r.id)); };
   return [...zs.map(z => ({ name: zoneName(z), rows: of(it => !it.grp && it.zone === z) })),
     ...gs.map(g => ({ name: schedGroupName(g), rows: of(it => it.grp === g) })),
-    { name: zs.length ? 'Outside any zone' : 'Elsewhere in the garden', rows: of(it => !it.grp && !it.zone) }].filter(p => p.rows.length);
+    { name: zs.length ? 'Outside any zone' : 'Elsewhere in the garden', rows: of(it => !it.off && !it.grp && !it.zone) },
+    { name: 'Not on the plan', rows: of(it => it.off) }].filter(p => p.rows.length);
 }
 function paletteNumber(id) { const r = paletteRows().find(x => x.id === id); return r ? r.n : 0; }
 function photoUrl(p) { if (!p) return null; if (p.photoId) return blobUrl(p.photoId) || null; return BK.localPhotos[p.id] || null; }
@@ -362,7 +363,7 @@ function bookletPages(planImg, forExport) {
   SEC.cover = () => pages.push({ cls: 'bcover', html: `<div class="strata">${bands}</div><div class="cl"><div>${logoUrl() ? `<img class="blogo" src="${esc(logoUrl())}" alt="">` : ''}<div class="eb" data-bkset="subtitle">${esc(b.subtitle || 'Planting proposal')}</div><h1>${esc(title)}</h1></div>
       <div style="display:flex;flex-direction:column;gap:22px">${b.intro ? `<div class="intro" data-bkset="intro">${esc(b.intro)}</div>` : ''}
       <div class="meta">${coverMeta(b).map(m => { const l = esc(m.l || ''); if (m.k === 'scale') return `<span data-cs>${l}</span><span>{{scale}}</span>`;
-        const v = m.k === 'client' ? g.client : m.k === 'planting' ? (pal.length ? `${pal.reduce((t, r) => t + r.qty, 0)} new plants, ${pal.length} species` : '') : META_KEYS.includes(m.k) ? b[m.k] : m.v;
+        const v = m.k === 'client' ? g.client : m.k === 'planting' ? (pal.length ? `${(n => n ? n + ' new plants, ' : '')(pal.reduce((t, r) => t + r.qty, 0))}${pal.length} species` : '') : META_KEYS.includes(m.k) ? b[m.k] : m.v;
         return String(v || '').trim() ? `<span>${l}</span><span>${esc(v)}</span>` : ''; }).join('')}</div></div></div>
       <div class="cr">${planImg.clean ? `<img data-plan="clean" src="${planImg.clean}" alt="">` : ''}</div>`, foot: false });
   const PHT = phaseTotals(); let planScale = 0;
@@ -374,7 +375,8 @@ function bookletPages(planImg, forExport) {
        the first layout whose wrapped lines fit, from a 268 px panel at full size to a wider one in smaller type, then two columns;
        whatever still won't fit carries on to the next page (numbered) or is left to the plant schedule */
     const numd = b.planLabels === 'numbers', placed = new Set([...(S.g.plantings || []).map(q => q.plantId), ...(S.g.areas || []).map(a => a.plantId)]), listed = new Set(beds().filter(x => x.lx != null && x.ly != null && !x.lhide && (([cx, cy]) => cx + x.lx < 0 || cx + x.lx > S.g.width || cy + x.ly < 0 || cy + x.ly > S.g.depth)(innerPoint(bedPoly(x)))).flatMap(x => listItems(x).map(r => r.pid))),   // lists headed by their name beside the plan
-      unl = numd ? palP : P ? palP.filter(r => !P.named.has(r.id) && (placed.has(r.id) || !listed.has(r.id))) : [];   // plants only in an area's plant list are listed under it on the plan
+      onPlan = new Set(scheduleItems().filter(it => !it.off).map(it => it.pid)), palK = palP.filter(r => onPlan.has(r.id)),   // the key is for what is on the plan
+      unl = numd ? palK : P ? palK.filter(r => !P.named.has(r.id) && (placed.has(r.id) || !listed.has(r.id))) : [];   // plants only in an area's plant list are listed under it on the plan
     /* an A4 portrait sheet keeps the key down the right, so a tall plan gets the page's full height; Automatic takes whichever draws the plan larger */
     const noKey = !unl.length && !exRows.length, kw = noKey ? 268 : 0;   // nothing for the key: the plan takes the whole sheet, the phase named in its corner
     const G = bkGeom(), cellFor = pt => pt ? [468 + G.dS + kw - 44, 1021 + G.dL] : [797 + G.dL + kw - 44, 692 + G.dS], fitIn = pt => P?.vb ? Math.min(cellFor(pt)[0] / P.vb[0], cellFor(pt)[1] / P.vb[1]) : 0;
@@ -431,7 +433,7 @@ function bookletPages(planImg, forExport) {
   const itemised = b.prices === 'itemised';
   SEC.schedule = () => {
     if (!pal.length && !exRows.length) return;
-    const rows = pal.map(r => `<tr><td class="no">${r.n}</td><td>${plantSwatch(r.p, 11)}${presName(r.p)}</td><td><span class="lr" style="background:${lc(r.p)}"></span>${esc(ROLES[layerOf(r.p.role)] || '')}</td><td>${esc(r.p.supply || '')}</td><td class="n">${r.qty}</td>${itemised ? `<td class="n">${priceOr(r.p, num(r.p.cost))}</td><td class="n">${priceOr(r.p, num(r.p.cost) * r.qty)}</td>` : ''}</tr>`);
+    const rows = pal.map(r => `<tr><td class="no">${r.n}</td><td>${plantSwatch(r.p, 11)}${presName(r.p)}</td><td><span class="lr" style="background:${lc(r.p)}"></span>${esc(ROLES[layerOf(r.p.role)] || '')}</td><td>${esc(r.p.supply || '')}</td><td class="n">${qtyText(r)}</td>${itemised ? `<td class="n">${priceOr(r.p, num(r.p.cost))}</td><td class="n">${lineText(r)}</td>` : ''}</tr>`);
     const total = pal.reduce((t, r) => t + num(r.p.cost) * r.qty, 0), count = pal.reduce((t, r) => t + r.qty, 0);
     const per = perPage(15), parts = chunk(rows, per); if (!parts.length) parts.push([]);
     { const fr = (phased() ? PHT.size : 0) + 1, last = parts[parts.length - 1]; if (last.length + fr > per && last.length > 1) parts.push(last.splice(Math.max(1, per - fr))); }   // room under the last rows for the totals
@@ -439,7 +441,7 @@ function bookletPages(planImg, forExport) {
     const exFits = exN && parts[parts.length - 1].length + exN + 4 <= perPage(16);
     parts.forEach((part, i) => pages.push({ html: `${head('Plant schedule')}<h3>Plant schedule${parts.length > 1 ? ` <span class="pg">${i + 1} / ${parts.length}</span>` : ''}</h3><p class="bsub">New planting</p>
       <table class="btable"><thead><tr><th class="no">No.</th><th class="bth">Plant</th><th>Layer</th><th>Supply</th><th class="n">Qty</th>${itemised ? '<th class="n">Each</th><th class="n">Total</th>' : ''}</tr></thead><tbody>${part.join('')}</tbody>
-      ${i === parts.length - 1 && pal.length ? `<tfoot>${phased() ? [...PHT].sort((x, y) => x[0] - y[0]).map(([k, r]) => `<tr class="phs"><td></td><td colspan="3">${esc(phaseTitle(k))}</td><td class="n">${r.qty}</td>${itemised ? `<td></td><td class="n">${money(r.cost)}</td>` : ''}</tr>`).join('') : ''}<tr><td></td><td colspan="3">${itemised ? 'Plant supply' + esc(unpricedNote(pal)) : 'Plants in all'}</td><td class="n">${count}</td>${itemised ? `<td></td><td class="n">${money(total)}</td>` : ''}</tr></tfoot>` : ''}</table>
+      ${i === parts.length - 1 && pal.length ? `<tfoot>${phased() ? [...PHT].sort((x, y) => x[0] - y[0]).map(([k, r]) => `<tr class="phs"><td></td><td colspan="3">${esc(phaseTitle(k))}</td><td class="n">${r.qty}</td>${itemised ? `<td></td><td class="n">${money(r.cost)}</td>` : ''}</tr>`).join('') : ''}<tr><td></td><td colspan="3">${itemised ? 'Plant supply' + esc(unpricedNote(pal)) : 'Plants in all' + tbcNote(pal)}</td><td class="n">${count}</td>${itemised ? `<td></td><td class="n">${money(total)}</td>` : ''}</tr></tfoot>` : ''}</table>
       ${i === parts.length - 1 && exFits ? exTable : ''}` }));
     // the existing plants go under the last part of the schedule when they fit there, or on a page of their own
     if (exTable && !exFits) pages.push({ html: `${head('Plant schedule')}<h3>Plant schedule</h3>${exTable.replace('margin:22px 0 8px', 'margin:0 0 22px')}` });
@@ -594,10 +596,12 @@ function presPanel(k, b) {
   if (k === 'palette') return `${presField('Plants', presChoice('data-bk="palSplit"', 'How the plant pictures are grouped', [['all', 'All together'], ['zone', 'Split by zone']], b.palSplit === 'zone' ? 'zone' : 'all'))}
       ${b.palSplit === 'zone' ? `<p class="note">${paletteParts() ? 'A page or more for each zone, then one for each hedge, guild and planting list. A plant in more than one is shown in each.' : 'This garden has no zones, hedges or guilds yet, so the plants are shown together.'}</p>` : ''}
       <p class="note">Click “Add photo” on a plant to use your own close-up, or “Find photo” to choose one from Wikimedia Commons.</p>
-      <button class="btn" type="button" id="findMissing" style="align-self:flex-start"${paletteRows().some(r => !photoUrl(r.p)) ? '' : ' disabled'}>Find missing photos online</button>`;
+      <button class="btn" type="button" id="findMissing" style="align-self:flex-start"${paletteRows().some(r => !photoUrl(r.p)) ? '' : ' disabled'}>Find missing photos online</button>
+      ${grp('Not on the plan')}<p class="note">Plants to show here and in the schedule without placing them. Type a number, or TBC.</p>${offHtml()}`;
   if (k === 'guilds') return `<p class="note">${guildRows().some(gd => gd.items.length) ? 'Each guild and planting list, and a page for each planting order. Set them up on the plan.' : 'This garden has no guilds or planting lists yet. Make them on the plan, and they appear here.'}</p>`;
   if (k === 'schedule') return `<p class="note">${b.prices === 'itemised' ? 'Shows each plant’s price, as set' : 'Shows no prices, as set'} on the <button type="button" class="linkbtn" data-pgsel="pricing">Pricing</button> page.</p>
-      <button class="btn" type="button" data-dl="xlsx" style="align-self:flex-start">Download as Excel</button>`;
+      <button class="btn" type="button" data-dl="xlsx" style="align-self:flex-start">Download as Excel</button>
+      ${grp('Not on the plan')}<p class="note">Plants to list here and in the plant pictures without placing them. Type a number, or TBC.</p>${offHtml()}`;
   if (k === 'calendar') return `<p class="note">Each plant’s months and colour come from its species. Drag the bars on the Interest calendar tab to change them.</p>`;
   if (k === 'pricing') return `${presField('Prices', presChoice('data-bk="prices"', 'How prices show in the booklet', [['none', 'None'], ['rough', 'Rough estimate'], ['itemised', 'Itemised']], b.prices))}
       ${b.prices === 'rough' ? presField('Give or take %', `<input type="number" min="0" max="50" step="5" data-bk="band" value="${num(b.band, 15)}">`) : ''}
@@ -1420,8 +1424,8 @@ async function exportScheduleXlsx() {
     if (!window.XLSX) await loadScript('https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js');
     const pick = z => scheduleRows(z).filter(r => r.p).sort((a, b) => (paletteNumber(a.id) || 1e9) - (paletteNumber(b.id) || 1e9)), rows = pick();
     const head = ['No.', 'Common name', 'Botanical name', 'Layer', 'Supply', 'Qty', 'Unit cost', 'Line total', 'Supplier'];
-    const line = r => [paletteNumber(r.id) || '', r.p.common || '', botText(r.p), ROLES[r.p.role] || '', r.p.supply || '', r.qty,
-      r.p.cost == null || r.p.cost === '' ? '' : num(r.p.cost), r.p.cost == null || r.p.cost === '' ? '' : Math.round(num(r.p.cost) * r.qty * 100) / 100, r.p.supplier || ''];
+    const line = r => [paletteNumber(r.id) || '', r.p.common || '', botText(r.p), ROLES[r.p.role] || '', r.p.supply || '', qtyText(r),
+      r.p.cost == null || r.p.cost === '' ? '' : num(r.p.cost), r.tbc && !r.qty ? 'TBC' : r.p.cost == null || r.p.cost === '' ? '' : Math.round(num(r.p.cost) * r.qty * 100) / 100, r.p.supplier || ''];
     const sum = (rs, lbl) => ['', lbl, '', '', '', rs.reduce((t, r) => t + r.qty, 0), '', Math.round(rs.reduce((t, r) => t + num(r.p.cost) * r.qty, 0) * 100) / 100, ''];
     const parts = scheduleParts((z, g, its) => scheduleRows(z, g, its).filter(r => r.p).sort((a, b) => (paletteNumber(a.id) || 1e9) - (paletteNumber(b.id) || 1e9)));
     const body = !parts ? rows.map(line) : parts   // split by zone, hedge and guild, each zone with a subtotal

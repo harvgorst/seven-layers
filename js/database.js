@@ -24,6 +24,7 @@ function normGarden(id, d) {
     beds: Array.isArray(d.beds) ? d.beds.filter(b => b && Array.isArray(b.pts) && b.pts.length >= 3) : undefined,
     aerial: d.aerial && Number.isFinite(d.aerial.lat) && Number.isFinite(d.aerial.lon) ? d.aerial : undefined,
     rows: Array.isArray(d.rows) ? d.rows.filter(r => r && Array.isArray(r.a) && Array.isArray(r.b) && Array.isArray(r.c)) : undefined,
+    unplaced: Array.isArray(d.unplaced) ? d.unplaced.filter(x => x && typeof x.pid === 'string').map(x => ({ pid: x.pid, qty: num(x.qty, 0) > 0 ? num(x.qty) : null })) : undefined,
     palette: Array.isArray(d.palette) ? d.palette.filter(x => typeof x === 'string') : undefined, oudolf: typeof d.oudolf === 'boolean' ? d.oudolf : undefined,
     labelAt: d.labelAt && typeof d.labelAt === 'object' ? d.labelAt : undefined, labelHide: d.labelHide && typeof d.labelHide === 'object' ? d.labelHide : undefined, labelJoin: d.labelJoin && typeof d.labelJoin === 'object' ? d.labelJoin : undefined };
 }
@@ -812,16 +813,16 @@ $('dbForce').addEventListener('click', async () => {
   try {
     for (const g of S.gardens) {
       const cur = S.g && S.g.id === g.id ? S.g : g;
-      const uses = cur.plantings.some(x => ids.has(x.plantId)) || cur.areas.some(x => ids.has(x.plantId));
+      const uses = cur.plantings.some(x => ids.has(x.plantId)) || cur.areas.some(x => ids.has(x.plantId)) || (cur.unplaced || []).some(x => ids.has(x.pid));
       if (!uses) continue;
       if (cur === S.g) {
         const before = JSON.stringify(S.g);
-        S.g.plantings = S.g.plantings.filter(x => !ids.has(x.plantId)); S.g.areas = S.g.areas.filter(x => !ids.has(x.plantId)); S.sel = null; S.multi = [];
+        S.g.plantings = S.g.plantings.filter(x => !ids.has(x.plantId)); S.g.areas = S.g.areas.filter(x => !ids.has(x.plantId)); if (S.g.unplaced) S.g.unplaced = S.g.unplaced.filter(x => !ids.has(x.pid)); S.sel = null; S.multi = [];
         also.garden = { id: S.g.id, before, after: JSON.stringify(S.g) };
         saveGarden(); if (saveTimer) { clearTimeout(saveTimer); await flushSave(); }
       } else {
         const body = JSON.parse(JSON.stringify(g)); delete body.id;
-        body.plantings = body.plantings.filter(x => !ids.has(x.plantId)); body.areas = body.areas.filter(x => !ids.has(x.plantId)); body.updatedAt = Date.now();
+        body.plantings = body.plantings.filter(x => !ids.has(x.plantId)); body.areas = body.areas.filter(x => !ids.has(x.plantId)); if (body.unplaced) body.unplaced = body.unplaced.filter(x => !ids.has(x.pid)); body.updatedAt = Date.now();
         if (S.online) await S.db.doc('gardens/' + g.id).set(body);
         also.gardens.push({ id: g.id, before: JSON.parse(JSON.stringify(g)), after: { id: g.id, ...body } });
         S.gardens = S.gardens.map(x => x.id === g.id ? { id: g.id, ...body } : x);

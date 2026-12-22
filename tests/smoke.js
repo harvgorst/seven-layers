@@ -3700,4 +3700,37 @@ test('booklet pages of your own: add one, type a heading and text, add sub-headi
   eq(app.errors, [], 'no page errors');
 });
 
+test('schedule: a plant not on the plan joins the schedule and booklet pictures, with a number or TBC', async open => {
+  const seed = sample(); seed['plants/p6'] = { common: 'Aster', botanical: "Aster 'Mönch'", role: 'herbaceous', flowerFrom: 7, flowerTo: 10, flowerColor: '#8899DD', cost: 4, supply: '1L', spread: 0.5 };
+  const app = await open(seed), p = app.page, sum = () => p.textContent('#schedSum'), qty = '#offBody [data-offqty=p6]', wait = () => p.waitForTimeout(120);
+  await app.go('schedule');
+  const before = await sum(); ok(before.includes('57 plants'), before);
+  await p.click('#offBody [data-offadd]'); await p.check('#ap-list [data-ap=p6]'); await p.click('[data-apx=add]'); await wait();
+  eq(await p.inputValue(qty), 'TBC', 'it starts as TBC');
+  const row = () => p.$$eval('#sched tbody tr', l => [...l].map(r => [...r.cells].map(c => c.textContent)).find(r => /Aster/.test(r[0])).slice(5));
+  eq(await row(), ['TBC', '£4.00', 'TBC'], 'TBC in the schedule');
+  ok(/7 species · 57 plants/.test(await sum()) && /1 quantity TBC, not counted/.test(await sum()), await sum());
+  await app.go('presentation'); await p.waitForSelector('.pthimg'); await p.waitForTimeout(500); await app.presPage('palette');
+  ok((await p.$$eval('.bcard .bn', l => l.map(x => x.textContent))).some(t => /Aster/.test(t)), 'a picture in the plant palette');
+  await app.presPage('schedule'); ok(await p.$$eval('.btable tr', l => l.some(r => /Aster/.test(r.textContent) && /TBC/.test(r.textContent))), 'TBC in the booklet schedule');
+  await app.presPage('plan'); ok(!(await p.$$eval('.unl', l => l.some(x => /Aster/.test(x.textContent)))), 'not in the plan’s key');
+  await app.go('schedule');
+  await p.fill(qty, '12'); await p.press(qty, 'Enter'); await wait();
+  eq(await row(), ['12', '£4.00', '£48.00'], 'a typed number is counted and costed');
+  ok((await sum()).includes('69 plants') && !/TBC/.test(await sum()), await sum());
+  await p.waitForTimeout(900); const g = await app.store('gardens/g1');
+  eq([g.unplaced, g.plantings.length], [[{ pid: 'p6', qty: 12 }], 7], 'saved, and nothing placed on the plan');
+  eq(await p.evaluate(d => [normGarden('g1', d).unplaced, cleanGarden({ ...d, id: 'g1' }).unplaced], g), [[{ pid: 'p6', qty: 12 }], [{ pid: 'p6', qty: 12 }]], 'kept on loading and in a backup');
+  eq(await p.evaluate(() => { S.g.phases = [{ name: 'One' }, { name: 'Two' }]; const r = [...phaseTotals()].map(([k, v]) => [phaseTitle(k), v.qty]), z = scheduleParts(); delete S.g.phases; return [r, z && z.map(x => x.name)]; }), [[['Phase 1: One', 57], ['Not on the plan', 12]], null], 'its own subtotal beside the phases');
+  await p.fill(qty, 'tbc'); await p.press(qty, 'Tab'); await wait();
+  eq([await p.inputValue(qty), (await row())[0]], ['TBC', 'TBC'], 'and back to TBC');
+  await p.click('#offBody [data-offdel=p6]'); await wait(); eq(await sum(), before, 'removed');
+  await p.evaluate(() => document.getElementById('undoBtn').click()); await wait(); eq(await p.inputValue(qty), 'TBC', 'Undo brings it back');
+  // a new species made from the same window goes on the list, back on the schedule
+  await p.click('#offBody [data-offadd]'); await p.click('[data-apx=new]'); await p.waitForTimeout(150);
+  await p.fill('#sp-common', 'Sedum'); await p.fill('#sp-bot', 'Hylotelephium spectabile'); await p.click('[data-act=savePlant]'); await p.waitForTimeout(300);
+  eq(await p.$$eval('#offBody .offn', l => l.map(x => x.textContent)), ['Aster ‘Mönch’', 'Sedum'], 'the new species is listed');
+  eq(app.errors, [], 'no page errors');
+});
+
 run();

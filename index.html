@@ -17,7 +17,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&display=swap">
-<link rel="stylesheet" href="css/app.css?v=487831c5">
+<link rel="stylesheet" href="css/app.css?v=e8623b79">
 </head>
 <body>
 <div class="app">
@@ -157,6 +157,7 @@
     <div class="calhead"><div><span class="lbl">Plant schedule</span><h2 id="schedH">Plant schedule</h2></div>
       <div class="row"><span class="note" id="schedSum"></span><button class="btn sm" id="copyBtn" type="button" title="Copy as rows you can paste into your spreadsheet">Copy for spreadsheet</button></div></div>
     <div style="overflow-x:auto"><table class="sched wide" id="sched"></table></div>
+    <div id="offWrap" hidden style="display:flex;flex-direction:column;gap:8px"><div><h2 style="font-size:20px">Not on the plan</h2><p class="note" style="margin:2px 0 0;max-width:75ch">Plants to include in this schedule and the booklet’s plant pictures without placing them. Type a number, or TBC while it’s undecided: TBC is left out of the counts and costs.</p></div><div id="offBody" style="display:flex;flex-direction:column;gap:8px"></div></div>
     <div id="guildWrap" hidden style="display:flex;flex-direction:column;gap:8px"><h2 style="font-size:20px" id="guildH">Guilds</h2><div style="overflow-x:auto"><table class="sched wide" id="guildT"></table></div></div>
     <div id="existingWrap" hidden style="display:flex;flex-direction:column;gap:8px"><h2 style="font-size:20px">Existing plants</h2><div style="overflow-x:auto"><table class="sched wide" id="existingT"></table></div></div>
     <div id="orderWrap" hidden style="display:flex;flex-direction:column;gap:14px"><div><h2 style="font-size:20px">Order lists by supplier</h2><p class="note" style="margin:2px 0 0;max-width:75ch">One list for each supplier named on your species. Stock is the figure from the supplier’s availability list on the day you added the plant from it.</p></div><div id="orderLists" style="display:flex;flex-direction:column;gap:20px;overflow-x:auto"></div></div>
@@ -236,20 +237,20 @@
   </div>
 </div>
 <script src="js/pfaf-data.js?v=83bdd102"></script>
-<script src="js/base.js?v=3cec7c00"></script>
+<script src="js/base.js?v=fee04afc"></script>
 <script src="js/pfaf.js?v=3751b7fd"></script>
-<script src="js/oudolf-aerial.js?v=7e70a377"></script>
-<script src="js/model.js?v=4d5c4ba0"></script>
+<script src="js/oudolf-aerial.js?v=3f20e104"></script>
+<script src="js/model.js?v=b1be4b71"></script>
 <script src="js/map.js?v=1817e869"></script>
-<script src="js/panels.js?v=b52d86af"></script>
+<script src="js/panels.js?v=f5de66b4"></script>
 <script src="js/import.js?v=7565fb74"></script>
 <script src="js/rows-controls.js?v=ec73080f"></script>
-<script src="js/presentation.js?v=2fde4f00"></script>
-<script src="js/events.js?v=6adab2e7"></script>
+<script src="js/presentation.js?v=91e63976"></script>
+<script src="js/events.js?v=07d252e5"></script>
 <script src="js/phases.js?v=5590bc79"></script>
-<script src="js/database.js?v=46665b01"></script>
+<script src="js/database.js?v=3cfabcc9"></script>
 <script src="js/sun.js?v=4135b792"></script>
-<script src="js/backup.js?v=37567cfa"></script>
+<script src="js/backup.js?v=a15dc545"></script>
 <script src="js/start.js?v=b533c75c"></script>
 </body>
 </html>

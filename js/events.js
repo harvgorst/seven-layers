@@ -311,6 +311,7 @@ app.addEventListener('click', async e => {
     const p = S.editPlant, id = b.dataset.pid; if (!plantById(id)) return;
     if (S.g && getPage() !== 'database' && (p._new || p._toGarden)) addToLibrary([id]);
     const lb = p._toList && beds().find(x => x.id === p._toList); if (lb) addToList(lb, [id]);
+    if (p._toList === OFF) { backToOff(id); return; }
     S.editPlant = null; S.activePlant = id; S.tool = 'plant'; renderAll(); if (lb) openList(lb.id); return;
   }
   if (act === 'savePlant') {
@@ -331,7 +332,7 @@ app.addEventListener('click', async e => {
       const id = uid(), gBefore = JSON.stringify(S.g); delete body.source; delete body.supplier; delete body.cost; delete body.supply;
       if (S.online) { b.disabled = true; try { await S.db.doc('plants/' + id).set(body); } catch (err) { b.disabled = false; $('plantErr').textContent = 'Couldn’t save: ' + (err?.message || 'try again'); return; } }
       const sw = x => x === p.id ? id : x;
-      S.g.palette = (S.g.palette || []).map(sw); for (const x of S.g.plantings) x.plantId = sw(x.plantId); for (const a of S.g.areas) a.plantId = sw(a.plantId);
+      S.g.palette = (S.g.palette || []).map(sw); for (const x of S.g.plantings) x.plantId = sw(x.plantId); for (const a of S.g.areas) a.plantId = sw(a.plantId); for (const it of S.g.unplaced || []) it.pid = sw(it.pid);
       pushHistory({ plants: [{ id, before: null, after: { id, ...body } }], garden: { id: S.g.id, before: gBefore, after: JSON.stringify(S.g) } });
       upsertPlant({ id, ...body }); saveGarden();
       S.editPlant = null; S.activePlant = id; S.tool = 'plant'; renderAll(); setStatus('Kept as an existing plant in this garden only');
@@ -344,6 +345,7 @@ app.addEventListener('click', async e => {
     if (S.g && getPage() !== 'database' && (p._new || p._toGarden)) addToLibrary([p.id]);   // made from this garden's library: it joins it
     const lb = p._toList && beds().find(x => x.id === p._toList);   // made from an area's plant list: it goes on the list, which opens again
     if (lb) addToList(lb, [p.id]);
+    if (p._toList === OFF) { backToOff(p.id); return; }
     S.editPlant = null; S.activePlant = p.id; S.tool = 'plant'; renderAll(); if (lb) openList(lb.id);
   }
 });
@@ -453,7 +455,7 @@ $('orderLists').addEventListener('click', e => { const b = e.target.closest('[da
 $('copyBtn').addEventListener('click', async () => {
   const rows = scheduleRows();
   const lines = [['Botanical name', 'Common name', 'Layer', 'Qty', 'Supply', 'Unit cost', 'Line total', 'Supplier'].join('\t')]
-    .concat(rows.map(r => [botText(r.p), r.p?.common || '', ROLES[r.p?.role] || '', r.qty, r.p?.supply || '', num(r.p?.cost).toFixed(2), (num(r.p?.cost) * r.qty).toFixed(2), r.p?.supplier || ''].join('\t')));
+    .concat(rows.map(r => [botText(r.p), r.p?.common || '', ROLES[r.p?.role] || '', qtyText(r), r.p?.supply || '', num(r.p?.cost).toFixed(2), r.tbc && !r.qty ? 'TBC' : (num(r.p?.cost) * r.qty).toFixed(2), r.p?.supplier || ''].join('\t')));
   const text = lines.join('\n'), b = $('copyBtn');
   try { await navigator.clipboard.writeText(text); b.textContent = 'Copied'; }
   catch { const ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); b.textContent = 'Copied'; } catch { b.textContent = 'Copy failed'; } ta.remove(); }

@@ -137,7 +137,12 @@ const roughRange = (v, band = 15) => {
   return [Math.max(0, Math.floor(v * (1 - k) / step) * step), Math.ceil(hi0 / step) * step];
 };
 const moneyRange = ([a, c]) => { const m = x => (S.prefs.currency || '£') + moneyWhole.format(x); return a === c ? m(a) : `${m(a)}–${m(c)}`; };
-const unpricedNote = rows => { const n = rows.filter(r => !priced(r.p)).length; return n ? ` (${n} species not priced)` : ''; };
+const unpricedNote = rows => { const n = rows.filter(r => !priced(r.p)).length, k = rows.filter(r => r.tbc).length, s = [n && `${n} species not priced`, k && tbcCount(k)].filter(Boolean); return s.length ? ` (${s.join('; ')})` : ''; };
+/* a plant that is not on the plan can have its quantity still to be confirmed: it is listed, but left out of every count and cost */
+const tbcCount = k => `${k} ${k === 1 ? 'quantity' : 'quantities'} TBC, not counted`;
+const tbcNote = rows => { const k = rows.filter(r => r.tbc).length; return k ? ` (${tbcCount(k)})` : ''; };
+const qtyText = r => r.tbc ? (r.qty ? `${r.qty} + TBC` : 'TBC') : r.qty;
+const lineText = r => r.tbc && !r.qty ? 'TBC' : priceOr(r.p, num(r.p?.cost) * r.qty) + (r.tbc && priced(r.p) ? ' + TBC' : '');
 let plantIndex = null, plantIndexOf = null;
 const plantBase = id => { if (plantIndexOf !== S.plants) { plantIndex = new Map(S.plants.map(p => [p.id, p])); plantIndexOf = S.plants; } return plantIndex.get(id); };   // the species as kept in the plant database
 /* a garden can give a species its own colour, pattern and size (set on its plan), without touching the database or any

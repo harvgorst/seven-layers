@@ -401,6 +401,11 @@ fieldset.pref { border: 1px solid var(--line); border-radius: 12px; padding: 14p
 .xrow2 { display: flex; flex-wrap: wrap; gap: 6px; }
 .xrow2 input[type=text] { flex: 1; min-width: 100px; }
 .note.xover { color: var(--crit); }
+/* plants in the schedule that are not on the plan */
+.offrows { display: flex; flex-direction: column; gap: 4px; max-width: 460px; }
+.offrow { display: flex; align-items: center; gap: 8px; font-size: 13.5px; }
+.offn { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.offrow input { width: 5em; flex: none; text-align: right; }
 .pthumb.dragging .pthpage { transform: translateY(-4px) rotate(-1deg); box-shadow: 0 8px 18px rgba(20, 18, 15, 0.25); }
 .presstrip.dragging, .presstrip.dragging .pthimg { cursor: grabbing; }
 .pthlab { display: flex; align-items: center; gap: 6px; min-height: 26px; font-size: 12.5px; color: var(--muted); cursor: pointer; white-space: nowrap; }
