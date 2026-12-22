@@ -72,7 +72,11 @@ function cleanGarden(d) {
       x: clamp(numOrNull(n.x) ?? 60, 0, 1123), y: clamp(numOrNull(n.y) ?? 60, 0, 1123), w: clamp(numOrNull(n.w) ?? 280, 80, 1123), head: str(n.head, 2000), text: str(n.text, 2000),
       ...(numOrNull(n.ax) != null ? { ax: clamp(numOrNull(n.ax), 0, 1123), ay: clamp(numOrNull(n.ay) ?? 0, 0, 1123) } : {}) })) } : {}), ...(b.edits && typeof b.edits === 'object' ? { edits: Object.fromEntries(Object.entries(b.edits).filter(([k, v]) => typeof v === 'string' && k.length < 200).slice(0, 500).map(([k, v]) => [k, v.slice(0, 2000)])) } : {}), planLabels: b.planLabels === 'numbers' ? 'numbers' : 'names', planOrient: ['portrait', 'auto'].includes(b.planOrient) ? b.planOrient : 'landscape', includeSupply: !!b.includeSupply, vat: clamp(numOrNull(b.vat) ?? 0, 0, 50),
     prices: ['none', 'rough', 'itemised'].includes(b.prices) ? b.prices : 'rough', band: clamp(numOrNull(b.band) ?? 15, 0, 50),
-    pages: Object.fromEntries(Object.keys(BK_DEFAULT().pages).map(k => [k, b.pages?.[k] !== false])),
+    pages: Object.fromEntries([...Object.keys(BK_DEFAULT().pages), ...(Array.isArray(b.extra) ? b.extra.map(x => x?.id) : [])].filter(safeId).map(k => [k, b.pages?.[k] !== false])),
+    ...(Array.isArray(b.order) ? { order: b.order.filter(k => safeId(k)).slice(0, 80) } : {}),
+    ...(Array.isArray(b.extra) ? { extra: b.extra.filter(x => x && safeId(x.id)).slice(0, 40).map(x => ({ id: x.id, title: str(x.title, 120), sub: str(x.sub, 200),
+      blocks: (Array.isArray(x.blocks) ? x.blocks : []).filter(q => q && safeId(q.id) && ['p', 'h', 'img'].includes(q.t)).slice(0, 80).map(q => q.t === 'img'
+        ? { id: q.id, t: 'img', img: safeId(q.img) || '', cap: str(q.cap, 300), w: ['third', 'half'].includes(q.w) ? q.w : 'full' } : { id: q.id, t: q.t, text: str(q.text, 4000) }) })) } : {}),
     lines: (Array.isArray(b.lines) ? b.lines : []).slice(0, 40).map(l => ({ label: str(l?.label, 200), amount: numOrNull(l?.amount) ?? 0 })) };
   const lat = numOrNull(d.lat), lon = numOrNull(d.lon);
   if (lat != null && lon != null && Math.abs(lat) <= 90 && Math.abs(lon) <= 180) { g.lat = lat; g.lon = lon; }
@@ -111,6 +115,7 @@ async function buildBackup(kind) {
   if (kind === 'garden') { const used = new Set(); for (const g of gardens) { for (const x of g.plantings) used.add(x.plantId); for (const a of g.areas) used.add(a.plantId); for (const id of g.palette || []) used.add(id); } plants = plants.filter(p => used.has(p.id)); }
   const ids = new Set();
   for (const g of gardens) if (g.underlay?.assetId) ids.add(g.underlay.assetId);
+  for (const g of gardens) for (const x of g.booklet?.extra || []) for (const q of x.blocks || []) if (q.img) ids.add(q.img);
   for (const p of plants) if (p.photoId) ids.add(p.photoId);
   if (kind === 'all' && S.prefs.logoId) ids.add(S.prefs.logoId);
   const files = {}; let missing = 0, n = 0;
@@ -173,6 +178,7 @@ async function restoreBackup(file) {
       const old = S.gardens.find(x => x.id === g.id);
       if (old && !replace) { g.id = uid(); g.name += ' (restored)'; }
       if (g.underlay) { g.underlay.assetId = await asset(g.underlay.assetId); if (!g.underlay.assetId) g.underlay = null; }
+      for (const x of g.booklet?.extra || []) for (const q of x.blocks || []) if (q.img) q.img = (await asset(q.img)) || '';
       const before = old && replace ? JSON.parse(JSON.stringify(S.g?.id === g.id ? S.g : old)) : null;
       if (before && S.g?.id === g.id) { clearTimeout(saveTimer); saveTimer = null; unsaved.delete(g.id); first = g.id; }   /* the open garden is being replaced: drop its pending save */
       const body = { ...g }; delete body.id;

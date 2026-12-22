@@ -3633,4 +3633,71 @@ test('booklet: the Plant column heading on a planting-order page can be retyped,
   eq(app.errors, [], 'no page errors');
 });
 
+test('booklet pages of your own: add one, type a heading and text, add sub-headings and a picture, reorder, in the PDF, undoable, kept', async open => {
+  const app = await open(sample(), { hash: '#presentation' }), p = app.page;
+  await p.waitForSelector('.pthumb .pthpage:not(.blank)');
+  const n0 = await p.locator('#presPages .bpage').count();
+  await p.click('.pthimg[data-pgsel=plan]'); await p.waitForTimeout(150);
+  await p.click('[data-xadd]'); await p.waitForSelector('.bpage.bextra');
+  eq(await p.locator('#presPages .bpage').count(), n0 + 1, 'one more page');
+  eq(await p.$$eval('.pthumb', x => x.map(e => e.dataset.pgsec).slice(0, 3).map((k, i) => i === 2 ? 'x' : k).join()), 'cover,plan,x', 'put in after the page that was showing');
+  ok(await p.isVisible('[data-xf=title]'), 'its settings are showing');
+  // the new text block has the cursor
+  await p.waitForFunction(() => document.activeElement?.classList.contains('xp'));
+  await p.keyboard.type('Water weekly.'); await p.keyboard.press('Enter'); await p.keyboard.type('Mulch in spring.'); await p.keyboard.press('Escape'); await p.waitForTimeout(200);
+  const ex = () => p.evaluate(() => S.g.booklet.extra[0]);
+  eq((await ex()).blocks[0].text, 'Water weekly.\nMulch in spring.', 'two lines kept as typed');
+  await p.click('.bpage.bextra h3'); await p.keyboard.press('Control+A'); await p.keyboard.type('Aftercare'); await p.keyboard.press('Enter'); await p.waitForTimeout(200);
+  eq((await ex()).title, 'Aftercare', 'the heading');
+  eq(await p.textContent('.bpage.bextra .bh span:last-child'), 'Aftercare', 'the running head follows it');
+  eq(await p.textContent('.pthumb[data-pgsec] .pthlab span >> nth=2'), 'Aftercare', 'and the strip names it');
+  // Escape keeps what was there
+  await p.click('.bpage.bextra h3'); await p.keyboard.press('Control+A'); await p.keyboard.type('Oops'); await p.keyboard.press('Escape'); await p.waitForTimeout(150);
+  eq((await ex()).title, 'Aftercare', 'Esc puts the heading back');
+  // a sub-heading and a picture
+  await p.click('[data-xaddb=h]'); await p.waitForFunction(() => document.activeElement?.classList.contains('xh'));
+  await p.keyboard.type('Year one'); await p.keyboard.press('Enter'); await p.waitForTimeout(200);
+  const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+  await p.setInputFiles('[data-ximg=add]', { name: 'bed.png', mimeType: 'image/png', buffer: PNG });
+  await p.waitForSelector('.bpage.bextra .xfig img');
+  await p.selectOption('[data-xw]', 'half'); await p.waitForSelector('.bpage.bextra .xfig.half');
+  await p.fill('[data-xcap]', 'The border in June'); await p.press('[data-xcap]', 'Tab'); await p.waitForSelector('.bpage.bextra .xcap');
+  eq((await p.textContent('.bpage.bextra .xcap')).trim(), 'The border in June', 'the caption shows under the picture');
+  const kinds = () => p.evaluate(() => S.g.booklet.extra[0].blocks.map(b => b.t).join());
+  eq(await kinds(), 'p,h,img', 'text, sub-heading, picture in order');
+  await p.click('[data-xb]:nth-child(3) [data-xmv="-1"]'); await p.waitForTimeout(200);
+  eq(await kinds(), 'p,img,h', 'the picture moved up');
+  eq(await p.$$eval('.bpage.bextra .xbody > *', x => x.map(e => e.tagName).join()), 'DIV,FIGURE,H4', 'and so did the page');
+  // the same look as the other pages: the running head, heading and footer
+  ok(await p.$eval('.bpage.bextra', e => !!e.querySelector('.bh') && !!e.querySelector('h3') && !!e.querySelector('.bf')), 'header, heading and footer as on the other pages');
+  const fonts = await p.$$eval('.bpage.bextra h3, .bpage.bextra .xp', x => x.map(e => getComputedStyle(e).fontFamily));
+  ok(fonts.every(f => /Plex|Arial Narrow|sans/i.test(f)), 'in the booklet’s own type');
+  // a page that is too full says so
+  await p.evaluate(() => { const b = bk(); b.extra = extraList(b).map(x => ({ ...x, blocks: [...x.blocks, ...Array.from({ length: 40 }, (_, i) => ({ id: 'z' + i, t: 'p', text: 'A long line of text for the page, to fill it right up and then some more. '.repeat(3) }))] })); S.g.booklet = b; saveGarden(); renderPresSettings(); renderPages(); });
+  await p.waitForSelector('.bpage.bextra.xover'); ok(await p.isVisible('#xover'), 'the settings say it is too full');
+  await p.evaluate(() => { const b = bk(); b.extra = extraList(b).map(x => ({ ...x, blocks: x.blocks.filter(q => !/^z/.test(q.id)) })); S.g.booklet = b; saveGarden(); renderPresSettings(); renderPages(); });
+  await p.waitForFunction(() => !document.querySelector('.bpage.bextra.xover'));
+  // it is in the PDF
+  await p.click('#presPdf');
+  await p.waitForFunction(() => /PDF saved|Couldn/.test(document.getElementById('presMsg').textContent), null, { timeout: 60000 });
+  ok(/PDF saved/.test(await p.textContent('#presMsg')), 'the PDF is made');
+  let plain = null;
+  try { const fs = require('fs'), os = require('os'), path = require('path'), f = path.join(os.tmpdir(), 'sl-extra-' + process.pid + '.pdf'); fs.writeFileSync(f, await app.savedBytes(0)); plain = require('child_process').execFileSync('pdftotext', [f, '-'], { encoding: 'utf8' }); fs.unlinkSync(f); } catch { /* no pdftotext here */ }
+  if (plain) ok(plain.includes('Aftercare') && plain.includes('Mulch in spring.') && plain.includes('Year one') && plain.includes('The border in June'), 'heading, text, sub-heading and caption are in the PDF');
+  // switch off, keep, back
+  await p.click('.pthumb:nth-child(3) .pthlab input'); await p.waitForTimeout(1500);
+  eq(await p.locator('#presPages .bpage.bextra').count(), 0, 'switched off, it is left out');
+  await p.click('.pthumb:nth-child(3) .pthlab input'); await p.waitForSelector('.bpage.bextra');
+  const saved = (await app.store('gardens/g1')).booklet;
+  eq(saved.extra[0].title, 'Aftercare', 'kept with the garden'); ok(saved.order.includes(saved.extra[0].id), 'with its place');
+  const clean = await p.evaluate(() => { const c = cleanGarden(JSON.parse(JSON.stringify(S.g))).booklet; return { t: c.extra[0].title, n: c.extra[0].blocks.length, img: !!c.extra[0].blocks.find(b => b.t === 'img')?.img, o: c.order.length, on: c.pages[c.extra[0].id] }; });
+  eq(clean, { t: 'Aftercare', n: 3, img: true, o: saved.order.length, on: true }, 'a backup keeps the page, its picture and its place');
+  // delete and undo
+  await p.click('[data-xdelpage]'); await p.waitForFunction(() => !document.querySelector('.bpage.bextra'));
+  eq(await p.evaluate(() => (S.g.booklet.extra || []).length), 0, 'deleted');
+  await p.keyboard.press('Control+z'); await p.waitForSelector('.bpage.bextra');
+  eq(await p.textContent('.bpage.bextra h3'), 'Aftercare', 'Undo brings it back');
+  eq(app.errors, [], 'no page errors');
+});
+
 run();

@@ -3,7 +3,7 @@
 const BK_DEFAULT = () => ({ subtitle: 'Planting proposal', designer: '', site: '', date: new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }), intro: '',
   pages: { cover: true, plan: true, palette: true, guilds: true, schedule: true, calendar: true, pricing: true }, numberPlan: true, numberOrder: 'az', planLabels: 'names', planOrient: 'landscape',
   includeSupply: true, prices: 'rough', band: 15, lines: [{ label: 'Planting design fee', amount: 0 }], vat: 0, notes: 'Plant prices are indicative and subject to availability at the time of ordering.' });
-const BK = { plans: null, timer: null, busy: false, localPhotos: {}, localLogo: null };
+const BK = { plans: null, timer: null, busy: false, localPhotos: {}, localLogo: null, localImgs: {} };
 const PAPER = { A4: [297, 210], A3: [420, 297], A2: [594, 420], A1: [841, 594] }, SCALES = [10, 20, 25, 50, 100, 200, 250, 500, 1000];
 /* the live plan's note of the scale its plan sheet would print at, from the plan sheet's own layout (the paper chosen there, A3 unless changed) */
 let FIT_MEMO = null;
@@ -17,10 +17,19 @@ const PAGE_KEYS = ['cover', 'plan', 'palette', 'guilds', 'schedule', 'calendar',
 const PAGE_NAMES = { cover: 'Cover', plan: 'Planting plan', palette: 'Plant palette', guilds: 'Guilds and lists', schedule: 'Plant schedule', calendar: 'Interest calendar', pricing: 'Pricing' };
 /* the booklet's parts in the designer's order: any part missing from a saved order goes back in its usual place */
 function pageOrder(b = bk()) {
-  const o = (Array.isArray(b.order) ? b.order : []).filter((k, i, a) => PAGE_KEYS.includes(k) && a.indexOf(k) === i);
+  const keys = [...PAGE_KEYS, ...extraList(b).map(x => x.id)];
+  const o = (Array.isArray(b.order) ? b.order : []).filter((k, i, a) => keys.includes(k) && a.indexOf(k) === i);
   PAGE_KEYS.forEach((k, i) => { if (!o.includes(k)) o.splice(Math.min(i, o.length), 0, k); });
+  extraList(b).forEach(x => { if (!o.includes(x.id)) o.push(x.id); });   // a page of your own that has lost its place goes last
   return o;
 }
+/* pages of your own: a heading, a line under it, and any run of text, sub-headings and pictures. Kept in booklet.extra,
+   each named by its id (also its place in the strip and in booklet.pages and booklet.order) */
+const extraList = b => { const l = (b || S.g?.booklet || {}).extra; return Array.isArray(l) ? l : []; };
+const isExtra = k => extraList().some(x => x.id === k);
+const pageName = k => PAGE_NAMES[k] || (extraList().find(x => x.id === k)?.title || '').trim() || 'Extra page';
+const newId = p => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+const imgUrl = id => (id && (blobUrl(id) || BK.localImgs[id])) || '';
 function bk() { const d = BK_DEFAULT(), b = S.g?.booklet || {}; return { ...d, ...b, pages: { ...d.pages, ...(b.pages || {}) }, lines: Array.isArray(b.lines) ? b.lines : d.lines }; }
 /* the booklet's text size. Pages are laid out on a sheet of 1123 x 794 px per 10 pt of body text, so a smaller size lays
    out a larger sheet that is then fitted to A4: every letter, margin and gap shrinks together and each page holds more.
@@ -462,6 +471,18 @@ function bookletPages(planImg, forExport) {
       <tfoot>${rate ? `<tr><td>Subtotal</td><td class="n">${amt(sub)}</td></tr><tr><td style="font-weight:400">VAT at ${num(b.vat)}%</td><td class="n" style="font-weight:400">${amt(vat)}</td></tr>` : ''}<tr class="total"><td>Total</td><td class="n">${amt(add(sub, vat))}</td></tr></tfoot></table>
       ${b.notes ? `<div class="bnotes" data-bkset="notes" style="margin-top:18px">${esc(b.notes)}</div>` : ''}</div></div>` });   // the notes under the total they explain
   }
+  /* pages of your own: the same header, heading, line under it and footer as the rest, then your text, sub-headings and pictures in turn.
+     An empty line under the heading or caption is left out, so the page is the same on screen and in the PDF */
+  for (const x of extraList(b)) SEC[x.id] = () => {
+    const f = (n, ph) => `data-bkset="x:${x.id}:${n}" data-ph="${ph}"`, name = (x.title || '').trim() || 'Extra page';
+    const blocks = (x.blocks || []).map(bl => {
+      if (bl.t === 'h') return `<h4 class="xh" ${f(bl.id, 'Sub-heading')}>${esc(bl.text || '')}</h4>`;
+      if (bl.t === 'img') { const u = imgUrl(bl.img);
+        return `<figure class="xfig ${['third', 'half'].includes(bl.w) ? bl.w : 'full'}">${u ? `<img src="${esc(u)}" alt="${esc(bl.cap || '')}">` : '<div class="xmiss">This picture is missing</div>'}${(bl.cap || '').trim() ? `<figcaption class="xcap" ${f(bl.id + ':cap', 'Caption')}>${esc(bl.cap)}</figcaption>` : ''}</figure>`; }
+      return `<div class="xp" data-multi="1" ${f(bl.id, 'Write here')}>${esc((bl.text || '').replace(/^-[ \t]+/gm, '• '))}</div>`; }).join('');
+    pages.push({ cls: 'bextra', html: `${head(name)}<h3 ${f('title', 'Heading')}>${esc(x.title || '')}</h3>${(x.sub || '').trim() ? `<p class="bsub" ${f('sub', 'A line under the heading')}>${esc(x.sub)}</p>` : '<div style="height:16px"></div>'}
+      <div class="xbody">${blocks}</div>` });
+  };
   /* the pages in the order the designer has put them in; each remembers which part of the booklet it belongs to */
   for (const k of pageOrder(b)) if (b.pages[k]) { const n0 = pages.length; SEC[k](); pages.slice(n0).forEach(pg => { pg.sec = k; }); }
   const cov = pages.find(pg => pg.cls === 'bcover'); if (cov) cov.html = cov.html.replace(/<span data-cs>([^<]*)<\/span><span>\{\{scale\}\}<\/span>/, (_, l) => (t => t ? `<span>${l}</span><span>${t}</span>` : '')(coverScaleText(b, b.pages.plan ? planScale : 0)));
@@ -481,7 +502,7 @@ const PRES = { sel: null, view: null };
 const presSel = () => { const o = pageOrder(); return o.includes(PRES.sel) ? PRES.sel : o.find(k => bk().pages[k]) || o[0]; };
 function renderPresHead() {
   const h = $('presHead'); if (h.dataset.built) return; h.dataset.built = '1';
-  h.innerHTML = `<div class="prestitle"><h2 id="presH">Client booklet</h2><span class="note" id="presCount"></span><div class="prests"><label title="The paper the booklet prints on">Paper ${presChoice('data-bk="paper"', 'Booklet paper size', BK_PAPERS.map(v => [v, v]), bkPaper())}</label><label title="The booklet's body text; headings, margins and the plan's names keep in proportion">Text <select data-bk="textPt" aria-label="Booklet text size">${textChoices()}</select></label></div></div>
+  h.innerHTML = `<div class="prestitle"><h2 id="presH">Client booklet</h2><span class="note" id="presCount"></span><button type="button" class="btn sm" data-xadd title="Add a page of your own, with your text and pictures">+ Add page</button><div class="prests"><label title="The paper the booklet prints on">Paper ${presChoice('data-bk="paper"', 'Booklet paper size', BK_PAPERS.map(v => [v, v]), bkPaper())}</label><label title="The booklet's body text; headings, margins and the plan's names keep in proportion">Text <select data-bk="textPt" aria-label="Booklet text size">${textChoices()}</select></label></div></div>
     <div class="presdl"><div class="menuwrap dlsplit"><button class="btn primary" type="button" id="presPdf">Download booklet PDF</button><button class="btn primary" type="button" id="presDlBtn" aria-expanded="false" aria-controls="presDlMenu" aria-label="Other downloads" title="Other downloads">▾</button>
       <div class="menu dlmenu" id="presDlMenu" hidden role="group" aria-label="Downloads" style="left:auto;right:0">
         <button class="mi" type="button" data-dl="pdf"><span><b>Booklet PDF</b><small>Every page that is switched on</small></span></button>
@@ -496,8 +517,8 @@ function renderPresStrip() {
   const b = bk(), cur = PRES.view ? null : presSel(), noGuilds = !guildRows().some(gd => gd.items.length);
   $('presStrip').innerHTML = pageOrder(b).map(k => { const off = k === 'guilds' && noGuilds, on = b.pages[k] && !off;
     return `<div class="pthumb${k === cur ? ' on' : ''}${on ? '' : ' off'}" role="listitem" data-pgsec="${k}">
-      <button type="button" class="pthimg" data-pgsel="${k}" aria-label="${PAGE_NAMES[k]}: show it and its settings. Arrow keys move it" title="Click to show; drag to move"${k === cur ? ' aria-current="true"' : ''}><span class="pthpage blank" aria-hidden="true"></span></button>
-      <label class="pthlab"${off ? ' title="There are no guilds or planting lists in this garden yet"' : ''}><input type="checkbox" class="sw" data-bkpage="${k}"${on ? ' checked' : ''}${off ? ' disabled' : ''} aria-label="Include ${PAGE_NAMES[k]} in the booklet"><span>${PAGE_NAMES[k]}</span></label></div>`; }).join('');
+      <button type="button" class="pthimg" data-pgsel="${k}" aria-label="${esc(pageName(k))}: show it and its settings. Arrow keys move it" title="Click to show; drag to move"${k === cur ? ' aria-current="true"' : ''}><span class="pthpage blank" aria-hidden="true"></span></button>
+      <label class="pthlab"${off ? ' title="There are no guilds or planting lists in this garden yet"' : ''}><input type="checkbox" class="sw" data-bkpage="${k}"${on ? ' checked' : ''}${off ? ' disabled' : ''} aria-label="Include ${esc(pageName(k))} in the booklet"><span>${esc(pageName(k))}</span></label></div>`; }).join('');
   fillThumbs();
 }
 /* each part's first page, drawn small in its strip picture. The copy sits in a closed shadow root, with the app's styles
@@ -551,6 +572,7 @@ $('presSet').addEventListener('keydown', e => { const g = e.target.closest('[dat
 const presChoice = (attr, label, opts, v) => `<select ${attr} aria-label="${label}">${opts.map(([o, l]) => `<option value="${o}"${String(v) === String(o) ? ' selected' : ''}>${l}</option>`).join('')}</select>`;
 function presPanel(k, b) {
   const grp = t => `<div class="pgrp">${t}</div>`;
+  if (isExtra(k)) return extraPanel(k, b);
   if (k === 'cover') return `      <p class="note">The garden name and client come from Garden settings.</p>
       ${presField('Heading', `<input type="text" data-bk="subtitle" value="${esc(b.subtitle)}">`)}
       ${grp('Details')}<div class="metalist">${coverMeta(b).map((m, i) => `<div class="metarow" data-mrow="${i}"><button type="button" class="metagrip" data-mgrip="${i}" aria-label="Move ${esc(m.l || 'this line')}: drag, or use the up and down arrow keys" title="Drag to move">⠿</button><input type="text" data-meta="${i}" data-mf="l" value="${esc(m.l || '')}" placeholder="Name" aria-label="Name of detail ${i + 1}">${META_AUTO[m.k] ? `<span class="metaauto">${m.k === 'client' && S.g.client ? esc(S.g.client) : META_AUTO[m.k]}</span>` : `<input type="text" data-meta="${i}" data-mf="v" value="${esc(META_KEYS.includes(m.k) ? b[m.k] || '' : m.v || '')}" placeholder="${m.k === 'site' ? 'Address or site name' : m.k === 'designer' ? 'Your name or studio' : 'Text'}" aria-label="${esc(m.l || 'Detail')}">`}<button class="btn sm" type="button" data-metadel="${i}" aria-label="Remove ${esc(m.l || 'this detail')}" title="Remove">×</button></div>`).join('')}</div>
@@ -606,9 +628,9 @@ function renderPresSettings() {
   if (!S.g) return;
   renderPresHead();
   const b = bk(), el = $('presSet'), k = presSel(), v = PRES.view, nEd = Object.keys(b.edits || {}).length; el.dataset.for = S.g.id;
-  const title = v === 'sheet' ? 'Scaled plan sheet' : v === 'files' ? 'Plan as SVG or PNG' : PAGE_NAMES[k];
+  const title = v === 'sheet' ? 'Scaled plan sheet' : v === 'files' ? 'Plan as SVG or PNG' : pageName(k);
   el.innerHTML = `<div class="psethead"><button type="button" class="psetgrip" data-psetopen aria-label="Show or hide the settings"></button>
-      ${v ? `<button type="button" class="linkbtn" data-pgsel="${k}">‹ Back to ${esc(PAGE_NAMES[k])}</button>` : `<span class="lbl">Page settings</span>`}<h3>${esc(title)}</h3>
+      ${v ? `<button type="button" class="linkbtn" data-pgsel="${k}">‹ Back to ${esc(pageName(k))}</button>` : `<span class="lbl">Page settings</span>`}<h3>${esc(title)}</h3>
       ${!v && !b.pages[k] && !(k === 'guilds') ? '<p class="note">Switched off: this page is left out of the booklet.</p>' : ''}${!v && k === 'pricing' && b.pages.pricing && b.prices === 'none' ? '<p class="note">With no prices, there is no pricing page.</p>' : ''}</div>
     <div class="psetbody">${v ? presViewPanel(v) : presPanel(k, b)}
     ${!v && nEd ? `<button type="button" class="btn sm" data-bkreword style="align-self:flex-start">Put back the original wording (${nEd})</button>` : ''}</div>`;
@@ -718,16 +740,19 @@ async function renderPages() {
   if (BK.drag?.on) fillThumbs(); else renderPresStrip();   // the strip follows Undo; never redrawn under a drag
   if (PRES.keep) { PRES.keep = false; PRES.lock = Date.now() + 600; wrap.querySelector(`.bpage[data-sec="${presSel()}"]`)?.closest('.pwrap')?.scrollIntoView({ block: 'start' }); }
  
+  checkExtraFit(wrap);
+  for (const im of wrap.querySelectorAll('.xfig img')) if (!im.complete) im.addEventListener('load', () => checkExtraFit(wrap), { once: true });
+  if (BK.focusX) { const f = wrap.querySelector(`[data-bkset="${BK.focusX}"]`); BK.focusX = null; if (f) { f.focus(); const r = document.createRange(); r.selectNodeContents(f); r.collapse(false); const s = getSelection(); s.removeAllRanges(); s.addRange(r); } }
   if (BK.focusNote) { const f = wrap.querySelector(`[data-note="${BK.focusNote}"] [data-nf]`); BK.focusNote = null; f?.focus(); }
 }
 /* ----- your own wording: click a heading or note on a page and type. Cover, notes and the heading come from the settings
    and change them; every other heading and line is kept by page and place, so the plant lists and tables still update ----- */
-const pageSec = pg => pg.classList.contains('bcover') ? 'Cover' : pg.querySelector('.bh span:last-child')?.textContent || 'Page';
+const pageSec = pg => pg.classList.contains('bcover') ? 'Cover' : isExtra(pg.dataset.sec) ? 'Page ' + pg.dataset.sec : pg.querySelector('.bh span:last-child')?.textContent || 'Page';
 function bookText(root, live) {
   const edits = S.g?.booklet?.edits || {}, seen = {}, pseen = {};
   for (const pg of root.querySelectorAll('.bpage')) {
     const sec = pageSec(pg); pg.dataset.pk = sec + '|' + (pseen[sec] = (pseen[sec] ?? -1) + 1);
-    for (const el of pg.querySelectorAll('h1, h3, .eb, .bsub, .intro, .bnotes, th.bth')) {
+    for (const el of pg.querySelectorAll('h1, h3, .eb, .bsub, .intro, .bnotes, th.bth, .xh, .xp, .xcap')) {
       if (el.closest('table') && !el.classList.contains('bth')) continue;
       let t = el;
       if (el.children.length) {   // a heading with its page count after it: only the words before it are yours
@@ -741,7 +766,7 @@ function bookText(root, live) {
         if (edits[key] != null) { t.textContent = edits[key] + (t === el ? '' : ' '); t.classList.add('bkedited'); }
       } else if (t !== el) t.dataset.bkset = el.dataset.bkset;
       t.dataset.fk = el.dataset.bkset ? 'set:' + el.dataset.bkset : t.dataset.ek;
-      if (live) { t.contentEditable = 'true'; t.spellcheck = true; t.classList.add('bktext'); t.title = 'Click to change the wording. Clear it to go back to the original.'; }
+      if (live) { t.contentEditable = 'true'; t.spellcheck = true; t.classList.add('bktext'); t.title = el.dataset.bkset?.startsWith('x:') ? 'Click to type. Esc puts back what was there.' : 'Click to change the wording. Clear it to go back to the original.'; }
     }
   }
   bookNotes(root, live);
@@ -883,6 +908,7 @@ $('presPages').addEventListener('pointerup', endNoteDrag);
 $('presPages').addEventListener('pointercancel', endNoteDrag);
 function saveBookText(t) {
   if (!S.g || !t?.isConnected) return;
+  if (t.dataset.bkset?.startsWith('x:')) { saveExtraField(t); return; }
   const one = /^(H1|H3|SPAN)$/.test(t.tagName) || t.classList.contains('eb');
   let v = t.innerText.replace(/\u00a0/g, ' ').replace(/\n{3,}/g, '\n\n').trim(); if (one) v = v.replace(/\s*\n\s*/g, ' ');
   const before = JSON.stringify(S.g), b = S.g.booklet = { ...(S.g.booklet || {}) };
@@ -904,6 +930,8 @@ $('presPages').addEventListener('keydown', e => {
   if (f) { e.stopPropagation(); if (e.key === 'Escape' || (e.key === 'Enter' && f.dataset.nf === 'head')) { e.preventDefault(); f.blur(); } return; }
   const t = e.target.closest?.('.bktext'); if (!t) return;
   e.stopPropagation();   // typing here is not a shortcut
+  if (t.dataset.multi) { if (e.key === 'Escape') { e.preventDefault(); t.blur(); } return; }   // a paragraph of your own: Enter starts a new line, Esc finishes
+  if (t.dataset.bkset?.startsWith('x:') && e.key === 'Escape') { e.preventDefault(); t.textContent = extraValue(t.dataset.bkset); t.blur(); return; }   // a heading: Esc keeps what was there
   if (e.key === 'Escape') { e.preventDefault(); t.textContent = t.dataset.bkset ? (bk()[t.dataset.bkset] || '') : (S.g.booklet?.edits?.[t.dataset.ek] ?? t.dataset.orig) + (t.tagName === 'SPAN' ? ' ' : ''); t.blur(); }
   if (e.key === 'Enter' && (!e.shiftKey || /^(H1|H3|SPAN)$/.test(t.tagName) || t.classList.contains('eb'))) { e.preventDefault(); t.blur(); }
 });
@@ -912,6 +940,130 @@ $('presPages').addEventListener('paste', e => {
   e.preventDefault(); document.execCommand('insertText', false, (e.clipboardData?.getData('text/plain') || '').replace(/\r/g, ''));
 });
 window.addEventListener('resize', () => { clearTimeout(BK.timer); BK.timer = setTimeout(() => renderPages(), 200); });
+/* ----- pages of your own ----- */
+const XW = [['full', 'Full width'], ['half', 'Half width'], ['third', 'A third']];
+function extraPanel(k, b) {
+  const x = extraList(b).find(e => e.id === k); if (!x) return '';
+  const row = (bl, i, n) => `<div class="xrow" data-xb="${bl.id}"><div class="xrow1"><span class="xk">${bl.t === 'img' ? 'Picture' : bl.t === 'h' ? 'Sub-heading' : 'Text'}</span>
+      <span class="xpv">${esc(((bl.t === 'img' ? bl.cap : bl.text) || '').split('\n')[0].slice(0, 36)) || '<i>empty</i>'}</span>
+      <span class="xbt"><button type="button" class="btn sm quiet" data-xmv="-1" aria-label="Move up"${i ? '' : ' disabled'}>↑</button><button type="button" class="btn sm quiet" data-xmv="1" aria-label="Move down"${i < n - 1 ? '' : ' disabled'}>↓</button><button type="button" class="btn sm quiet" data-xdel aria-label="Take this out of the page">×</button></span></div>
+      ${bl.t === 'img' ? `<div class="xrow2"><select data-xw aria-label="Picture width">${XW.map(([v, l]) => `<option value="${v}"${(bl.w || 'full') === v ? ' selected' : ''}>${l}</option>`).join('')}</select>
+        <input type="text" data-xcap value="${esc(bl.cap || '')}" placeholder="Caption" aria-label="Caption"><label class="btn sm" style="cursor:pointer">Replace<input type="file" accept="image/*" hidden data-ximg="replace"></label></div>` : ''}</div>`;
+  const bl = x.blocks || [];
+  return `<p class="note">Click any text on the page to change it; Enter starts a new line. The page takes the booklet’s look, paper and text size.</p>
+      ${presField('Heading', `<input type="text" data-xf="title" value="${esc(x.title)}" placeholder="Page heading" maxlength="120">`)}
+      ${presField('Line under it', `<input type="text" data-xf="sub" value="${esc(x.sub)}" placeholder="Optional" maxlength="200">`)}
+      <div class="pgrp">On this page</div>
+      <div class="xrows">${bl.length ? bl.map((q, i) => row(q, i, bl.length)).join('') : '<p class="note">Nothing yet. Add some text or a picture.</p>'}</div>
+      <div class="row" style="gap:6px;flex-wrap:wrap"><button class="btn sm" type="button" data-xaddb="p">Add text</button><button class="btn sm" type="button" data-xaddb="h">Add sub-heading</button><label class="btn sm" style="cursor:pointer">Add picture<input type="file" accept="image/*" hidden data-ximg="add"></label></div>
+      <p class="note xover" id="xover" role="status" hidden>This page is too full, so the end is cut off. Make some of it smaller, move it to another page, or lower the booklet’s text size.</p>
+      <button type="button" class="btn sm" data-xdelpage style="align-self:flex-start">Delete this page</button>`;
+}
+/* a change to the pages of your own, undoable: fn is given a copy of the booklet to change */
+function extraEdit(fn, quiet) {
+  if (!S.g) return false;
+  const before = JSON.stringify(S.g), b = bk(); b.extra = extraList(b).map(x => ({ ...x, blocks: (x.blocks || []).map(q => ({ ...q })) }));
+  fn(b); S.g.booklet = b;
+  if (before === JSON.stringify(S.g)) return false;
+  if (!quiet) pushHistory(before);
+  saveGarden(); return true;
+}
+const withPage = (b, id, fn) => { const x = b.extra.find(e => e.id === id); if (x) fn(x); };
+function addExtraPage() {
+  const id = newId('x'), after = presSel();
+  extraEdit(b => {
+    b.extra.push({ id, title: 'New page', sub: '', blocks: [{ id: newId('b'), t: 'p', text: '' }] });
+    b.pages = { ...b.pages, [id]: true };
+    const o = pageOrder(b).filter(k => k !== id), i = o.indexOf(after); o.splice(i < 0 ? o.length : i + 1, 0, id); b.order = o;
+  });
+  PRES.sel = id; PRES.view = null; PRES.keep = true; BK.focusX = `x:${id}:${S.g.booklet.extra.find(e => e.id === id).blocks[0].id}`;
+  renderPresSettings(); renderPages();
+}
+function checkExtraFit(root) {
+  let over = false;
+  for (const pg of root.querySelectorAll('.bpage.bextra')) {
+    const bd = pg.querySelector('.xbody'), full = !!bd && bd.scrollHeight > bd.clientHeight + 1;
+    pg.classList.toggle('xover', full); if (full && pg.dataset.sec === presSel()) over = true;
+  }
+  const n = $('xover'); if (n) n.hidden = !over;
+}
+/* a picture for a page: a PNG or similar stays as it is (it may be see-through), anything else becomes a JPEG; never wider than 2000 px */
+async function pagePicture(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image(); await new Promise((res, rej) => { img.onload = res; img.onerror = () => rej(new Error('That picture could not be read.')); img.src = url; });
+    const w0 = img.naturalWidth || 800, h0 = img.naturalHeight || 600, k = Math.min(1, 2000 / Math.max(w0, h0)), png = /png|svg|gif|webp/i.test(file.type);
+    const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w0 * k)); c.height = Math.max(1, Math.round(h0 * k));
+    const cx = c.getContext('2d'); if (!png) { cx.fillStyle = '#fff'; cx.fillRect(0, 0, c.width, c.height); } cx.drawImage(img, 0, 0, c.width, c.height);
+    const type = png ? 'image/png' : 'image/jpeg', blob = await new Promise(res => c.toBlob(res, type, 0.88));
+    if (!blob) throw new Error('That picture could not be read.');
+    if (S.assets) return (await S.assets.upload(blob, { type })).id;
+    const id = newId('L'); BK.localImgs[id] = URL.createObjectURL(blob); return id;
+  } finally { URL.revokeObjectURL(url); }
+}
+/* what is kept for one of these fields, as typed: to put back on Escape */
+function extraValue(key) {
+  const [, pid, a, c] = key.split(':'), x = extraList().find(e => e.id === pid); if (!x) return '';
+  if (a === 'title' || a === 'sub') return x[a] || '';
+  const bl = (x.blocks || []).find(q => q.id === a); return (c === 'cap' ? bl?.cap : bl?.text) || '';
+}
+function saveExtraField(t) {
+  const [, pid, a, c] = t.dataset.bkset.split(':'), one = !t.dataset.multi;
+  let v = t.innerText.replace(/\u00a0/g, ' ').replace(/\n{3,}/g, '\n\n').trim(); if (one) v = v.replace(/\s*\n\s*/g, ' ');
+  v = v.replace(/^-[ \t]+/gm, '• ').slice(0, 4000);
+  const ch = extraEdit(b => withPage(b, pid, x => {
+    if (a === 'title' || a === 'sub') x[a] = v.slice(0, a === 'title' ? 120 : 200);
+    else { const bl = x.blocks.find(q => q.id === a); if (bl) { if (c === 'cap') bl.cap = v.slice(0, 300); else bl.text = v; } }
+  }));
+  t.textContent = v; t.classList.remove('bkedited');
+  if (!ch) return;
+  const pg = t.closest('.bpage'); if (a === 'title' && pg) { const h = pg.querySelector('.bh span:last-child'); if (h) h.textContent = v || 'Extra page'; }
+  renderPresStrip(); checkExtraFit($('presPages'));
+  const p = $('presSet'); if (p.contains(document.activeElement) === false) renderPresSettings();
+}
+$('presSet').addEventListener('input', e => {
+  const t = e.target; if (t.dataset.xf === undefined) return;
+  BK.xb ??= JSON.stringify(S.g);
+  const ch = extraEdit(b => withPage(b, presSel(), x => { x[t.dataset.xf] = t.value; }), true); if (!ch) return;   // typing in a setting is one Undo step, taken on leaving the box
+  const pg = $('presPages').querySelector(`.bpage[data-sec="${presSel()}"]`), el = pg?.querySelector(`[data-bkset="x:${presSel()}:${t.dataset.xf}"]`);
+  if (el) { el.textContent = t.value; if (t.dataset.xf === 'title') { const h = pg.querySelector('.bh span:last-child'); if (h) h.textContent = t.value.trim() || 'Extra page'; } }
+  else { clearTimeout(BK.timer); BK.timer = setTimeout(() => renderPages(), 250); }
+  const lab = $('presStrip').querySelector(`[data-pgsec="${presSel()}"] .pthlab span`); if (lab && t.dataset.xf === 'title') lab.textContent = t.value.trim() || 'Extra page';
+  checkExtraFit($('presPages')); fillThumbs();
+});
+$('presSet').addEventListener('change', async e => {
+  const t = e.target;
+  if (t.dataset.xf !== undefined) { if (BK.xb && BK.xb !== JSON.stringify(S.g)) pushHistory(BK.xb); BK.xb = null; renderPresSettings(); return; }
+  const row = t.closest('[data-xb]'), id = row?.dataset.xb, pid = presSel();
+  if (t.dataset.xw !== undefined || t.dataset.xcap !== undefined) {
+    extraEdit(b => withPage(b, pid, x => { const bl = x.blocks.find(q => q.id === id); if (!bl) return; if (t.dataset.xw !== undefined) bl.w = t.value; else bl.cap = t.value.slice(0, 300); }));
+    renderPresSettings(); renderPages(); return;
+  }
+  if (t.dataset.ximg && t.files?.[0]) {
+    const f = t.files[0], mode = t.dataset.ximg; t.value = ''; const msg = $('presMsg'); msg.textContent = 'Adding the picture…';
+    try {
+      const img = await pagePicture(f), nb = newId('b');
+      extraEdit(b => withPage(b, pid, x => { if (mode === 'replace') { const bl = x.blocks.find(q => q.id === id); if (bl) bl.img = img; } else x.blocks.push({ id: nb, t: 'img', img, cap: '', w: 'full' }); }));
+      msg.textContent = 'Picture added.'; renderPresSettings(); renderPages();
+    } catch (err) { msg.textContent = 'Couldn’t add the picture: ' + (err?.message || 'try again'); }
+  }
+});
+$('presView').addEventListener('click', e => {
+  if (!S.g) return;
+  const t = e.target, pid = presSel();
+  if (t.closest('[data-xadd]')) { addExtraPage(); return; }
+  const add = t.closest('[data-xaddb]');
+  if (add) { const nb = newId('b'); extraEdit(b => withPage(b, pid, x => x.blocks.push({ id: nb, t: add.dataset.xaddb, text: '' }))); BK.focusX = `x:${pid}:${nb}`; renderPresSettings(); renderPages(); return; }
+  const row = t.closest('[data-xb]'), id = row?.dataset.xb;
+  if (t.closest('[data-xdel]') && id) { extraEdit(b => withPage(b, pid, x => { x.blocks = x.blocks.filter(q => q.id !== id); })); renderPresSettings(); renderPages(); return; }
+  const mv = t.closest('[data-xmv]');
+  if (mv && id) { extraEdit(b => withPage(b, pid, x => { const i = x.blocks.findIndex(q => q.id === id), j = i + +mv.dataset.xmv; if (i >= 0 && j >= 0 && j < x.blocks.length) [x.blocks[i], x.blocks[j]] = [x.blocks[j], x.blocks[i]]; })); renderPresSettings(); renderPages(); return; }
+  if (t.closest('[data-xdelpage]')) {
+    const o = pageOrder(), i = o.indexOf(pid);
+    extraEdit(b => { b.extra = b.extra.filter(x => x.id !== pid); b.pages = { ...b.pages }; delete b.pages[pid]; b.order = pageOrder(b).filter(k => k !== pid); });
+    PRES.sel = o[Math.max(0, i - 1)]; $('presMsg').textContent = 'Page deleted. Undo (Ctrl+Z) puts it back.'; renderPresSettings(); renderPages();
+  }
+});
 /* ---------- PDFs: the plan as true vector lines, a scaled plan sheet, and the booklet ---------- */
 const pdfText = s => String(s ?? '').replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/[–—]/g, '-').replace(/×/g, 'x').replace(/€/g, 'EUR ').replace(/[^\x00-\xFF]/g, '');
 async function loadPdfLibs() {

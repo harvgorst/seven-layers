@@ -493,6 +493,7 @@ async function deleteGarden() {
     const others = S.gardens.filter(x => x.id !== g.id).map(x => libIds(x)), own = [...libIds(g)].filter(id => plantById(id)?.existing && !others.some(l => l.has(id)));
     for (const id of own) { try { if (S.online) await S.db.doc('plants/' + id).delete(); S.plants = S.plants.filter(p => p.id !== id); } catch {} }   // its existing plants go with it
     if (g.underlay?.assetId && S.assets) { try { await S.assets.delete(g.underlay.assetId); } catch {} }
+    if (S.assets) for (const x of g.booklet?.extra || []) for (const q of x.blocks || []) if (q.img) { try { await S.assets.delete(q.img); } catch {} }
   } catch (e) { setStatus('Couldn’t delete the garden: ' + (e?.message || 'try again'), true); return; }
   S.gardens = S.gardens.filter(x => x.id !== g.id);
   S.g = null; clearHistory(); S.sel = null; S.multi = []; S.cal = null; S.confirm = null; resetView();

@@ -391,6 +391,16 @@ fieldset.pref { border: 1px solid var(--line); border-radius: 12px; padding: 14p
 .pthimg:focus-visible .pthpage { outline: 2px solid var(--accent); outline-offset: 3px; }
 .pthumb.off .pthpage { opacity: 0.35; filter: grayscale(1); }
 .pthumb.dragging { opacity: 0.65; }
+/* the settings of a page of your own: its contents in order */
+.xrows { display: flex; flex-direction: column; gap: 6px; }
+.xrow { border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; display: flex; flex-direction: column; gap: 6px; }
+.xrow1 { display: flex; align-items: center; gap: 8px; }
+.xk { flex: none; font-size: 12px; font-weight: 600; }
+.xpv { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 13px; }
+.xbt { flex: none; display: flex; gap: 2px; }
+.xrow2 { display: flex; flex-wrap: wrap; gap: 6px; }
+.xrow2 input[type=text] { flex: 1; min-width: 100px; }
+.note.xover { color: var(--crit); }
 .pthumb.dragging .pthpage { transform: translateY(-4px) rotate(-1deg); box-shadow: 0 8px 18px rgba(20, 18, 15, 0.25); }
 .presstrip.dragging, .presstrip.dragging .pthimg { cursor: grabbing; }
 .pthlab { display: flex; align-items: center; gap: 6px; min-height: 26px; font-size: 12.5px; color: var(--muted); cursor: pointer; white-space: nowrap; }
@@ -615,6 +625,21 @@ html[data-skin=xp] .pgrid button { border-radius: 0; }
 .bcal .bar.thin { height: 4px; border-radius: 2px; align-self: end; margin-bottom: 2px; }
 .bcal .bar.ever { height: 2px; border-radius: 1px; align-self: start; margin-top: 2px; background: #5E8A4E; border: 0; }
 .bnotes { font-size: 13px; color: var(--bk-muted); line-height: 1.6; white-space: pre-line; max-width: 62ch; }
+/* pages of your own: the booklet's heading and footer, then text, sub-headings and pictures in turn */
+.bpage .xbody { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-wrap: wrap; align-content: flex-start; gap: 16px 24px; }
+.bpage .xbody > * { flex: 1 1 100%; min-width: 0; margin: 0; }
+.bpage .xp { font-size: 15px; line-height: 1.6; color: var(--bk-ink); white-space: pre-wrap; max-width: 74ch; overflow-wrap: anywhere; }
+.bpage .xp:empty { min-height: 1.6em; }
+.bpage .xh { font-family: var(--f-display); font-weight: 600; font-size: 21px; line-height: 1.2; color: var(--bk-ink); margin-top: 6px; }
+.bpage .xfig { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.bpage .xfig img { display: block; max-width: 100%; max-height: calc(var(--ph, 794px) * 0.55); object-fit: contain; object-position: left top; }
+.bpage .xfig.full img, .bpage .xfig.half img, .bpage .xfig.third img { width: 100%; }
+.bpage .xbody > .xfig.half { flex: 0 0 calc(50% - 12px); max-width: calc(50% - 12px); }
+.bpage .xbody > .xfig.third { flex: 0 0 calc(33.333% - 16px); max-width: calc(33.333% - 16px); }
+.bpage .xcap { font-size: 12.5px; line-height: 1.4; color: var(--bk-muted); }
+.bpage .xmiss { width: 100%; padding: 28px 12px; border: 1px dashed var(--bk-line); color: var(--bk-muted); font-size: 13px; text-align: center; }
+.bpage .bktext:empty::before { content: attr(data-ph); color: var(--bk-muted); opacity: 0.6; }
+.bpage.xover::after { content: 'Too full: the end of this page is cut off'; position: absolute; top: 12px; right: 14px; background: var(--crit); color: #fff; font-size: 12px; line-height: 1; padding: 5px 8px; border-radius: 4px; }
 .rolecols { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px 12px; }
 .rolecol { display: flex; align-items: center; gap: 8px; font-size: 13.5px; cursor: pointer; }
 .rolecol input[type=color] { width: 34px; height: 26px; padding: 1px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); flex: none; }
